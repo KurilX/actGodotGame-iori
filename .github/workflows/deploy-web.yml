@@ -65,6 +65,11 @@ jobs:
           # 导出失败时 godot 有时仍返回 0，检查产物是否存在
           test -f build/index.html || { echo "导出失败：缺 index.html"; cat export.log; exit 1; }
           test -f build/index.wasm || { echo "导出失败：缺 index.wasm"; cat export.log; exit 1; }
+          # Godot issue #119026：web 单线程 + 运行时 add_bus（BGM/SFX）→
+          # JS Bus 数组错位 → Master 断开 destination → 全程静音。
+          # 4.8 已修；4.7.2 用导出后补丁跳过 index===-1 的 move
+          python3 tools/_patch_web_audio_119026.py
+          grep -q "PATCH_119026" build/index.js || { echo "音频补丁未生效"; exit 1; }
           ls -lh build
 
       - name: Setup Pages

@@ -75,16 +75,23 @@ func _ready() -> void:
 		_sfx_players.append(p)
 
 	for key in SFX:
-		if ResourceLoader.exists(SFX[key]):
+		var ok := ResourceLoader.exists(SFX[key])
+		print("audio: sfx ", key, " exists=", ok)
+		if ok:
 			_sfx_streams[key] = load(SFX[key])
 	for key in BGM:
-		if ResourceLoader.exists(BGM[key]):
+		var ok2 := ResourceLoader.exists(BGM[key])
+		print("audio: bgm ", key, " exists=", ok2)
+		if ok2:
 			_bgm_streams[key] = load(BGM[key])
+	print("audio: sfx loaded=", _sfx_streams.size(),
+		  " bgm loaded=", _bgm_streams.size())
 
 
 func play_sfx(key: String, volume_db: float = 0.0) -> void:
 	if not _sfx_streams.has(key):
 		return
+	print("audio: play_sfx ", key)
 	# 找一个空闲播放器（最久没在响的也行，简化为第一个 !playing）
 	for p in _sfx_players:
 		if not p.playing:

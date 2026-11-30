@@ -47,6 +47,15 @@ jobs:
 
           ./godot --version
 
+      - name: Import assets (headless)
+        run: |
+          set -euo pipefail
+          # CI 干净 checkout 没有 .godot/imported 缓存：必须先跑 --import
+          # 生成音频/贴图导入产物，否则 pck 里资源 remap 缺失
+          # （音频 load 失败 → 全程静音，实测踩坑 2026-11-30）
+          ./godot --headless --path . --import 2>&1 | tee import.log
+          test -d .godot/imported || { echo "import 失败"; cat import.log; exit 1; }
+
       - name: Export Web build
         run: |
           set -euo pipefail

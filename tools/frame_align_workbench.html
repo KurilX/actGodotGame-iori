@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>动画帧对齐工作台</title>
+<style>
+  :root {
+    --bg:#15131f; --panel:#1f1c2e; --panel2:#262236; --line:#37325a;
+    --txt:#e9e7f6; --dim:#9a95c0; --acc:#8f86ff; --ok:#57d98a; --warn:#ffcc55;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--txt);
+         font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif; padding:14px 16px 60px; }
+  h1 { font-size:16px; font-weight:600; margin-bottom:4px; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:12px; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+         background:var(--panel); border:1px solid var(--line);
+         padding:10px 12px; margin-bottom:10px; }
+  button { background:var(--panel2); color:var(--txt); border:1px solid var(--line);
+           padding:6px 13px; cursor:pointer; font-size:12.5px; border-radius:2px; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button.primary:hover { filter:brightness(1.12); }
+  button.ghost { background:transparent; }
+  label { color:var(--dim); font-size:12px; display:inline-flex; align-items:center; gap:5px; }
+  select, input[type=number] { background:var(--panel2); color:var(--txt);
+           border:1px solid var(--line); padding:4px 6px; font-size:12.5px; border-radius:2px; }
+  input[type=range] { vertical-align:middle; }
+
+  #stageWrap { display:flex; gap:14px; align-items:flex-start; }
+  #board { position:relative; background:#0e0c16; border:1px solid var(--line);
+           flex:0 0 auto; touch-action:none; cursor:crosshair; }
+  #board canvas { position:absolute; left:0; top:0; image-rendering:pixelated; }
+  .guide { position:absolute; pointer-events:none; }
+  .guide.h { left:0; right:0; height:1px; }
+  .guide.v { top:0; bottom:0; width:1px; }
+  .guideH-foot { background:#ff5f7eaa; }
+  .guideV-cx   { background:#57d98aaa; }
+  .guideH-axis { background:#8f86ff55; }
+
+  #side { flex:1 1 380px; min-width:340px; }
+  .card { background:var(--panel); border:1px solid var(--line); padding:10px 12px; margin-bottom:10px; }
+  .card h2 { font-size:13px; font-weight:600; margin-bottom:8px; color:var(--txt); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .row:last-child { margin-bottom:0; }
+  .val { color:var(--acc); font-variant-numeric:tabular-nums; min-width:44px; display:inline-block; }
+
+  #strip { display:flex; gap:6px; flex-wrap:wrap; }
+  .thumb { position:relative; width:64px; height:64px; background:#0e0c16;
+           border:1px solid var(--line); cursor:pointer; overflow:hidden; }
+  .thumb canvas { width:100%; height:100%; image-rendering:pixelated; }
+  .thumb.sel { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .thumb .lbl { position:absolute; left:0; bottom:0; right:0; font-size:9.5px;
+                background:#00000099; color:var(--dim); text-align:center; padding:1px 0; }
+  .thumb .badge { position:absolute; right:2px; top:1px; font-size:9px; color:var(--warn); }
+
+  #jsonHint { color:var(--dim); font-size:11.5px; }
+  code { background:#0e0c16; padding:1px 5px; border-radius:2px; color:var(--warn); }
+  #toast { position:fixed; right:18px; bottom:18px; background:var(--acc); color:#fff;
+           padding:9px 18px; border-radius:3px; opacity:0; transition:opacity .25s;
+           pointer-events:none; font-size:12.5px; max-width:70vw; }
+  #toast.show { opacity:1; }
+  .kbd { background:#0e0c16; border:1px solid var(--line); padding:0 4px;
+         font-size:11px; border-radius:2px; color:var(--dim); }
+</style>
+</head>
+<body>
+
+<h1>动画帧对齐工作台</h1>
+<div class="sub">
+  拖动 = 平移 · 滚轮/滑杆 = 缩放（以脚底中心为基准）· 方向键 = 1px 微调 ·
+  <span class="kbd">Shift</span>+方向键 = 5px ·
+  <span class="kbd">[</span> <span class="kbd">]</span> = 缩放 ±1%
+</div>
+
+<div class="bar">
+  <label>动画 <select id="animSel"></select></label>
+  <label>参考帧 <select id="refSel"></select></label>
+  <label><input type="checkbox" id="showRef" checked> 显示参考帧</label>
+  <label><input type="checkbox" id="showGuides" checked> 辅助线</label>
+  <label>画布缩放
+    <input type="range" id="zoom" min="3" max="10" value="6" style="width:80px">
+    <span class="val" id="zoomVal">6x</span>
+  </label>
+  <button class="ghost" id="resetFrameBtn">重置当前帧</button>
+  <button class="ghost" id="resetAnimBtn">重置当前动画</button>
+  <button class="primary" id="saveBtn">保存到文件</button>
+  <span id="saveState" style="color:var(--dim); font-size:11.5px;"></span>
+</div>
+
+<div id="stageWrap">
+  <div id="board">
+    <div class="guide h guideH-axis" id="gAxis"></div>
+    <div class="guide h guideH-foot" id="gFoot"></div>
+    <div class="guide v guideV-cx" id="gCx"></div>
+  </div>
+
+  <div id="side">
+    <div class="card">
+      <h2>当前帧</h2>
+      <div class="row">
+        <span id="curName" style="color:var(--acc); font-weight:600;">-</span>
+        <span id="curMeta" style="color:var(--dim); font-size:11.5px;"></span>
+      </div>
+      <div class="row">
+        <label>缩放 <input type="range" id="scaleR" min="50" max="200" step="1" value="100"
+               style="width:150px"> <span class="val" id="scaleVal">1.00x</span></label>
+      </div>
+      <div class="row">
+        <label>X 偏移 <input type="number" id="offX" value="0" step="1" style="width:64px"></label>
+        <label>Y 偏移 <input type="number" id="offY" value="0" step="1" style="width:64px"></label>
+        <button class="ghost" id="centerBtn">水平居中</button>
+        <button class="ghost" id="footBtn">脚底对齐 78</button>
+      </div>
+      <div class="row">
+        <button class="ghost" id="scaleAnimBtn">缩放应用到本动画</button>
+        <button class="ghost" id="scaleAllBtn">缩放应用到全部动画</button>
+        <span style="color:var(--dim); font-size:11.5px;">（跨批统一大小时用）</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>播放预览</h2>
+      <div class="row">
+        <canvas id="preview" width="240" height="240"
+                style="background:#0e0c16; border:1px solid var(--line); image-rendering:pixelated;"></canvas>
+        <div>
+          <div class="row">
+            <button class="primary" id="playBtn">▶ 播放</button>
+          </div>
+          <div class="row">
+            <label>FPS <input type="number" id="fps" value="8" min="1" max="30" style="width:52px"></label>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" id="previewRef"> 叠加参考帧</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>帧列表</h2>
+      <div id="strip"></div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:10px">
+  <h2>保存位置</h2>
+  <div id="jsonHint">
+    固定写入 <code>docs/refs/ai/frame_layout.json</code>（相对仓库根目录）。
+    保存后助手可直接读取并回写到游戏帧。
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const GRID = 80, FOOT = 78, CX = 40;
+const $ = s => document.querySelector(s);
+const state = {
+  manifest: null,
+  anim: null,
+  frames: {},        // `${anim}_${idx}` -> {anim, idx, name, img, scale, offX, offY}
+  refKey: null,
+  curKey: null,
+  playing: false,
+  timer: null,
+  previewIdx: 0,
+};
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function frameKey(anim, idx) { return anim + '_' + idx; }
+
+async function loadImage(url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return img;
+}
+
+/* ---------- 初始化 ---------- */
+async function boot() {
+  const manifest = await (await fetch('/api/manifest')).json();
+  state.manifest = manifest;
+  const anims = Object.keys(manifest.animations);
+  const sel = $('#animSel');
+  sel.innerHTML = anims.map(a => `<option value="${a}">${a}</option>`).join('');
+  sel.value = anims.includes('idle') ? 'idle' : anims[0];
+  state.anim = sel.value;
+  sel.onchange = () => {
+    state.anim = sel.value;
+    state.previewIdx = 0;
+    buildStrip();
+    const first = state.frames[frameKey(state.anim, manifest.animations[state.anim][0])];
+    if (first) selectFrame(state.frames[frameKey(state.anim, manifest.animations[state.anim][0])]);
+    renderBoard(); drawPreview();
+  };
+
+  // 预加载全部帧
+  for (const [anim, idxs] of Object.entries(manifest.animations)) {
+    for (const idx of idxs) {
+      const name = `ori_${anim}_${idx}.png`;
+      const key = frameKey(anim, idx);
+      state.frames[key] = {
+        anim, idx, name, img: null,
+        scale: 1, offX: 0, offY: 0,
+      };
+    }
+  }
+
+  // 已有布局
+  try {
+    const layout = await (await fetch('/api/layout')).json();
+    if (layout && typeof layout === 'object') applyLayout(layout);
+  } catch (e) { /* 无布局 */ }
+
+  await buildReferenceOptions();
+  await buildStrip();
+  const firstIdx = manifest.animations[state.anim][0];
+  await selectFrame(state.frames[frameKey(state.anim, firstIdx)]);
+  applyZoom();
+  renderBoard(); drawPreview();
+}
+
+function applyLayout(layout) {
+  for (const [anim, items] of Object.entries(layout)) {
+    if (anim === 'anchor' || !Array.isArray(items)) continue;
+    for (const it of items) {
+      const m = /_(\d+)\.png$/.exec(it.frame || '');
+      if (!m) continue;
+      const key = frameKey(anim, +m[1]);
+      const f = state.frames[key];
+      if (!f) continue;
+      if (typeof it.scale === 'number') f.scale = it.scale;
+      if (typeof it.offsetX === 'number') f.offX = it.offsetX;
+      if (typeof it.offsetY === 'number') f.offY = it.offsetY;
+    }
+  }
+  if (layout.anchor && layout.anchor.frame) {
+    state.refKey = layout.anchor.frame.replace(/\.png$/, '');
+  }
+}
+
+/* ---------- 参考帧 ---------- */
+async function buildReferenceOptions() {
+  const sel = $('#refSel');
+  const opts = [];
+  for (const [anim, idxs] of Object.entries(state.manifest.animations)) {
+    for (const idx of idxs) {
+      const key = frameKey(anim, idx);
+      opts.push(`<option value="${key}">${anim}_${idx}</option>`);
+    }
+  }
+  sel.innerHTML = opts.join('');
+  const prefer = state.refKey && state.frames[state.refKey] ? state.refKey : 'idle_0';
+  sel.value = state.frames[prefer] ? prefer : (state.frames['idle_0'] ? 'idle_0' : sel.options[0].value);
+  state.refKey = sel.value;
+  sel.onchange = () => { state.refKey = sel.value; renderBoard(); drawPreview(); };
+}
+
+/* ---------- 缩略图 ---------- */
+async function buildStrip() {
+  const host = $('#strip');
+  host.innerHTML = '';
+  const idxs = state.manifest.animations[state.anim] || [];
+  for (const idx of idxs) {
+    const key = frameKey(state.anim, idx);
+    const f = state.frames[key];
+    const el = document.createElement('div');
+    el.className = 'thumb';
+    el.dataset.key = key;
+    el.innerHTML = `<canvas width="64" height="64"></canvas>
+                    <div class="lbl">${idx}</div>
+                    <div class="badge"></div>`;
+    el.onclick = () => selectFrame(f);
+    host.appendChild(el);
+  }
+  await Promise.all(idxs.map(async idx => {
+    const f = state.frames[frameKey(state.anim, idx)];
+    if (!f.img) f.img = await loadImage('/frames/' + f.name);
+  }));
+  paintStrip();
+}
+
+function paintStrip() {
+  document.querySelectorAll('.thumb').forEach(el => {
+    const f = state.frames[el.dataset.key];
+    if (!f || !f.img) return;
+    const cv = el.querySelector('canvas');
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.imageSmoothingEnabled = false;
+    drawFrame(ctx, f, 64 / GRID, 0, 0);
+    el.classList.toggle('sel', el.dataset.key === state.curKey);
+    const badge = el.querySelector('.badge');
+    const changed = f.scale !== 1 || f.offX !== 0 || f.offY !== 0;
+    badge.textContent = changed ? '●' : '';
+    badge.style.color = changed ? 'var(--warn)' : 'transparent';
+  });
+}
+
+/* 在 ctx 上绘制帧 f：以 scale 缩放、offset 平移，单位 = 目标像素/帧像素 */
+function drawFrame(ctx, f, unit, extraX, extraY) {
+  const s = unit * f.scale;
+  const w = GRID * s, h = GRID * s;
+  // 以 (CX, FOOT) 为缩放锚点
+  const ax = (CX + f.offX) * unit + extraX;
+  const ay = (FOOT + f.offY) * unit + extraY;
+  const dx = ax - CX * s;
+  const dy = ay - FOOT * s;
+  ctx.drawImage(f.img, dx, dy, w, h);
+}
+
+/* ---------- 选择/编辑 ---------- */
+async function selectFrame(f) {
+  if (!f) return;
+  state.curKey = frameKey(f.anim, f.idx);
+  if (!f.img) f.img = await loadImage('/frames/' + f.name);
+  $('#curName').textContent = f.name;
+  $('#curMeta').textContent = `原生 80x80`;
+  $('#scaleR').value = Math.round(f.scale * 100);
+  $('#scaleVal').textContent = f.scale.toFixed(2) + 'x';
+  $('#offX').value = f.offX;
+  $('#offY').value = f.offY;
+  paintStrip();
+  renderBoard();
+}
+
+function curFrame() { return state.frames[state.curKey] || null; }
+
+function syncInputs() {
+  const f = curFrame();
+  if (!f) return;
+  $('#scaleR').value = Math.round(f.scale * 100);
+  $('#scaleVal').textContent = f.scale.toFixed(2) + 'x';
+  $('#offX').value = f.offX;
+  $('#offY').value = f.offY;
+}
+
+/* ---------- 画布尺寸/绘制 ---------- */
+function zoomPx() { return +$('#zoom').value; }
+
+function applyZoom() {
+  const z = zoomPx();
+  $('#zoomVal').textContent = z + 'x';
+  const size = GRID * z;
+  const board = $('#board');
+  board.style.width = size + 'px';
+  board.style.height = size + 'px';
+  let cv = board.querySelector('canvas');
+  if (!cv) {
+    cv = document.createElement('canvas');
+    board.insertBefore(cv, board.firstChild);
+  }
+  cv.width = size;
+  cv.height = size;
+  $('#gFoot').style.top = (FOOT * z) + 'px';
+  $('#gCx').style.left = (CX * z) + 'px';
+  $('#gAxis').style.top = (FOOT * z / 2) + 'px';
+  const showG = $('#showGuides').checked;
+  document.querySelectorAll('.guide').forEach(g => g.style.display = showG ? '' : 'none');
+  renderBoard();
+}
+
+function renderBoard() {
+  const board = $('#board');
+  const cv = board.querySelector('canvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const z = zoomPx();
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+
+  // 参考帧（半透明）
+  const ref = state.frames[state.refKey];
+  if ($('#showRef').checked && ref && ref.img) {
+    ctx.globalAlpha = 0.32;
+    drawFrame(ctx, ref, z, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+  // 当前帧
+  const f = curFrame();
+  if (f && f.img) drawFrame(ctx, f, z, 0, 0);
+}
+
+/* ---------- 交互：拖动 ---------- */
+let drag = null;
+const board = $('#board');
+board.addEventListener('pointerdown', e => {
+  const f = curFrame();
+  if (!f) return;
+  drag = { x: e.clientX, y: e.clientY, ox: f.offX, oy: f.offY };
+  board.setPointerCapture(e.pointerId);
+  board.style.cursor = 'grabbing';
+});
+board.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const f = curFrame();
+  if (!f) return;
+  const z = zoomPx();
+  f.offX = drag.ox + Math.round((e.clientX - drag.x) / z);
+  f.offY = drag.oy + Math.round((e.clientY - drag.y) / z);
+  syncInputs();
+  renderBoard();
+  paintStrip();
+});
+board.addEventListener('pointerup', () => { drag = null; board.style.cursor = 'crosshair'; });
+board.addEventListener('pointercancel', () => { drag = null; board.style.cursor = 'crosshair'; });
+
+board.addEventListener('wheel', e => {
+  const f = curFrame();
+  if (!f) return;
+  e.preventDefault();
+  const step = e.deltaY < 0 ? 0.01 : -0.01;
+  f.scale = clampScale(f.scale + step);
+  syncInputs();
+  renderBoard();
+  paintStrip();
+}, { passive: false });
+
+function clampScale(v) { return Math.min(2, Math.max(0.5, Math.round(v * 100) / 100)); }
+
+/* ---------- 输入控件 ---------- */
+$('#scaleR').oninput = () => {
+  const f = curFrame();
+  if (!f) return;
+  f.scale = +$('#scaleR').value / 100;
+  $('#scaleVal').textContent = f.scale.toFixed(2) + 'x';
+  renderBoard(); paintStrip();
+};
+$('#offX').oninput = () => {
+  const f = curFrame(); if (!f) return;
+  f.offX = +$('#offX').value || 0;
+  renderBoard(); paintStrip();
+};
+$('#offY').oninput = () => {
+  const f = curFrame(); if (!f) return;
+  f.offY = +$('#offY').value || 0;
+  renderBoard(); paintStrip();
+};
+$('#centerBtn').onclick = () => {
+  const f = curFrame(); if (!f) return;
+  f.offX = 0; syncInputs(); renderBoard(); paintStrip();
+  toast('X 偏移归零（bbox 中心对准 40）');
+};
+$('#footBtn').onclick = () => {
+  const f = curFrame(); if (!f) return;
+  f.offY = 0; syncInputs(); renderBoard(); paintStrip();
+  toast('Y 偏移归零（脚底对准 78）');
+};
+$('#zoom').oninput = applyZoom;
+$('#showGuides').onchange = applyZoom;
+$('#showRef').onchange = renderBoard;
+$('#resetFrameBtn').onclick = () => {
+  const f = curFrame(); if (!f) return;
+  f.scale = 1; f.offX = 0; f.offY = 0;
+  syncInputs(); renderBoard(); paintStrip();
+  toast('已重置 ' + f.name);
+};
+$('#resetAnimBtn').onclick = () => {
+  const idxs = state.manifest.animations[state.anim] || [];
+  for (const idx of idxs) {
+    const f = state.frames[frameKey(state.anim, idx)];
+    if (f) { f.scale = 1; f.offX = 0; f.offY = 0; }
+  }
+  syncInputs(); renderBoard(); paintStrip();
+  toast('已重置动画 ' + state.anim);
+};
+
+/* 把当前帧的缩放系数抄给本动画所有帧（同批等比） */
+$('#scaleAnimBtn').onclick = () => {
+  const f = curFrame();
+  if (!f) return;
+  const idxs = state.manifest.animations[f.anim] || [];
+  for (const idx of idxs) {
+    const g = state.frames[frameKey(f.anim, idx)];
+    if (g) g.scale = f.scale;
+  }
+  renderBoard(); paintStrip();
+  toast(`${f.anim} 全部 ${idxs.length} 帧缩放 = ${f.scale.toFixed(2)}x`);
+};
+
+/* 把当前帧的缩放系数抄给全部动画（跨批统一大小） */
+$('#scaleAllBtn').onclick = () => {
+  const f = curFrame();
+  if (!f) return;
+  for (const [anim, idxs] of Object.entries(state.manifest.animations)) {
+    for (const idx of idxs) {
+      const g = state.frames[frameKey(anim, idx)];
+      if (g) g.scale = f.scale;
+    }
+  }
+  renderBoard(); paintStrip();
+  toast(`全部动画缩放 = ${f.scale.toFixed(2)}x`);
+};
+
+/* ---------- 键盘 ---------- */
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+    if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) return;
+  }
+  const f = curFrame();
+  if (!f) return;
+  const d = e.shiftKey ? 5 : 1;
+  let handled = true;
+  switch (e.key) {
+    case 'ArrowLeft': f.offX -= d; break;
+    case 'ArrowRight': f.offX += d; break;
+    case 'ArrowUp': f.offY -= d; break;
+    case 'ArrowDown': f.offY += d; break;
+    case '[': f.scale = clampScale(f.scale - 0.01); break;
+    case ']': f.scale = clampScale(f.scale + 0.01); break;
+    case 'ArrowDown':
+    default: handled = false;
+  }
+  if (!handled) return;
+  e.preventDefault();
+  syncInputs();
+  renderBoard();
+  paintStrip();
+});
+
+/* ---------- 预览 ---------- */
+function drawPreview() {
+  const cv = $('#preview');
+  const ctx = cv.getContext('2d');
+  const unit = cv.width / GRID;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+  const ref = state.frames[state.refKey];
+  if ($('#previewRef').checked && ref && ref.img) {
+    ctx.globalAlpha = 0.3;
+    drawFrame(ctx, ref, unit, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+  const idxs = state.manifest.animations[state.anim] || [];
+  if (!idxs.length) return;
+  const idx = idxs[state.previewIdx % idxs.length];
+  const f = state.frames[frameKey(state.anim, idx)];
+  if (f && f.img) drawFrame(ctx, f, unit, 0, 0);
+}
+
+$('#playBtn').onclick = () => {
+  state.playing = !state.playing;
+  $('#playBtn').textContent = state.playing ? '⏸ 停止' : '▶ 播放';
+  if (state.playing) {
+    state.previewIdx = 0;
+    drawPreview();
+    const tick = () => {
+      state.previewIdx++;
+      drawPreview();
+      state.timer = setTimeout(tick, 1000 / Math.max(1, +$('#fps').value || 8));
+    };
+    state.timer = setTimeout(tick, 1000 / Math.max(1, +$('#fps').value || 8));
+  } else {
+    clearTimeout(state.timer);
+  }
+};
+$('#fps').oninput = () => { if (state.playing) { $('#playBtn').click(); $('#playBtn').click(); } };
+$('#previewRef').onchange = drawPreview;
+
+/* ---------- 保存 ---------- */
+function collectLayout() {
+  const out = {
+    anchor: {
+      anim: (state.frames[state.refKey] || {}).anim || null,
+      frame: (state.frames[state.refKey] || {}).name || null,
+    },
+  };
+  for (const [anim, idxs] of Object.entries(state.manifest.animations)) {
+    const arr = [];
+    for (const idx of idxs) {
+      const f = state.frames[frameKey(anim, idx)];
+      if (!f) continue;
+      arr.push({
+        frame: f.name,
+        scale: Math.round(f.scale * 1000) / 1000,
+        offsetX: f.offX,
+        offsetY: f.offY,
+      });
+    }
+    if (arr.length) out[anim] = arr;
+  }
+  return out;
+}
+
+$('#saveBtn').onclick = async () => {
+  const layout = collectLayout();
+  const res = await fetch('/api/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(layout),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    $('#saveState').textContent = `已保存 ${data.bytes} 字节 → ${data.path}`;
+    toast('已保存到 docs/refs/ai/frame_layout.json');
+  } else {
+    toast('保存失败');
+  }
+};
+
+boot().catch(err => {
+  document.body.insertAdjacentHTML('beforeend',
+    `<div style="color:#ff7777; padding:12px">初始化失败：${err.message}</div>`);
+});
+</script>
+</body>
+</html>

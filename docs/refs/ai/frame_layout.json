@@ -6,37 +6,37 @@
   "idle": [
     {
       "frame": "ori_idle_0.png",
-      "scale": 1,
+      "scale": 1.03,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_idle_1.png",
-      "scale": 1,
+      "scale": 1.04,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_idle_2.png",
-      "scale": 1,
+      "scale": 1.08,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_idle_3.png",
-      "scale": 1,
+      "scale": 1.04,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_idle_4.png",
-      "scale": 1,
+      "scale": 1.02,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_idle_5.png",
-      "scale": 1,
+      "scale": 1.06,
       "offsetX": 0,
       "offsetY": 0
     },
@@ -48,7 +48,7 @@
     },
     {
       "frame": "ori_idle_7.png",
-      "scale": 1,
+      "scale": 1.01,
       "offsetX": 0,
       "offsetY": 0
     }
@@ -56,49 +56,49 @@
   "run": [
     {
       "frame": "ori_run_0.png",
-      "scale": 0.98,
+      "scale": 0.94,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_run_1.png",
-      "scale": 0.98,
-      "offsetX": 0,
-      "offsetY": 0
+      "scale": 0.94,
+      "offsetX": -2,
+      "offsetY": -1
     },
     {
       "frame": "ori_run_2.png",
-      "scale": 0.98,
+      "scale": 0.94,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_run_3.png",
-      "scale": 0.98,
+      "scale": 0.94,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_run_4.png",
-      "scale": 0.98,
+      "scale": 0.94,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_run_5.png",
-      "scale": 0.98,
+      "scale": 0.94,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_run_6.png",
-      "scale": 0.98,
+      "scale": 0.94,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_run_7.png",
-      "scale": 0.98,
+      "scale": 0.94,
       "offsetX": 0,
       "offsetY": 0
     }
@@ -112,7 +112,7 @@
     },
     {
       "frame": "ori_jump_1.png",
-      "scale": 1,
+      "scale": 1.02,
       "offsetX": 0,
       "offsetY": 0
     },
@@ -164,25 +164,19 @@
   "dash": [
     {
       "frame": "ori_dash_0.png",
-      "scale": 1,
-      "offsetX": 0,
+      "scale": 0.93,
+      "offsetX": 1,
       "offsetY": 0
     },
     {
       "frame": "ori_dash_1.png",
-      "scale": 1,
+      "scale": 0.93,
       "offsetX": 0,
       "offsetY": 0
     },
     {
       "frame": "ori_dash_2.png",
-      "scale": 1,
-      "offsetX": 0,
-      "offsetY": 0
-    },
-    {
-      "frame": "ori_dash_3.png",
-      "scale": 1,
+      "scale": 0.93,
       "offsetX": 0,
       "offsetY": 0
     }

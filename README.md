@@ -133,14 +133,66 @@ godot --headless --path . --import     # 让 Godot 重新导入
 
 **顺序不能乱**：游戏引用的是 `art/characters/ori/frames/` 下的单帧，横排图集只是中间产物。只跑 `make_animation.py` 不生效。
 
+## 本地工作台
+
+四个单文件工作台 + 标准库 HTTP 服务，都只绑 `127.0.0.1`：
+
+| 工作台 | 端口 | 启动 | 用途 |
+|---|---|---|---|
+| **导航中心** | 8760 | `python tools/hub_server.py --port 8760` | 一览所有工作台、健康检查、一键启停 |
+| 视频 K 帧 | 8779 | `python tools/video_kframe_server.py --port 8779` | 逐帧挑衔接帧、抠白底、暂存区导出素材序列 |
+| Ark 生图 | 8791 | `python tools/ark_gen_server.py --port 8791` | 参考图 + 提示词经 AgentPlan 生图，自动记账 plan 消耗 |
+| 帧表切帧 | 8778 | `python tools/sheet_studio_server.py --port 8778` | 一张多格规格表 → 自动抠图分帧 → 对位/帧时长/播放 → 导出帧 |
+| 动画帧对齐 | 8777 | `python tools/layout_server.py --port 8777` | 逐帧调缩放/偏移，写 `docs/refs/ai/frame_layout.json` |
+
+**从导航中心开始**（推荐）：<http://127.0.0.1:8760/>
+
+一页看全部工作台的在线状态（真发 HTTP 请求探活，不只是看端口）、点卡片直接跳转、
+「一键启动全部」把没在跑的都拉起来。只有导航中心自己启动的进程能在页面上停止，
+别处启动的会标成「外部进程」，避免误杀别的会话。
+
+**命令行一键启动**（已在跑的端口自动跳过）：
+
+```powershell
+powershell -NoProfile -File tools\start_workbenches.ps1           # 启动全部
+powershell -NoProfile -File tools\start_workbenches.ps1 -Stop     # 停掉全部
+powershell -NoProfile -File tools\start_workbenches.ps1 -Restart  # 全部重启
+```
+
+> 这些是普通 python 进程，不是常驻服务：电脑重启 / 休眠太久 / 会话间隔过长时会被系统回收。
+> 打不开就先跑上面的启动脚本。
+
+
+生图工作台默认调用真实的 plan 接口（会消耗额度，提交前有确认框）；
+加 `--fake` 走本地合成图，不联网也不花钱，用于联调。参考图按原图直传，
+不缩放不重编码。说明见 [docs/ARK-GEN-WORKBENCH.md](docs/ARK-GEN-WORKBENCH.md)。
+
+帧表切帧工作台说明见 [docs/SHEET-STUDIO.md](docs/SHEET-STUDIO.md)：
+自动识别「深色表头条 + 白纸卡片」结构的格子，抠图时连脚下投影一起抠、
+丢掉水印；每帧可拖动/缩放，并可单独设 **hold**（停留几帧，例如 3 帧 / 1 帧）。
+默认导出**原始分辨率**（动画帧测试用），需要接游戏时才切到 80×80。
+
+帧间衔接（补帧）见 [docs/INTERP-FRAMES.md](docs/INTERP-FRAMES.md)：
+四种插值手段（叠化/位移补间/光流/拖影）的实测对比，以及为什么
+IoU < 0.25 的姿势跳跃靠插值补不动、应该改节奏或重画关键帧。
+
+视频 K 帧工作台说明见 [docs/VIDEO-KFRAME-WORKBENCH.md](docs/VIDEO-KFRAME-WORKBENCH.md)：
+三个抠图引擎（RMBG-1.4 / anime-seg / 边缘泛洪）的取舍与实测数据、
+PS 风格的手动修补画笔、逐帧精修的磁盘缓存与台账、预览区滚轮缩放。
+
+> 抠图模型（`tools/vendor/models/` 下两个 ONNX，共 336MB）和 K 帧产物、
+> 缓存都不入库，首次使用需自行下载，见该文档末尾。
+
 ## 自动化测试
 
 ```bash
 godot --headless --path . --script tools/verify_headless.gd   # 移动手感 10 项
 godot --headless --path . --script tools/verify_combat.gd     # 战斗系统 9 项
+python -m pytest tools/tests/test_sheet_cutter.py -q          # 帧表切帧 14 项
+python tools/verify_sheet_studio_ui.py --port 8778            # 帧表工作台 UI 验收（Playwright）
 ```
 
-两个脚本都不需要窗口，退出码 0 表示全通过，适合接 CI。
+三个脚本都不需要窗口，退出码 0 表示全通过，适合接 CI。
 
 ## 目录结构
 

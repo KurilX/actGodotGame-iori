@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>Ark 生图 · AgentPlan</title>
+<style>
+  :root {
+    --bg:#101113; --panel:#16181b; --panel2:#1c1f23; --raised:#22262b;
+    --sunken:#0b0c0e; --line:#25292e; --line2:#33383f; --line3:#454b53;
+    --txt:#e8e8e5; --dim:#8d9299; --dim2:#63686f;
+    --accent:#c4603f; --accent-hi:#d46d4a;
+    --ok:#6cba88; --warn:#cfa963; --err:#d06f6f;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body {
+    background:var(--bg); color:var(--txt); overflow:hidden;
+    font:13px/1.55 "Inter", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  ::selection { background:#4b2a20; color:#fff; }
+  .mono { font-family:var(--mono); }
+
+  /* ---------------- 顶栏 ---------------- */
+  header {
+    height:52px; display:flex; align-items:center; gap:12px; padding:0 20px;
+    border-bottom:1px solid var(--line); background:var(--panel);
+  }
+  .mark { width:20px; height:20px; border:1px solid var(--line3); position:relative; flex:0 0 auto; }
+  .mark::before, .mark::after { content:""; position:absolute; background:var(--accent); }
+  .mark::before { left:4px; top:4px; width:5px; height:5px; }
+  .mark::after { right:4px; bottom:4px; width:5px; height:5px; opacity:.5; }
+  .brand { display:flex; flex-direction:column; line-height:1.2; }
+  .brand b { font-size:13px; font-weight:600; letter-spacing:.3px; }
+  .brand span { font-size:10px; color:var(--dim2); font-family:var(--mono); }
+  .hspace { flex:1; }
+  .status { display:flex; align-items:center; gap:18px; font-size:11px; color:var(--dim); }
+  .status .s { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .dot { width:5px; height:5px; border-radius:50%; background:var(--dim2); flex:0 0 auto; }
+  .dot.ok { background:var(--ok); }
+  .dot.warn { background:var(--warn); }
+  .dot.err { background:var(--err); }
+
+  /* ---------------- 三栏工作区 ---------------- */
+  main {
+    display:grid; grid-template-columns:344px minmax(0,1fr) 384px;
+    height:calc(100vh - 52px);
+  }
+  @media (max-width:1400px) { main { grid-template-columns:320px minmax(0,1fr) 344px; } }
+  @media (max-width:1080px) {
+    body { overflow:auto; }
+    main { grid-template-columns:1fr; height:auto; }
+    .col { height:auto !important; max-height:none !important; }
+  }
+  .col {
+    min-width:0; display:flex; flex-direction:column; height:100%;
+    overflow-y:auto; overflow-x:hidden; border-right:1px solid var(--line);
+  }
+  .col:last-child { border-right:0; }
+  .col::-webkit-scrollbar { width:9px; }
+  .col::-webkit-scrollbar-thumb { background:#2b3036; border-radius:0; border-right:2px solid var(--bg); }
+  .col::-webkit-scrollbar-thumb:hover { background:#3a4048; }
+
+  .sec { padding:14px 18px; border-bottom:1px solid var(--line); flex:0 0 auto; }
+  .sec.grow { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  .sec-hd { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:10px; }
+  .sec-hd h2 {
+    font-size:10.5px; font-weight:600; letter-spacing:.15em; text-transform:uppercase; color:var(--dim);
+  }
+  .sec-hd .aside { font-size:10.5px; color:var(--dim2); font-family:var(--mono); letter-spacing:.02em; }
+  .hint { font-size:10.5px; color:var(--dim2); line-height:1.65; }
+
+  /* ---------------- 控件 ---------------- */
+  label.fld { display:flex; flex-direction:column; gap:4px; font-size:10.5px; color:var(--dim); }
+  input[type=text], input[type=number], select, textarea {
+    background:var(--sunken); color:var(--txt); border:1px solid var(--line2); border-radius:2px;
+    padding:5px 7px; font:inherit; font-size:12px; width:100%;
+  }
+  input::placeholder, textarea::placeholder { color:#575c63; }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--line3); background:#08090a; }
+  select {
+    appearance:none; padding-right:22px; cursor:pointer;
+    background-image:linear-gradient(45deg,transparent 50%,#767c84 50%),
+                     linear-gradient(135deg,#767c84 50%,transparent 50%);
+    background-position:calc(100% - 12px) 11px, calc(100% - 8px) 11px;
+    background-size:4px 4px, 4px 4px; background-repeat:no-repeat;
+  }
+  textarea { resize:none; line-height:1.7; }
+  input[type=checkbox] { accent-color:var(--accent); }
+
+  button {
+    font:inherit; font-size:12px; color:var(--txt); background:var(--raised);
+    border:1px solid var(--line2); border-radius:2px; padding:5px 11px; cursor:pointer;
+    transition:background .12s, border-color .12s, color .12s;
+  }
+  button:hover:not(:disabled) { background:#2a2f35; border-color:var(--line3); }
+  button:active:not(:disabled) { background:#1e2226; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.primary:hover:not(:disabled) { background:var(--accent-hi); border-color:var(--accent-hi); }
+  button.ghost { background:transparent; }
+  button.ghost:hover:not(:disabled) { background:var(--panel2); }
+  button.sm { padding:2px 8px; font-size:11px; }
+  button.danger:hover:not(:disabled) { color:var(--err); border-color:#553434; background:#1d1515; }
+  .btns { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+
+  /* ---------------- 参考图 ---------------- */
+  #pastePad {
+    position:relative; border:1px dashed var(--line2); border-radius:3px; background:var(--sunken);
+    padding:20px 16px; text-align:center; cursor:text;
+    transition:border-color .15s, background .15s;
+  }
+  #pastePad:hover { border-color:var(--line3); }
+  #pastePad:focus { outline:none; border-color:var(--accent); background:#0a0807; }
+  #pastePad.busy { border-style:solid; border-color:#5c3125; }
+  .padBig { font-size:12.5px; color:var(--txt); margin-bottom:6px; }
+  .padSub { font-size:11px; color:var(--dim2); line-height:1.75; }
+  .padSub u { color:var(--dim); text-decoration:underline; cursor:pointer; }
+  .padLimit {
+    margin-top:11px; padding-top:9px; border-top:1px solid var(--line);
+    font-size:10px; color:var(--dim2); font-family:var(--mono); line-height:1.7;
+  }
+  .padBusy {
+    position:absolute; inset:0; display:none; align-items:center; justify-content:center; gap:8px;
+    background:#0b0c0eee; font-size:11.5px; color:var(--dim); border-radius:3px;
+  }
+  #pastePad.busy .padBusy { display:flex; }
+  .spin {
+    width:11px; height:11px; border:2px solid #ffffff33; border-top-color:var(--accent);
+    border-radius:50%; animation:sp .7s linear infinite;
+  }
+  @keyframes sp { to { transform:rotate(360deg); } }
+
+  #refGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+  #refGrid:empty { display:none; }
+  .ref { position:relative; border:1px solid var(--line2); border-radius:2px; background:var(--sunken); cursor:grab; }
+  .ref.dragging { opacity:.3; }
+  .ref.over { border-color:var(--accent); }
+  .ref .im {
+    width:100%; aspect-ratio:1; display:flex; align-items:center; justify-content:center; overflow:hidden;
+    background:
+      linear-gradient(45deg,#131518 25%,transparent 25%) 0 0/10px 10px,
+      linear-gradient(-45deg,#131518 25%,transparent 25%) 0 5px/10px 10px,
+      linear-gradient(45deg,transparent 75%,#131518 75%) 5px -5px/10px 10px,
+      linear-gradient(-45deg,transparent 75%,#131518 75%) -5px 0/10px 10px,
+      #0d0f11;
+  }
+  .ref .im img { max-width:100%; max-height:100%; display:block; }
+  .ref .idx {
+    position:absolute; left:3px; top:3px; background:#0a0b0cdd; color:var(--txt); font-family:var(--mono);
+    font-size:9.5px; padding:0 5px; border-radius:2px; border:1px solid var(--line2); line-height:15px;
+  }
+  .ref .x {
+    position:absolute; right:3px; top:3px; width:17px; height:17px; padding:0; line-height:13px;
+    font-size:12px; background:#0a0b0ccc; border:1px solid var(--line2); color:var(--dim); border-radius:2px;
+  }
+  .ref .x:hover:not(:disabled) { color:#fff; background:var(--err); border-color:var(--err); }
+  .ref .cap { display:flex; justify-content:space-between; gap:4px; padding:3px 5px; border-top:1px solid var(--line); }
+  .ref .cap i { font-style:normal; font-size:9.5px; color:var(--dim2); font-family:var(--mono); }
+  .ref .cap .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ref .cap .kb { flex:0 0 auto; color:#5a6067; }
+  .emptyRefs { font-size:11px; color:var(--dim2); padding:11px 0 1px; line-height:1.7; }
+
+  /* ---------------- 提示词 ---------------- */
+  .promptWrap { position:relative; }
+  #promptLen {
+    position:absolute; right:8px; bottom:6px; font-size:10px; color:#575c63;
+    font-family:var(--mono); pointer-events:none;
+  }
+  .tplRow { display:flex; gap:7px; margin-top:8px; }
+  .tplRow select { flex:1; }
+
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+  .paramRow { display:grid; grid-template-columns:minmax(0,1.6fr) 84px 76px 92px auto; gap:9px; align-items:end; }
+  @media (max-width:1240px) { .paramRow { grid-template-columns:1fr 1fr 1fr; } }
+  .chk { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--dim); cursor:pointer;
+         padding-bottom:6px; user-select:none; white-space:nowrap; }
+
+  .actRow { display:flex; align-items:center; gap:9px; }
+  #statusLine { flex:1; font-size:11px; color:var(--dim2); font-family:var(--mono); min-height:15px;
+                overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* ---------------- 结果 ---------------- */
+  .shot {
+    flex:1 1 auto; min-height:180px; display:flex; align-items:center; justify-content:center;
+    background:var(--sunken); border:1px solid var(--line); border-radius:2px; padding:9px; overflow:hidden;
+  }
+  .shot img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
+  .shot .ph { color:var(--dim2); font-size:11.5px; text-align:center; line-height:1.9; }
+
+  /* 候选条：同一批多版本，点一张看一张 */
+  #batchBar { display:none; margin-top:9px; flex:0 0 auto; }
+  #batchBar.on { display:block; }
+  .batchHd { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .batchHd .lbl { font-size:10px; color:var(--dim2); letter-spacing:.06em; text-transform:uppercase; }
+  .batchHd .sum { font-size:10.5px; color:var(--dim2); font-family:var(--mono); }
+  .batchHd .spacer { flex:1; }
+  .batchStrip { display:flex; gap:7px; overflow-x:auto; padding-bottom:4px; }
+  .batchStrip::-webkit-scrollbar { height:7px; }
+  .batchStrip::-webkit-scrollbar-thumb { background:#2b3036; }
+  .cand {
+    flex:0 0 108px; border:1px solid var(--line2); background:var(--panel); border-radius:2px;
+    cursor:pointer; overflow:hidden; transition:border-color .12s, background .12s;
+  }
+  .cand:hover { border-color:var(--line3); }
+  .cand.on { border-color:var(--accent); background:#1a1210; }
+  .cand.fail { cursor:default; border-color:#4a2c2c; }
+  .cand .thumb {
+    height:82px; display:flex; align-items:center; justify-content:center; overflow:hidden;
+    background:
+      linear-gradient(45deg,#131518 25%,transparent 25%) 0 0/10px 10px,
+      linear-gradient(-45deg,#131518 25%,transparent 25%) 0 5px/10px 10px,
+      linear-gradient(45deg,transparent 75%,#131518 75%) 5px -5px/10px 10px,
+      linear-gradient(-45deg,transparent 75%,#131518 75%) -5px 0/10px 10px,
+      #0d0f11;
+  }
+  .cand .thumb img { width:100%; height:100%; object-fit:contain; display:block; }
+  .cand .thumb .wait { font-size:10px; color:var(--dim2); font-family:var(--mono); }
+  .cand .thumb .bad { font-size:10.5px; color:var(--err); padding:0 8px; text-align:center; line-height:1.5; }
+  .cand .tag {
+    position:absolute; left:0; top:0; background:#0a0b0cdd; color:var(--dim); font-family:var(--mono);
+    font-size:9px; padding:0 5px; line-height:14px; border-right:1px solid var(--line2);
+    border-bottom:1px solid var(--line2);
+  }
+  .cand .thumbWrap { position:relative; }
+  .cand .toggles { display:flex; border-top:1px solid var(--line); }
+  .cand .toggles button {
+    flex:1; border:0; border-radius:0; background:transparent; font-size:10px; padding:3px 0;
+    color:var(--dim2); white-space:nowrap;
+  }
+  .cand .toggles button:hover:not(:disabled) { background:var(--panel2); color:var(--txt); }
+  .cand .toggles button.act { color:var(--accent); background:#1e1512; }
+  .cand .toggles button + button { border-left:1px solid var(--line); }
+  .cand.fail .toggles { display:none; }
+  .batchHint { font-size:10px; color:var(--dim2); margin-top:5px; line-height:1.6; }
+
+  .kv {
+    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:1px; background:var(--line);
+    border:1px solid var(--line); border-radius:2px; overflow:hidden; margin-top:9px; flex:0 0 auto;
+  }
+  @media (max-width:1240px) { .kv { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  .kv > div { background:var(--panel); padding:6px 8px; min-width:0; }
+  .kv b { display:block; font-size:9.5px; font-weight:400; color:var(--dim2); letter-spacing:.07em;
+          text-transform:uppercase; margin-bottom:1px; }
+  .kv span { font-size:11.5px; font-family:var(--mono); overflow:hidden; text-overflow:ellipsis;
+             white-space:nowrap; display:block; }
+
+  /* ---------------- 消耗 ---------------- */
+  .stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:var(--line);
+           border:1px solid var(--line); border-radius:2px; overflow:hidden; }
+  .stats > div { background:var(--panel); padding:8px 9px; min-width:0; }
+  .stats b { display:block; font-size:9.5px; font-weight:400; color:var(--dim2); letter-spacing:.07em;
+             text-transform:uppercase; margin-bottom:2px; }
+  .stats span { display:block; font-size:16px; font-family:var(--mono); line-height:1.25; }
+  .stats em { font-style:normal; font-size:9.5px; color:var(--dim2); }
+  .bar { height:4px; background:var(--sunken); border:1px solid var(--line2); border-radius:1px;
+         overflow:hidden; margin:10px 0 5px; }
+  .bar i { display:block; height:100%; background:var(--ok); transition:width .3s; }
+  .bar i.warn { background:var(--warn); }
+  .bar i.over { background:var(--err); }
+  .barLbl { display:flex; justify-content:space-between; font-size:10.5px; color:var(--dim2); font-family:var(--mono); }
+  .quotaRow { display:grid; grid-template-columns:1fr 1fr auto; gap:8px; align-items:end; margin-top:10px; }
+
+  /* ---------------- 台账 ---------------- */
+  #ledger { flex:1 1 auto; min-height:0; overflow-y:auto; margin:0 -18px; }
+  #ledger::-webkit-scrollbar { width:9px; }
+  #ledger::-webkit-scrollbar-thumb { background:#2b3036; border-right:2px solid var(--bg); }
+  .ent { display:flex; gap:9px; align-items:center; padding:7px 18px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .ent:hover { background:var(--panel); }
+  .ent .th { width:30px; height:30px; flex:0 0 auto; border:1px solid var(--line2); background:var(--sunken);
+             object-fit:cover; display:block; }
+  .ent .th.fail { display:flex; align-items:center; justify-content:center; color:var(--err); font-size:10px; }
+  .ent .bd { flex:1; min-width:0; }
+  .ent .l1 { display:flex; gap:7px; align-items:baseline; min-width:0; }
+  .ent .t { font-size:10px; color:var(--dim2); font-family:var(--mono); flex:0 0 auto; }
+  .ent .p { font-size:11px; color:var(--txt); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .ent .l2 { font-size:9.5px; color:var(--dim2); font-family:var(--mono); margin-top:1px; }
+  .ent .tk { font-size:10.5px; color:var(--ok); font-family:var(--mono); flex:0 0 auto; }
+  .ent.fail .tk { color:var(--err); }
+  .ent .bch {
+    display:inline-block; font-size:9px; color:var(--accent); border:1px solid #46302a;
+    background:#1a1210; border-radius:2px; padding:0 4px; margin-left:4px; font-family:var(--mono);
+  }
+  /* 批量那一行：代表图 + 右上角张数角标 */
+  .ent .thstack { position:relative; width:30px; height:30px; flex:0 0 auto; }
+  .ent .thstack .th { position:absolute; top:0; left:0; }
+  .ent .thstack .th.more {
+    top:auto; bottom:-3px; left:auto; right:-4px; width:auto; height:auto; min-width:14px;
+    padding:0 2px; border:1px solid var(--line3); border-radius:2px; background:#0a0b0cf2;
+    font-size:8.5px; line-height:12px; color:var(--dim); text-align:center;
+    pointer-events:none; font-family:var(--mono);
+  }
+  .ent .cnt {
+    display:inline-block; font-size:9px; color:var(--dim); border:1px solid var(--line3);
+    border-radius:2px; padding:0 4px; margin-left:4px; font-family:var(--mono);
+  }
+  .empty { color:var(--dim2); font-size:11px; padding:12px 18px; line-height:1.7; }
+
+  /* ---------------- 弹层 ---------------- */
+  .modal { position:fixed; inset:0; background:#060708f2; display:none; align-items:center;
+           justify-content:center; z-index:60; padding:26px; }
+  .modal.on { display:flex; animation:dim .14s ease-out; }
+  @keyframes dim { from { opacity:0; } to { opacity:1; } }
+  .sheet { background:var(--panel); border:1px solid var(--line3); border-radius:3px; width:100%;
+           max-width:1080px; max-height:86vh; display:flex; flex-direction:column; }
+  .sheet .hd { display:flex; align-items:center; justify-content:space-between; padding:11px 15px;
+               border-bottom:1px solid var(--line); }
+  .sheet .hd b { font-size:12px; font-weight:600; }
+  .sheet .bd { padding:13px 15px; overflow:auto; }
+  .sheet .ft { padding:10px 15px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:7px; }
+  .libGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:7px; }
+  .libFilter { display:flex; gap:6px; align-items:center; margin-bottom:11px; flex-wrap:wrap; }
+  .libFilter button { font-size:11px; padding:2px 9px; }
+  .libFilter button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .lib .st { font-size:9px; color:var(--accent); font-family:var(--mono); margin-top:1px; }
+  .lib .pr { font-size:9px; color:var(--dim2); margin-top:2px; line-height:1.35;
+             display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .lib { border:1px solid var(--line2); background:var(--sunken); padding:4px; cursor:pointer;
+         border-radius:2px; position:relative; }
+  .lib:hover { border-color:var(--line3); }
+  .lib.sel { border-color:var(--accent); background:#1a1210; }
+  .lib img { width:100%; height:72px; object-fit:contain; display:block; }
+  .lib .n { font-size:9.5px; color:var(--dim); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lib .g { font-size:9px; color:var(--dim2); font-family:var(--mono); }
+  pre { background:var(--sunken); border:1px solid var(--line2); border-radius:2px; padding:11px;
+        overflow:auto; max-height:56vh; font-family:var(--mono); font-size:11px; line-height:1.65; color:#c9ccd1; }
+
+  /* 记录详情 */
+  .recKv { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px;
+           background:var(--line); border:1px solid var(--line); border-radius:2px; overflow:hidden; }
+  .recKv > div { background:var(--panel); padding:6px 9px; min-width:0; }
+  .recKv b { display:block; font-size:9.5px; font-weight:400; color:var(--dim2);
+             letter-spacing:.07em; text-transform:uppercase; margin-bottom:1px; }
+  .recKv span { font-size:11.5px; font-family:var(--mono); display:block;
+                overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .recImg { margin-top:11px; background:var(--sunken); border:1px solid var(--line2);
+            padding:8px; text-align:center; }
+  .recImg img { max-width:100%; max-height:340px; display:block; margin:0 auto; }
+  /* 记录详情里的参考图：缩略图网格，点开看原图 */
+  .recRefs { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:7px; }
+  .recRef { border:1px solid var(--line2); background:var(--sunken); border-radius:2px;
+            overflow:hidden; min-width:0; }
+  .recRef a { display:flex; align-items:center; justify-content:center; height:88px;
+              background:#0d0f11; }
+  .recRef img { max-width:100%; max-height:88px; object-fit:contain; display:block; }
+  .recRef .miss { display:flex; align-items:center; justify-content:center; height:88px;
+                  font-size:10px; color:var(--err); text-align:center; padding:0 6px; line-height:1.5; }
+  .recRef .meta { padding:3px 5px 4px; }
+  .recRef .nm { font-size:9.5px; color:var(--dim); font-family:var(--mono);
+                white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .recRef .kb { font-size:9px; color:var(--dim2); font-family:var(--mono); margin-top:1px;
+                white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .recRef .srcTag { font-size:8.5px; color:var(--accent); border:1px solid #46302a;
+                    background:#1a1210; border-radius:2px; padding:0 3px; margin-left:3px; }
+  .recRefsEmpty { font-size:11px; color:var(--dim2); padding:5px 0; }
+  .recLbl { font-size:10px; color:var(--dim2); letter-spacing:.08em; text-transform:uppercase;
+            margin:12px 0 5px; }
+  .recPrompt { background:var(--sunken); border:1px solid var(--line2); border-radius:2px;
+               padding:9px 11px; font-family:var(--mono); font-size:11.5px; line-height:1.7;
+               color:#c9ccd1; white-space:pre-wrap; word-break:break-word; max-height:none; }
+  .recBtns { display:flex; gap:7px; flex-wrap:wrap; margin-top:12px; }
+
+  /* 批次回看 */
+  .bchGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .bchCard { border:1px solid var(--line2); background:var(--panel); border-radius:2px; overflow:hidden; }
+  .bchCard .thumb { height:110px; display:flex; align-items:center; justify-content:center;
+                    background:var(--sunken); overflow:hidden; }
+  .bchCard .thumb img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
+  .bchCard .thumb .bad { font-size:10.5px; color:var(--err); padding:0 8px; text-align:center; }
+  .bchCard .ft { padding:4px 6px; border-top:1px solid var(--line); }
+  .bchCard .ft .n { font-size:9.5px; color:var(--dim2); font-family:var(--mono); }
+  .bchCard .ft .acts { display:flex; gap:4px; margin-top:4px; }
+  .bchCard .ft .acts button { flex:1; font-size:10px; padding:2px 0; }
+  .bchCard .ft .acts button.act { color:var(--accent); border-color:#46302a; background:#1a1210; }
+
+  /* ---------------- 图片放大预览 ---------------- */
+  /* 能被点击放大的图统一加这个，鼠标移上去给个提示 */
+  img[data-zoom] { cursor:zoom-in; }
+  /* 卡片类（素材库/候选条）单击本来就有「选中」的含义，放大走右上角角标，不抢点击 */
+  .zoomBtn {
+    position:absolute; top:3px; right:3px; width:19px; height:19px; padding:0; line-height:17px;
+    font-size:11px; text-align:center; color:var(--dim); background:#0a0b0cdd;
+    border:1px solid var(--line3); border-radius:2px; cursor:zoom-in; opacity:.55;
+    transition:opacity .12s, color .12s, border-color .12s; z-index:2;
+  }
+  .lib:hover .zoomBtn, .cand:hover .zoomBtn, .zoomBtn:focus-visible { opacity:1; }
+  .zoomBtn:hover { color:var(--txt); border-color:var(--accent); }
+
+  #zoomer { position:fixed; inset:0; background:#040506fa; z-index:100; display:none; }
+  #zoomer.on { display:block; animation:dim .12s ease-out; }
+  #zoomer .zstage { position:absolute; inset:0; overflow:hidden; cursor:grab; touch-action:none; }
+  #zoomer .zstage.grabbing { cursor:grabbing; }
+  #zoomer .zstage img {
+    position:absolute; left:0; top:0; transform-origin:0 0; display:block;
+    max-width:none; max-height:none; user-select:none; -webkit-user-drag:none;
+    will-change:transform; image-rendering:pixelated;
+  }
+  #zoomer .zbar {
+    position:absolute; top:0; left:0; right:0; height:46px; display:flex; align-items:center;
+    gap:8px; padding:0 52px 0 15px; z-index:2; pointer-events:none;
+    background:linear-gradient(#000000d9, #00000000);
+  }
+  #zoomer .zbar > * { pointer-events:auto; }
+  #zoomer .zname { font-size:11.5px; color:var(--dim); font-family:var(--mono);
+                   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  #zoomer .zspacer { flex:1; }
+  #zoomer .zlevel { font-size:11px; color:var(--dim2); font-family:var(--mono);
+                    min-width:46px; text-align:right; }
+  #zoomer .zclose {
+    position:absolute; top:8px; right:12px; z-index:3; width:30px; height:30px; padding:0;
+    font-size:16px; line-height:28px; text-align:center; color:var(--dim);
+    background:#12141799; border:1px solid var(--line3); border-radius:2px; cursor:pointer;
+  }
+  #zoomer .zclose:hover { color:var(--txt); border-color:var(--accent); background:#1a1210; }
+  #zoomer .zhint {
+    position:absolute; left:50%; bottom:13px; transform:translateX(-50%);
+    font-size:10.5px; color:var(--dim2); font-family:var(--mono); white-space:nowrap;
+    pointer-events:none; text-align:center;
+  }
+
+  #toast {
+    position:fixed; left:50%; bottom:22px; transform:translate(-50%,6px); background:var(--raised);
+    border:1px solid var(--line3); color:var(--txt); padding:8px 15px; border-radius:3px;
+    font-size:12px; opacity:0; pointer-events:none; transition:opacity .16s, transform .16s;
+    z-index:80; max-width:min(680px,80vw);
+  }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #toast.err { border-color:#5a3535; color:#eab0b0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="mark"></div>
+  <div class="brand">
+    <b>Ark 生图</b>
+    <span>/api/plan/v3/images/generations</span>
+  </div>
+  <div class="hspace"></div>
+  <div class="status">
+    <div class="s"><i class="dot" id="dotKey"></i><span id="txtKey">检测中</span></div>
+    <div class="s"><i class="dot" id="dotMode"></i><span id="txtMode">—</span></div>
+    <div class="s mono" id="txtOut"></div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ 左：参考图 ============ -->
+  <section class="col">
+    <div class="sec grow" style="overflow-y:auto">
+      <div class="sec-hd">
+        <h2>参考图</h2>
+        <span class="aside" id="refAside">0 / 10</span>
+      </div>
+
+      <div id="pastePad" tabindex="0" role="button" aria-label="粘贴参考图">
+        <div class="padBig">点这里，然后 Ctrl+V 粘贴</div>
+        <div class="padSub">
+          截图、复制的图片都可以直接粘贴，一次可粘多张<br>
+          也能把文件拖进来，或 <u id="padPick">选择文件</u>
+        </div>
+        <div class="padLimit" id="padLimit">原图直传</div>
+        <div class="padBusy"><span class="spin"></span><span id="busyTxt">处理中…</span></div>
+      </div>
+
+      <div class="btns" style="margin-top:9px">
+        <button class="sm" id="pickBtn">选择文件</button>
+        <button class="sm ghost" id="libBtn">项目素材</button>
+        <button class="sm ghost" id="clearRefs">清空</button>
+      </div>
+
+      <div id="refGrid" style="margin-top:11px"></div>
+      <div class="emptyRefs" id="refsEmpty">
+        还没有参考图，将走文生图。<br>加入后按 1 2 3 顺序作为参考图 1/2/3，第一张是主锚。
+      </div>
+
+      <input type="file" id="fileInput" accept="image/*" multiple hidden>
+    </div>
+  </section>
+
+  <!-- ============ 中：提示词 + 参数 + 结果 ============ -->
+  <section class="col">
+    <div class="sec">
+      <div class="sec-hd">
+        <h2>提示词</h2>
+        <span class="aside" id="promptLen">0 字</span>
+      </div>
+      <div class="promptWrap">
+        <textarea id="prompt" rows="6" spellcheck="false"
+          placeholder="有参考图时写清：哪些保持原样、哪些要改。&#10;&#10;例：严格复刻参考图 1 的像素风格语言（超大头 Q 版比例、大色块、无渐变无抗锯齿），把角色换成…，纯黑背景，全身站姿。"></textarea>
+      </div>
+      <div class="tplRow">
+        <select id="presetSel"><option value="">提示词模板…</option></select>
+        <button class="sm" id="applyPreset">填入</button>
+      </div>
+      <div class="tplRow">
+        <select id="historySel"><option value="">历史提示词…</option></select>
+        <button class="sm" id="applyHistory">复用</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-hd"><h2>参数</h2><span class="aside" id="modelNote"></span></div>
+      <div class="paramRow">
+        <label class="fld"><span>模型</span><select id="model"></select></label>
+        <label class="fld"><span>尺寸</span>
+          <select id="size">
+            <option value="1K">1K</option>
+            <option value="1.5K">1.5K</option>
+            <option value="2K" selected>2K</option>
+            <option value="custom">自定义</option>
+          </select>
+        </label>
+        <label class="fld"><span>张数</span><select id="count"></select></label>
+        <label class="fld"><span>seed</span><input type="number" id="seed" placeholder="随机"></label>
+        <label class="chk"><input type="checkbox" id="watermark"> 水印</label>
+      </div>
+      <div class="grid2" style="margin-top:9px">
+        <label class="fld" id="sizeCustomWrap" style="display:none"><span>宽x高</span>
+          <input type="text" id="sizeCustom" placeholder="2048x1536"></label>
+        <label class="fld"><span>备注</span><input type="text" id="note" placeholder="这批图干什么用"></label>
+      </div>
+      <div class="hint" style="margin-top:7px" id="countHint"></div>
+    </div>
+
+    <div class="sec">
+      <div class="actRow">
+        <div id="statusLine"></div>
+        <button class="sm ghost" id="previewBtn">预览请求体</button>
+        <button class="primary" id="genBtn" style="padding:7px 24px">生成</button>
+      </div>
+    </div>
+
+    <div class="sec grow" style="border-bottom:0">
+      <div class="sec-hd"><h2>结果</h2><span class="aside" id="resultHint"></span></div>
+      <div class="shot" id="shot">
+        <div class="ph">生成结果会显示在这里<br><span style="font-size:10.5px">2K 出图约 2048×2048</span></div>
+      </div>
+      <div id="batchBar">
+        <div class="batchHd">
+          <span class="lbl">本批候选</span>
+          <span class="sum" id="batchSum"></span>
+          <span class="spacer"></span>
+          <button class="sm ghost" id="batchAgain" title="用同一套参数（换随机 seed）再出一批">再来一批</button>
+        </div>
+        <div class="batchStrip" id="batchStrip"></div>
+        <div class="batchHint">点任意一张看大图；每张下面两个开关各自独立——「参考」把这张加进左侧参考图，「入库」把这张收进素材库。</div>
+      </div>
+      <div id="resultMeta"></div>
+    </div>
+  </section>
+
+  <!-- ============ 右：消耗 + 台账 ============ -->
+  <section class="col">
+    <div class="sec">
+      <div class="sec-hd"><h2>Plan 消耗</h2><span class="aside" id="quotaHint"></span></div>
+      <div class="stats">
+        <div><b>今日</b><span id="qToday">0 / 0</span><em id="qTodayEm">生成 / 出图</em></div>
+        <div><b>本月</b><span id="qMonth">0 / 0</span><em id="qMonthEm">生成 / 出图</em></div>
+        <div><b>累计</b><span id="qAll">0 / 0</span><em id="qAllEm">生成 / 出图</em></div>
+      </div>
+      <div id="quotaBarWrap"></div>
+      <div class="quotaRow">
+        <label class="fld"><span>本月套餐额度（张）</span>
+          <input type="number" id="imagesQuota" placeholder="未设置"></label>
+        <label class="fld"><span>手工基线（张）</span>
+          <input type="number" id="baselineImages" placeholder="0"></label>
+        <button class="sm" id="saveQuota">保存</button>
+      </div>
+      <div class="hint" style="margin-top:8px">
+        AgentPlan 无公开余额接口，余量 = 额度 − 本月出图 − 手工基线。基线用于补上工作台之外的消耗，跨月归零。
+      </div>
+    </div>
+
+    <div class="sec grow" style="border-bottom:0">
+      <div class="sec-hd">
+        <h2>调用台账</h2>
+        <span class="aside"><span id="ledgerAside">0 条</span> · <a href="/api/ledger.csv">CSV</a></span>
+      </div>
+      <div id="ledger"><div class="empty">暂无记录</div></div>
+    </div>
+
+<!-- 素材库 -->
+<div class="modal" id="libModal">
+  <div class="sheet">
+    <div class="hd">
+      <b>素材库</b>
+      <button class="sm ghost" data-close>关闭</button>
+    </div>
+    <div class="bd">
+      <div class="libFilter">
+        <button class="sm on" data-fg="all">全部</button>
+        <button class="sm" data-fg="已收藏">已收藏</button>
+        <button class="sm" data-fg="生成结果">生成结果</button>
+        <button class="sm" data-fg="docs/refs/ai">docs/refs/ai</button>
+        <button class="sm" data-fg="游戏帧">游戏帧</button>
+        <span class="hint" id="libCount" style="margin-left:auto"></span>
+      </div>
+      <div class="libGrid" id="libGrid"></div>
+    </div>
+    <div class="ft">
+      <span class="hint" id="libSelHint" style="margin-right:auto;align-self:center"></span>
+      <button data-close>取消</button>
+      <button class="primary" id="libAdd">加入参考图</button>
+    </div>
+  </div>
+</div>
+
+<!-- JSON -->
+<div class="modal" id="jsonModal">
+  <div class="sheet">
+    <div class="hd"><b id="jsonTitle">请求体</b><button class="sm ghost" data-close>关闭</button></div>
+    <div class="bd"><div id="jsonBody"></div></div>
+    <div class="ft"><button data-close>关闭</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- 图片放大预览：滚轮缩放、拖动平移、右上角关闭 -->
+<div id="zoomer" role="dialog" aria-modal="true" aria-label="图片放大预览">
+  <div class="zstage" id="zstage"><img id="zimg" alt=""></div>
+  <div class="zbar">
+    <span class="zname" id="zname"></span>
+    <span class="zspacer"></span>
+    <span class="zlevel" id="zlevel">100%</span>
+  </div>
+  <button class="zclose" id="zclose" title="关闭（Esc）">✕</button>
+  <div class="zhint">滚轮缩放 · 拖动平移 · 双击复位 · Esc 关闭</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const MAX_REFS = 10;
+const MAX_BATCH = 8;
+
+// state.batch：当前这一批的候选；每个槽位 { variant, status:'wait'|'ok'|'err', entry, error }
+// state.active：当前展示大图的那一槽（下标）；生成结束前一直是 null
+const state = { config:null, refs:[], busy:0, lastEntry:null, libSel:new Set(),
+                running:false, batch:[], batchId:null, active:null, restored:false };
+
+const PRESETS = [
+  { name:'像素风 i2i 改原图', text:
+    '严格复刻参考图的像素风格语言：大色块极简配色、干净无杂色、无渐变无抗锯齿、' +
+    '保持原有的像素颗粒密度与头身比例。只改动：{改什么}。' +
+    '其余造型、配色、构图、背景完全保持与参考图一致。' },
+  { name:'3×3 动作帧网格', text:
+    '参考图 1 是像素风 Q 版角色立绘，作为长相、发色、服装与画风的唯一基准。' +
+    '生成 3×3 格子图，九个格子整齐排列，每格是同一角色的全身动作，' +
+    '角色大小一致、像素颗粒密度与参考图一致，纯黑背景，格子间细深色分隔线。' +
+    '动作从左到右从上到下依次是：{动作1}；{动作2}；…' },
+  { name:'表情差分九宫格', text:
+    '像素风格。参考图第一张是角色的标准立绘，第二张是像素画风参考。' +
+    '生成 3×3 表情差分格子图：九个格子整齐排列，每格是同一个角色的头部特写，' +
+    '构图一致，只有表情不同。表情依次为：生气、开心、闭眼、哭哭、惊讶、得意、平静、害羞、呆滞。' +
+    '保持立绘的角色造型与大色块像素风格，纯黑背景，格子间细深色分隔线，无渐变无抗锯齿。' },
+  { name:'文生图（无参考图）', text:
+    '像素风 Q 版角色全身立绘：{角色设定}。' +
+    '超大头比例（头身比约 1:1.2）、大色块极简配色（全图不超过 12 色）、' +
+    '黑方眼小嘴、方形像素构成、无渐变无抗锯齿，纯黑背景，单角色居中。' },
+];
+
+/* ------------- 图片放大预览 -------------
+ * 任何 <img data-zoom> 点一下就开；核心是一张绝对定位的 img + transform:
+ * translate(x,y) scale(s)，transform-origin 在左上角，缩放的锚点手动算，
+ * 这样滚轮放大时鼠标下的那一点始终不动。 */
+const zoom = {
+  on: false, scale: 1, min: 0.05, max: 16, x: 0, y: 0,
+  w: 0, h: 0,                          // 图片原生像素尺寸：scale=1 就是 1:1 原图
+  fitScale: 1,                         // 适应窗口时用的比例，双击在它和 1:1 之间切
+  dragging: false, sx: 0, sy: 0, ox: 0, oy: 0,
+  moved: 0,                            // 本次按下累计移动量：用来区分「点击空白」和「拖完松手」
+};
+
+function zoomApply() {
+  const img = $('#zimg');
+  img.style.transform =
+    `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
+  img.style.width = zoom.w + 'px';
+  img.style.height = zoom.h + 'px';
+  // 百分比一律相对原图像素：100% = 1:1，像素图的颗粒才对得上
+  $('#zlevel').textContent = Math.round(zoom.scale * 100) + '%';
+}
+
+/* 把图片摆到「完整可见」的初始状态：长边贴合窗口，居中 */
+function zoomFit() {
+  const stage = $('#zstage'), img = $('#zimg');
+  const vw = stage.clientWidth, vh = stage.clientHeight;
+  const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+  zoom.w = nw;
+  zoom.h = nh;
+  // 两侧各留 28px、上下给工具栏和提示条留位置
+  const k = Math.min((vw - 56) / nw, (vh - 96) / nh);
+  zoom.fitScale = Math.min(k, 8);
+  zoom.scale = zoom.fitScale;
+  zoom.x = Math.round((vw - nw * zoom.scale) / 2);
+  zoom.y = Math.round((vh - nh * zoom.scale) / 2);
+  zoomApply();
+}
+
+function zoomOpen(src, name) {
+  if (!src) return;
+  const box = $('#zoomer'), img = $('#zimg');
+  zoom.on = true;
+  box.classList.add('on');
+  $('#zname').textContent = name || '';
+  $('#zlevel').textContent = '…';
+  img.onload = () => { if (zoom.on) zoomFit(); };
+  img.src = src;
+  if (img.complete && img.naturalWidth) zoomFit();
+  document.body.style.overflow = 'hidden';
+}
+
+function zoomClose() {
+  if (!zoom.on) return;
+  zoom.on = false;
+  zoom.dragging = false;
+  $('#zoomer').classList.remove('on');
+  $('#zstage').classList.remove('grabbing');
+  $('#zimg').removeAttribute('src');
+  document.body.style.overflow = '';
+}
+
+/* 以屏幕坐标 (px,py) 为锚点缩放到 targetScale */
+function zoomTo(targetScale, px, py) {
+  const s0 = zoom.scale;
+  const s1 = Math.min(zoom.max, Math.max(zoom.min, targetScale));
+  if (s1 === s0) return;
+  const k = s1 / s0;
+  zoom.x = px - (px - zoom.x) * k;
+  zoom.y = py - (py - zoom.y) * k;
+  zoom.scale = s1;
+  zoomApply();
+}
+
+/* 事件绑定：整个 stage 都能滚轮/拖动，点击纯色区域也算 */
+let backdropTimer = null;
+function bindZoomer() {
+  const box = $('#zoomer'), stage = $('#zstage'), img = $('#zimg');
+
+  stage.addEventListener('wheel', e => {
+    if (!zoom.on) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    // 像素美术最怕糊：按比例步进，滚一格约 1.12 倍，触控板的小 delta 也顺滑
+    const step = Math.pow(1.12, -e.deltaY / 100);
+    zoomTo(zoom.scale * step, px, py);
+  }, { passive: false });
+
+  stage.addEventListener('pointerdown', e => {
+    if (!zoom.on || e.button !== 0) return;
+    zoom.dragging = true;
+    zoom.moved = 0;
+    zoom.sx = e.clientX; zoom.sy = e.clientY;
+    zoom.ox = zoom.x; zoom.oy = zoom.y;
+    stage.classList.add('grabbing');
+    stage.setPointerCapture(e.pointerId);
+  });
+
+  stage.addEventListener('pointermove', e => {
+    if (!zoom.dragging) return;
+    const dx = e.clientX - zoom.sx, dy = e.clientY - zoom.sy;
+    zoom.moved = Math.max(zoom.moved, Math.abs(dx) + Math.abs(dy));
+    zoom.x = zoom.ox + dx;
+    zoom.y = zoom.oy + dy;
+    zoomApply();
+  });
+
+  const endDrag = e => {
+    if (!zoom.dragging) return;
+    zoom.dragging = false;
+    stage.classList.remove('grabbing');
+    try { stage.releasePointerCapture(e.pointerId); } catch {}
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  // 点「空白处」关闭：图片本身不关，拖拽结束的那一下也不关。
+  // 用短延时而不是立刻关，否则双击复位的第二下会落在已经关掉的预览上。
+  const closeSoon = () => {
+    clearTimeout(backdropTimer);
+    backdropTimer = setTimeout(() => { if (zoom.moved <= 4) zoomClose(); }, 220);
+  };
+  stage.addEventListener('click', e => {
+    if (!zoom.on || zoom.moved > 4) return;
+    if (e.target !== img) closeSoon();
+  });
+
+  // 双击在「适应窗口」和「原始像素 1:1」之间来回
+  stage.addEventListener('dblclick', e => {
+    if (!zoom.on) return;
+    clearTimeout(backdropTimer);
+    const r = stage.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    if (Math.abs(zoom.scale - zoom.fitScale) < 0.01) zoomTo(1, px, py);
+    else zoomFit();
+  });
+
+  $('#zclose').onclick = zoomClose;
+  // 点最外层背景（stage 之外，比如顶部/底部条）也关
+  box.addEventListener('click', e => {
+    if (e.target === box && zoom.moved <= 4) zoomClose();
+  });
+}
+
+document.addEventListener('keydown', e => {
+  if (!zoom.on) return;
+  if (e.key === 'Escape') { e.preventDefault(); zoomClose(); }
+  if (e.key === '0') { e.preventDefault(); zoomFit(); }
+});
+
+/* 全局委托：<img data-zoom> 一律可点开；卡片里的 .zoomBtn 也能开 */
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.zoomBtn');
+  if (btn) {
+    e.preventDefault(); e.stopPropagation();
+    zoomOpen(btn.dataset.src, btn.dataset.name);
+    return;
+  }
+  const img = e.target.closest('img[data-zoom]');
+  if (img && img.getAttribute('src')) {
+    // 拦住外层卡片/链接：点图就只放大，不触发「打开记录」「跳转原图」
+    e.preventDefault();
+    e.stopPropagation();
+    zoomOpen(img.dataset.zoomSrc || img.getAttribute('src'), img.dataset.zoomName || img.alt || '');
+  }
+}, true);
+
+/* 图片加载失败时的兜底：不显示破图标 */
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (img instanceof HTMLImageElement) img.classList.add('broken');
+}, true);
+
+/* ------------- 基础 ------------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function kb(n) {
+  n = n || 0;
+  return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB';
+}
+function assetUrl(p) { return '/api/asset?path=' + encodeURIComponent(p); }
+
+function batchCount() { return parseInt($('#count').value, 10) || 1; }
+/* 「参考」开关一直是「当前左侧列表里有没有这张」，不做第二份状态，避免两边不同步 */
+function inRefs(entry) {
+  return !!(entry && entry.image && state.refs.some(r => r.path === entry.image.path));
+}
+function genLabel() {
+  const n = batchCount();
+  const noun = n > 1 ? `生成 ×${n}` : '生成';
+  return state.config && state.config.fake ? `${noun}（FAKE，不计费）` : noun;
+}
+function syncGenLabel() { if (!state.running) $('#genBtn').textContent = genLabel(); }
+function syncCountHint() {
+  const n = batchCount();
+  const live = !(state.config || {}).fake;
+  $('#countHint').textContent = n > 1
+    ? `一次发 ${n} 个请求，各自独立记账、各自独立失败；${live ? '每张都消耗额度' : 'FAKE 模式不消耗额度'}。`
+    : `一次出一张。要比较版本就把张数调大，多张会并排列在结果区。`;
+}
+
+let toastTimer = null;
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'on' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, isErr ? 6000 : 2500);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const isJson = (res.headers.get('content-type') || '').includes('json');
+  const data = isJson ? await res.json() : await res.text();
+  if (!res.ok && (!isJson || !data.error)) throw new Error('HTTP ' + res.status);
+  return data;
+}
+
+/* ------------- 启动 ------------- */
+async function boot() {
+  const cfg = await api('/api/config');
+  state.config = cfg;
+
+  $('#dotKey').className = 'dot ' + (cfg.key_present ? 'ok' : 'err');
+  $('#txtKey').textContent = cfg.key_present ? 'Key 已就绪' : 'Key 缺失';
+  $('#dotMode').className = 'dot ' + (cfg.fake ? 'warn' : 'ok');
+  $('#txtMode').textContent = cfg.fake ? 'FAKE · 不计费' : 'LIVE · 计费';
+  $('#txtOut').textContent = cfg.out_dir;
+  $('#padLimit').textContent =
+    `原图直传 · 不缩放不重编码\n单张 ≤${cfg.max_ref_mb}MB · 合计 ≤${cfg.max_ref_total_mb}MB`;
+  $('#padLimit').style.whiteSpace = 'pre-line';
+
+  $('#model').innerHTML = cfg.models
+    .map(m => `<option value="${esc(m.id)}">${esc(m.label)} · ${esc(m.id)}</option>`).join('');
+  $('#count').innerHTML = Array.from({length: MAX_BATCH}, (_, i) =>
+    `<option value="${i + 1}"${i === 0 ? ' selected' : ''}>${i + 1} 张</option>`).join('');
+  $('#presetSel').innerHTML = '<option value="">提示词模板…</option>' +
+    PRESETS.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('');
+  syncGenLabel();
+  syncCountHint();
+
+  const syncNote = () => {
+    const m = cfg.models.find(x => x.id === $('#model').value);
+    $('#modelNote').textContent = m && m.note ? m.note : '';
+  };
+  $('#model').onchange = syncNote;
+  syncNote();
+
+  renderRefs();
+  updatePromptLen();
+  bindZoomer();
+  await loadLedger();
+}
+
+/* ------------- 参考图 ------------- */
+function renderRefs() {
+  const grid = $('#refGrid');
+  grid.innerHTML = state.refs.map((r, i) => `
+    <div class="ref" draggable="true" data-i="${i}">
+      <div class="im"><img src="${assetUrl(r.path)}" alt="${esc(r.name)}" loading="lazy"
+        data-zoom data-zoom-name="${esc(r.name)}"></div>
+      <div class="idx">${i + 1}</div>
+      <button class="x" data-del="${i}" title="移除">×</button>
+      <div class="cap"><i class="nm" title="${esc(r.name)}">${esc(r.name)}</i>
+        <i class="kb">${kb(r.bytes)}</i></div>
+    </div>`).join('');
+
+  const total = state.refs.reduce((s, r) => s + (r.bytes || 0), 0);
+  $('#refAside').textContent = state.refs.length
+    ? `${state.refs.length} / ${MAX_REFS} · ${kb(total)}`
+    : `0 / ${MAX_REFS}`;
+  $('#refAside').style.color = state.refs.length >= MAX_REFS ? 'var(--warn)' : 'var(--dim2)';
+  $('#refsEmpty').style.display = state.refs.length ? 'none' : '';
+
+  grid.querySelectorAll('[data-del]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    state.refs.splice(+b.dataset.del, 1);
+    renderRefs();
+  });
+
+  // 拖拽排序：顺序即「参考图 1/2/3」，第一张是主锚
+  let from = null;
+  grid.querySelectorAll('.ref').forEach(el => {
+    el.addEventListener('dragstart', e => {
+      from = +el.dataset.i;
+      el.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(from));
+    });
+    el.addEventListener('dragend', () => {
+      el.classList.remove('dragging');
+      grid.querySelectorAll('.ref').forEach(n => n.classList.remove('over'));
+      from = null;
+    });
+    el.addEventListener('dragover', e => { if (from !== null) { e.preventDefault(); el.classList.add('over'); } });
+    el.addEventListener('dragleave', () => el.classList.remove('over'));
+    el.addEventListener('drop', e => {
+      if (from === null) return;
+      e.preventDefault(); e.stopPropagation();
+      const to = +el.dataset.i;
+      if (to !== from) {
+        const [m] = state.refs.splice(from, 1);
+        state.refs.splice(to, 0, m);
+        renderRefs();
+      }
+      from = null;
+    });
+  });
+}
+
+function setBusy(delta, text) {
+  state.busy = Math.max(0, state.busy + delta);
+  $('#pastePad').classList.toggle('busy', state.busy > 0);
+  if (text) $('#busyTxt').textContent = text;
+}
+
+async function uploadOne(file) {
+  // 直接把原始字节 POST 上去：不做 canvas 重编码，也不塞成 data URI
+  const res = await fetch('/api/upload', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/octet-stream',
+              'X-Filename': encodeURIComponent(file.name || 'paste.png') },
+    body: file,
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.error || ('上传失败 HTTP ' + res.status));
+  return { path:data.ref.path, name:data.ref.name, bytes:data.meta.bytes,
+           w:data.meta.width, h:data.meta.height, mime:data.meta.mime };
+}
+
+async function addFiles(files) {
+  const list = [...files].filter(f => f && (f.type.startsWith('image/') ||
+    /\.(png|jpe?g|webp|bmp|tiff?|gif|heic)$/i.test(f.name || '')));
+  if (!list.length) { toast('没有识别到图片', true); return; }
+  if (state.refs.length + list.length > MAX_REFS) {
+    toast(`最多 ${MAX_REFS} 张：已有 ${state.refs.length}，本次 ${list.length} 张`, true);
+    return;
+  }
+  let added = 0;
+  for (let i = 0; i < list.length; i++) {
+    setBusy(1, `上传 ${i + 1}/${list.length}`);
+    try {
+      const ref = await uploadOne(list[i]);
+      if (state.refs.some(r => r.name === ref.name && r.bytes === ref.bytes)) continue;
+      state.refs.push(ref);
+      renderRefs();
+      added++;
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      setBusy(-1);
+    }
+  }
+  if (added) toast(`已加入 ${added} 张`);
+}
+
+/* ------------- 粘贴 / 拖放 / 选择 ------------- */
+function clipboardImages(e) {
+  const out = [];
+  const cd = e.clipboardData;
+  if (!cd) return out;
+  if (cd.items) {
+    for (const it of cd.items) {
+      if (it.kind === 'file' && it.type.startsWith('image/')) {
+        const f = it.getAsFile();
+        if (f) out.push(f);
+      }
+    }
+  }
+  if (!out.length && cd.files) {
+    for (const f of cd.files) if (f.type.startsWith('image/')) out.push(f);
+  }
+  return out;
+}
+
+// 全页监听：只要剪贴板里是图片，不管焦点在哪都收进参考图
+document.addEventListener('paste', e => {
+  const imgs = clipboardImages(e);
+  if (!imgs.length) return;
+  e.preventDefault();
+  addFiles(imgs);
+});
+
+const pad = $('#pastePad');
+pad.addEventListener('click', e => { if (e.target.id !== 'padPick') pad.focus(); });
+pad.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#fileInput').click(); }
+});
+$('#padPick').onclick = e => { e.stopPropagation(); $('#fileInput').click(); };
+
+['dragenter','dragover'].forEach(ev => pad.addEventListener(ev, e => {
+  e.preventDefault(); pad.style.borderColor = 'var(--accent)';
+}));
+['dragleave','drop'].forEach(ev => pad.addEventListener(ev, e => {
+  e.preventDefault(); pad.style.borderColor = '';
+}));
+pad.addEventListener('drop', e => { if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+
+// 整页可拖放，不必精确拖进小方块
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  if (e.target.closest && e.target.closest('.ref')) return;   // 那是排序
+  if (e.dataTransfer && e.dataTransfer.files.length) {
+    e.preventDefault();
+    addFiles(e.dataTransfer.files);
+  }
+});
+
+$('#pickBtn').onclick = () => $('#fileInput').click();
+$('#fileInput').onchange = async e => { await addFiles(e.target.files); e.target.value = ''; };
+$('#clearRefs').onclick = () => {
+  if (!state.refs.length) return;
+  state.refs = [];
+  renderRefs();
+  toast('已清空参考图');
+};
+
+/* ------------- 素材库 ------------- */
+let libAll = [];
+state.libFilter = 'all';
+
+function renderLib() {
+  const group = state.libFilter;
+  const items = libAll.filter(r => group === 'all' || r.group === group);
+  $('#libCount').textContent = `${items.length} / ${libAll.length} 张`;
+  $('#libGrid').innerHTML = items.length ? items.map(r => `
+    <div class="lib ${state.libSel.has(r.path) ? 'sel' : ''}" data-path="${esc(r.path)}"
+         title="${esc(r.prompt || r.path)}">
+      <img src="${assetUrl(r.thumb || r.path)}" loading="lazy" alt="">
+      <button class="zoomBtn" data-src="${esc(assetUrl(r.path))}"
+        data-name="${esc(r.name)}" title="放大预览">⤢</button>      <div class="n">${esc(r.name)}</div>
+      <div class="g">${esc(r.group)} · ${r.kb}KB</div>
+      ${r.group === '生成结果' || r.group === '已收藏'
+        ? `<div class="st">${esc(r.model ? r.model.replace(/^doubao-seedream-/, '') : '')}</div>
+           ${r.prompt ? `<div class="pr">${esc(r.prompt)}</div>` : ''}`
+        : ''}
+    </div>`).join('') : '<div class="empty">这个分类下没有素材</div>';
+  $('#libGrid').querySelectorAll('.lib').forEach(el => {
+    el.onclick = () => {
+      const p = el.dataset.path;
+      if (state.libSel.has(p)) { state.libSel.delete(p); el.classList.remove('sel'); }
+      else { state.libSel.add(p); el.classList.add('sel'); }
+      $('#libSelHint').textContent = state.libSel.size ? `已选 ${state.libSel.size} 张` : '';
+    };
+  });
+  $('#libSelHint').textContent = state.libSel.size ? `已选 ${state.libSel.size} 张` : '';
+}
+
+$('#libBtn').onclick = async () => {
+  const data = await api('/api/refs');
+  libAll = data.refs || [];
+  state.libSel.clear();
+  state.libFilter = 'all';
+  document.querySelectorAll('.libFilter button').forEach(b =>
+    b.classList.toggle('on', b.dataset.fg === 'all'));
+  renderLib();
+  $('#libModal').classList.add('on');
+};
+document.querySelectorAll('.libFilter button').forEach(b => {
+  b.onclick = () => {
+    state.libFilter = b.dataset.fg;
+    document.querySelectorAll('.libFilter button').forEach(x => x.classList.toggle('on', x === b));
+    renderLib();
+  };
+});
+$('#libAdd').onclick = () => {
+  const byPath = new Map(libAll.map(r => [r.path, r.name]));
+  let added = 0;
+  for (const p of state.libSel) {
+    if (state.refs.length >= MAX_REFS) { toast(`最多 ${MAX_REFS} 张`, true); break; }
+    if (state.refs.some(r => r.path === p)) continue;
+    state.refs.push({ path:p, name:byPath.get(p) || p.split('/').pop(), source:'lib' });
+    added++;
+  }
+  renderRefs();
+  $('#libModal').classList.remove('on');
+  if (added) toast(`已加入 ${added} 张`);
+};
+
+document.querySelectorAll('[data-close]').forEach(b =>
+  b.onclick = () => b.closest('.modal').classList.remove('on'));
+document.querySelectorAll('.modal').forEach(m =>
+  m.addEventListener('click', e => { if (e.target === m) m.classList.remove('on'); }));
+
+/* ------------- 提示词 / 参数 ------------- */
+function updatePromptLen() { $('#promptLen').textContent = $('#prompt').value.length + ' 字'; }
+$('#prompt').oninput = updatePromptLen;
+$('#applyPreset').onclick = () => {
+  const v = $('#presetSel').value;
+  if (v === '') { toast('先选一个模板'); return; }
+  $('#prompt').value = PRESETS[+v].text;
+  updatePromptLen();
+  $('#prompt').focus();
+};
+$('#size').onchange = () => {
+  $('#sizeCustomWrap').style.display = $('#size').value === 'custom' ? '' : 'none';
+};
+$('#count').onchange = () => { syncGenLabel(); syncCountHint(); };
+
+function payload(extra) {
+  const size = $('#size').value === 'custom'
+    ? ($('#sizeCustom').value || '').trim() : $('#size').value;
+  return Object.assign({
+    model: $('#model').value, size,
+    prompt: $('#prompt').value,
+    watermark: $('#watermark').checked,
+    seed: $('#seed').value,
+    note: $('#note').value,
+    refs: state.refs.map(r => ({ path: r.path })),
+  }, extra || {});
+}
+
+/* ------------- 预览请求体（不调用 API） ------------- */
+$('#previewBtn').onclick = async () => {
+  try {
+    const data = await api('/api/preview', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload()),
+    });
+    if (!data.ok) { toast(data.error || '预览失败', true); return; }
+    $('#jsonTitle').textContent = '请求体预览 · 不会调用 API';
+    $('#jsonBody').innerHTML = `<pre>${esc(JSON.stringify(data.request, null, 2))}</pre>`;
+    $('#jsonModal').classList.add('on');
+  } catch (e) { toast(e.message, true); }
+};
+
+/* ------------- 生成：一批 N 张并发，各自独立记账 ------------- */
+function newBatchId() {  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `b-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
+       + `-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+       + `-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function resetBatch(n, batchId) {
+  state.batchId = batchId || null;
+  state.active = null;
+  state.batch = Array.from({length: n}, (_, i) => ({
+    variant: i + 1, status: 'wait', entry: null, error: null,
+  }));
+  renderBatch();
+}
+
+function renderBatch() {
+  const bar = $('#batchBar');
+  const strip = $('#batchStrip');
+  if (!state.batch.length) { bar.classList.remove('on'); strip.innerHTML = ''; return; }
+  bar.classList.add('on');
+
+  const ok = state.batch.filter(s => s.status === 'ok').length;
+  const bad = state.batch.filter(s => s.status === 'err').length;
+  const done = ok + bad;
+  const promoted = state.batch.filter(s => s.entry && s.entry.promoted).length;
+  $('#batchSum').textContent =
+    `${done}/${state.batch.length} 完成`
+    + (bad ? ` · ${bad} 失败` : '')
+    + (promoted ? ` · ${promoted} 已入库` : '');
+
+  strip.innerHTML = state.batch.map((s, i) => {
+    if (s.status === 'err') {
+      return `<div class="cand fail" data-i="${i}" title="${esc(s.error || '')}">
+        <div class="thumbWrap"><div class="thumb"><div class="bad">失败<br>${esc((s.error || '').slice(0, 40))}</div></div>
+          <span class="tag">#${s.variant}</span></div>
+      </div>`;
+    }
+    const thumb = s.status === 'ok'
+      // 这一栏的单击是「选中这张」，所以图片本身不吃点击，放大只走右上角 ⤢
+      ? `<img src="${assetUrl(s.entry.image.thumb || s.entry.image.path)}" loading="lazy" alt="">`
+      : `<div class="wait">生成中…</div>`;
+    const onRef = s.entry ? inRefs(s.entry) : false;
+    const onLib = s.entry ? !!s.entry.promoted : false;
+    return `<div class="cand ${state.active === i ? 'on' : ''}" data-i="${i}">
+      <div class="thumbWrap"><div class="thumb">${thumb}</div><span class="tag">#${s.variant}</span>${
+        s.status === 'ok' ? `<button class="zoomBtn" data-src="${
+          esc(assetUrl(s.entry.image.path))}" data-name="${
+          esc(s.entry.id)} #${s.variant}.png" title="放大预览">⤢</button>` : ''}</div>
+      <div class="toggles">
+        <button data-act="ref" data-i="${i}" class="${onRef ? 'act' : ''}"
+          ${s.status === 'ok' ? '' : 'disabled'} title="加入/移出左侧参考图">${onRef ? '✓ ' : ''}参考</button>
+        <button data-act="lib" data-i="${i}" class="${onLib ? 'act' : ''}"
+          ${s.status === 'ok' ? '' : 'disabled'} title="加入/移出素材库">${onLib ? '✓ ' : ''}入库</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  strip.querySelectorAll('.cand').forEach(el => {
+    el.onclick = e => {
+      if (e.target.closest('button')) return;
+      const i = +el.dataset.i;
+      if (state.batch[i] && state.batch[i].status === 'ok') selectCandidate(i);
+    };
+  });
+  strip.querySelectorAll('button[data-act]').forEach(b => {
+    b.onclick = async e => {
+      e.stopPropagation();
+      const i = +b.dataset.i;
+      if (b.dataset.act === 'ref') toggleRef(i);
+      else await togglePromote(i);
+    };
+  });
+}
+
+function selectCandidate(i) {
+  const s = state.batch[i];
+  if (!s || s.status !== 'ok') return;
+  state.active = i;
+  renderBatch();
+  showResult({ entry: s.entry, image_url: assetUrl(s.entry.image.path) });
+}
+
+/* 单张的「参考」开关：加/移左侧参考图，直接改 state.refs，所以生成时会立刻生效 */
+function toggleRef(i) {
+  const s = state.batch[i];
+  if (!s || s.status !== 'ok') return;
+  const path = s.entry.image.path;
+  const at = state.refs.findIndex(r => r.path === path);
+  if (at >= 0) {
+    state.refs.splice(at, 1);
+    toast(`#${s.variant} 已移出参考图`);
+  } else {
+    if (state.refs.length >= MAX_REFS) { toast(`参考图最多 ${MAX_REFS} 张`, true); return; }
+    state.refs.push({ path, name: s.entry.id + '.jpg', source: 'result' });
+    toast(`#${s.variant} 已加入参考图`);
+  }
+  renderRefs();
+  renderBatch();
+  // 大图区如果正显示这张，按钮文案跟着变
+  if (state.active === i) showResult({ entry: s.entry, image_url: assetUrl(path) });
+}
+
+/* 单张的「入库」开关：收藏到素材库；已经入库的可以再点一次取消 */
+async function togglePromote(i) {
+  const s = state.batch[i];
+  if (!s || s.status !== 'ok') return;
+  const undo = !!(s.entry && s.entry.promoted);
+  try {
+    const r = await api('/api/promote', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ id: s.entry.id, undo }),
+    });
+    if (!r.ok) throw new Error(r.error || '操作失败');
+    s.entry.promoted = r.promoted || null;
+    renderBatch();
+    toast(undo ? `#${s.variant} 已移出素材库` : `#${s.variant} 已加入素材库`);
+    await loadLedger();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function runBatch() {
+  if (state.running) return;
+  if (!$('#prompt').value.trim()) { toast('提示词不能为空', true); $('#prompt').focus(); return; }
+  const n = batchCount();
+  const live = !(state.config || {}).fake;
+  const size = $('#size').value === 'custom'
+    ? ($('#sizeCustom').value || '').trim() : $('#size').value;
+  if (live && !confirm(`将真实调用 AgentPlan 生图接口 ${n} 次（共 ${n} 张），消耗 plan 额度。继续？`)) return;
+
+  state.running = true;
+  const btn = $('#genBtn');
+  btn.disabled = true;
+  btn.textContent = `生成中 0/${n}…`;
+  const batchId = n > 1 ? newBatchId() : null;
+  resetBatch(n, batchId);
+  $('#resultHint').textContent = '';
+  $('#shot').innerHTML = `<div class="ph">正在生成 ${n} 张…<br><span style="font-size:10.5px">每张独立返回，先到的先显示</span></div>`;
+  $('#resultMeta').innerHTML = '';
+
+  const t0 = Date.now();
+  let finished = 0;
+  const tick = setInterval(() => {
+    $('#statusLine').textContent =
+      `等待中 ${finished}/${n} 已完成 · ${((Date.now() - t0) / 1000).toFixed(1)}s`;
+  }, 200);
+
+  // 并发：每张一个请求，谁先回谁先上；一张失败不影响其它张
+  const jobs = state.batch.map(async (slot, i) => {
+    try {
+      // 单张不带批次字段（老流程）；多张才写 batch/variant，方便之后「看这一批」
+      const extra = { size };
+      if (batchId) { extra.batch = batchId; extra.variant = slot.variant; }
+      const data = await api('/api/generate', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(payload(extra)),
+      });
+      if (!data.ok) {
+        slot.status = 'err';
+        slot.error = data.error || '未知错误';
+      } else {
+        slot.status = 'ok';
+        slot.entry = data.entry;
+      }
+    } catch (e) {
+      slot.status = 'err';
+      slot.error = e.message;
+    } finally {
+      finished++;
+      renderBatch();
+      maybeAutoSelect();
+      btn.textContent = finished < n ? `生成中 ${finished}/${n}…` : '整理中…';
+    }
+  });
+
+  await Promise.all(jobs);
+  clearInterval(tick);
+
+  const ok = state.batch.filter(s => s.status === 'ok');
+  const bad = state.batch.filter(s => s.status === 'err');
+  const cost = ok.reduce((sum, s) => sum + (s.entry.usage.total_tokens || 0), 0);
+  const slowest = ok.reduce((m, s) => Math.max(m, s.entry.elapsed_ms || 0), 0);
+  $('#statusLine').textContent =
+    `完成 ${ok.length}/${n} · ${(slowest / 1000).toFixed(1)}s · ${cost} tk`
+    + (bad.length ? ` · ${bad.length} 张失败` : '');
+  toast(bad.length
+    ? `${ok.length} 张成功，${bad.length} 张失败（失败的不记账为出图）`
+    : `完成 ${ok.length} 张 · ${(slowest / 1000).toFixed(1)}s · ${cost} tokens`,
+    bad.length > 0);
+
+  state.running = false;
+  btn.disabled = false;
+  syncGenLabel();
+  await loadLedger();
+}
+
+function maybeAutoSelect() {
+  // 第一张成功的自动放大显示；之后不再抢焦点，用户可以自己点别的
+  if (state.active !== null) return;
+  const i = state.batch.findIndex(s => s.status === 'ok');
+  if (i >= 0) selectCandidate(i);
+}
+
+$('#genBtn').onclick = runBatch;
+
+function showResult(data, fromHistory) {
+  const e = data.entry;
+  state.lastEntry = e;
+  $('#resultHint').textContent = (fromHistory ? '最近一次 · ' : '') + e.ts.replace('T', ' ').slice(5, 16);
+  $('#shot').innerHTML = `<img src="${data.image_url || assetUrl(e.image.path)}" alt="生成结果"
+    data-zoom data-zoom-name="${esc(e.id)}.png">`;
+  const refOn = inRefs(e);
+  const libOn = !!e.promoted;
+  $('#resultMeta').innerHTML = `
+    <div class="kv">
+      <div><b>模型</b><span>${esc(e.model.replace(/^doubao-seedream-/, ''))}</span></div>
+      <div><b>尺寸</b><span>${esc(e.image.size || e.size)}</span></div>
+      <div><b>参考图</b><span>${e.refs.length}</span></div>
+      <div><b>耗时</b><span>${(e.elapsed_ms / 1000).toFixed(1)}s</span></div>
+      <div><b>usage</b><span>${e.usage.generated_images} / ${e.usage.input_images}</span></div>
+      <div><b>tokens</b><span>${e.usage.total_tokens}</span></div>
+    </div>
+    <div class="btns" style="margin-top:8px">
+      <button class="sm ${refOn ? '' : 'ghost'}" id="asRefBtn">${refOn ? '✓ 已在参考图' : '设为参考图'}</button>
+      <button class="sm ${libOn ? '' : 'ghost'}" id="promoteBtn">${libOn ? '✓ 已入库' : '加入素材库'}</button>
+      <button class="sm ghost" id="copyPathBtn">复制路径</button>
+      <button class="sm ghost" id="detailBtn">记录详情</button>
+      ${e.image.remote_url && !String(e.image.remote_url).startsWith('file:')
+        ? `<a class="sm" href="${esc(e.image.remote_url)}" target="_blank" style="align-self:center;font-size:11px">原始 URL</a>` : ''}
+    </div>`;
+  $('#asRefBtn').onclick = () => {
+    toggleRefByPath(e);
+    showResult({ entry: e, image_url: assetUrl(e.image.path) });
+  };
+  $('#promoteBtn').onclick = async () => {
+    const b = $('#promoteBtn');
+    b.disabled = true;
+    try {
+      const r = await api('/api/promote', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ id: e.id, undo: !!e.promoted }),
+      });
+      if (!r.ok) throw new Error(r.error || '操作失败');
+      e.promoted = r.promoted || null;
+      const slot = state.batch.find(s => s.entry && s.entry.id === e.id);
+      if (slot) slot.entry.promoted = e.promoted;
+      renderBatch();
+      showResult({ entry: e, image_url: assetUrl(e.image.path) });
+      toast(e.promoted ? '已加入素材库' : '已移出素材库');
+      await loadLedger();
+    } catch (err) { toast(err.message, true); b.disabled = false; }
+  };
+  $('#copyPathBtn').onclick = async () => {
+    try { await navigator.clipboard.writeText(e.image.path); toast('已复制 · ' + e.image.path); }
+    catch { toast(e.image.path); }
+  };
+  $('#detailBtn').onclick = () => openRecord(e);
+}
+
+/* 大图区的「设为参考图」：和候选条的开关走同一份 state.refs */
+function toggleRefByPath(e) {
+  const at = state.refs.findIndex(r => r.path === e.image.path);
+  if (at >= 0) {
+    state.refs.splice(at, 1);
+    toast('已移出参考图');
+  } else {
+    if (state.refs.length >= MAX_REFS) { toast(`参考图最多 ${MAX_REFS} 张`, true); return; }
+    state.refs.push({ path: e.image.path, name: e.id + '.jpg', source: 'result' });
+    toast('已设为参考图');
+  }
+  renderRefs();
+  renderBatch();
+}
+
+function showJson(title, obj) {
+  $('#jsonTitle').textContent = title;
+  $('#jsonBody').innerHTML = `<pre>${esc(JSON.stringify(obj, null, 2))}</pre>`;
+  $('#jsonModal').classList.add('on');
+}
+
+/* ------------- 台账 / 额度 ------------- */
+async function loadLedger() {
+  const data = await api('/api/ledger');
+  const s = data.summary;
+  // 两个口径都要露出来：calls 是「点了几次生成」，api_requests 才是真实计费次数
+  const fmt = o => `${o.calls} / ${o.images}`;
+  const fmtEm = o => `生成 / 出图 · ${o.api_requests} 次请求`;
+  for (const [k, id] of [['today', 'Today'], ['month', 'Month'], ['all', 'All']]) {
+    $('#q' + id).textContent = fmt(s[k]);
+    $('#q' + id + 'Em').textContent = fmtEm(s[k]);
+  }
+  $('#ledgerAside').textContent = `${data.total_groups} 次生成 · ${data.total} 张`;
+  $('#quotaHint').textContent = `本月 ${s.month.tokens} tk`;
+  renderHistory(data.prompts);
+
+  // 只在首次加载时自动恢复上一批；之后用户手动点「看这一批」才切批次
+  if (!state.restored && !state.lastEntry) {
+    state.restored = true;
+    const latest = data.entries.find(e => e.ok && e.image);
+    // 刷新后：上一批多版本直接恢复成候选条，方便继续对比；单张则照旧显示最近一次
+    if (latest && latest.batch) {
+      await openBatch(latest.batch, { silent: true });
+    } else if (latest) {
+      showResult({ entry: latest, image_url: assetUrl(latest.image.path) }, true);
+    }
+  }
+
+  const st = data.settings;
+  if (document.activeElement !== $('#imagesQuota')) $('#imagesQuota').value = st.images_quota ?? '';
+  if (document.activeElement !== $('#baselineImages')) $('#baselineImages').value = st.baseline_images || '';
+
+  const used = s.month.images + (st.baseline_images || 0);
+  const quota = st.images_quota;
+  if (quota) {
+    const pct = Math.min(100, (used / quota) * 100);
+    const cls = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : '';
+    $('#quotaBarWrap').innerHTML = `
+      <div class="bar"><i class="${cls}" style="width:${pct}%"></i></div>
+      <div class="barLbl"><span>已用 ${used} / ${quota}</span>
+        <span style="color:${pct >= 100 ? 'var(--err)' : 'var(--dim2)'}">剩 ${Math.max(0, quota - used)}</span></div>`;
+  } else {
+    $('#quotaBarWrap').innerHTML =
+      `<div class="barLbl" style="margin-top:10px"><span>未设置套餐额度</span><span>—</span></div>`;
+  }
+
+  // 列表按「一次生成」一行：同批的多张合成一行，点开是这一组的记录详情
+  const groups = data.groups || [];
+  const host = $('#ledger');
+  if (!groups.length) { host.innerHTML = '<div class="empty">暂无记录</div>'; return; }
+  host.innerHTML = groups.map(g => {
+    const multi = g.variant_count > 1;
+    const thumb = multi
+      // 多张：用第一张当代表图，右上角挂个「×N」，点图放大代表图、点行打开整批
+      ? `<div class="thstack" title="这一批 ${g.variant_count} 张">${
+          (g.entries.find(e => e.image) || {}).image
+            ? `<img class="th" src="${assetUrl(
+                (g.entries.find(e => e.image).image.thumb) ||
+                (g.entries.find(e => e.image).image.path))}" loading="lazy" alt=""
+                data-zoom
+                data-zoom-src="${assetUrl(g.entries.find(e => e.image).image.path)}"
+                data-zoom-name="${esc(g.entries.find(e => e.image).id)}.png">`
+            : ''}<div class="th more">${g.variant_count}</div></div>`
+      : (g.image
+        ? `<img class="th" src="${assetUrl(g.image.thumb || g.image.path)}" loading="lazy"
+             alt="" data-zoom data-zoom-src="${assetUrl(g.image.path)}"
+             data-zoom-name="${esc(g.entries[0].id)}.png" title="点图放大；点这一行看记录详情">`
+        : `<div class="th fail">×</div>`);
+    const bad = g.fail_count;
+    const tk = g.tokens;
+    return `<div class="ent ${g.ok_count ? '' : 'fail'}" data-key="${esc(g.key)}">
+      ${thumb}
+      <div class="bd">
+        <div class="l1"><span class="t">${esc((g.ts || '').slice(5, 16).replace('T', ' '))}</span>
+          <span class="p" title="${esc(g.prompt)}">${
+            multi ? `<span class="cnt">×${g.variant_count}</span>` : ''}${
+            g.refs ? g.refs + '图 · ' : ''}${esc(g.prompt)}</span></div>
+        <div class="l2">${esc(g.model.replace(/^doubao-seedream-/, ''))} · ${esc(g.size)} · ${
+          (g.elapsed_ms / 1000).toFixed(1)}s${
+          multi ? `<span class="bch" title="同一次生成的多张版本">批次 ${esc(String(g.batch).slice(-4))}</span>` : ''}${
+          bad ? ` · <span style="color:var(--err)">${bad} 张失败</span>` : ''}${
+          g.promoted_count ? ` · <span style="color:var(--accent)">${g.promoted_count} 张已入库</span>` : ''}</div>
+      </div>
+      <span class="tk">${g.ok_count ? `${g.images} 张 · ${tk} tk` : '失败'}</span>
+    </div>`;
+  }).join('');
+  host.querySelectorAll('.ent').forEach(el => {
+    el.onclick = () => {
+      const g = groups.find(x => x.key === el.dataset.key);
+      if (!g) return;
+      // 单张：直接看这一条；多张：把整批摊回候选条，跟「看这一批」一致
+      if (g.variant_count > 1) openBatch(g.batch);
+      else openRecord(g.entries[0]);
+    };
+  });
+}
+
+/* ------------- 历史提示词 ------------- */
+function renderHistory(prompts) {
+  const sel = $('#historySel');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">历史提示词…</option>' + (prompts || []).map((p, i) =>
+    `<option value="${i}">${esc(p.ts.slice(5, 16).replace('T', ' '))} · ${esc(p.prompt.slice(0, 46))}${
+      p.prompt.length > 46 ? '…' : ''}</option>`).join('');
+  state.prompts = prompts || [];
+  if (cur && state.prompts[+cur]) sel.value = cur;
+}
+
+$('#applyHistory').onclick = () => {
+  const v = $('#historySel').value;
+  if (v === '' || !state.prompts[+v]) { toast('先选一条历史提示词'); return; }
+  const p = state.prompts[+v];
+  $('#prompt').value = p.prompt;
+  updatePromptLen();
+  if (p.model) $('#model').value = p.model;
+  if (p.size && [...$('#size').options].some(o => o.value === p.size)) $('#size').value = p.size;
+  $('#size').dispatchEvent(new Event('change'));
+  $('#prompt').focus();
+  toast('已复用 ' + p.ts.slice(0, 16).replace('T', ' ') + ' 的提示词');
+};
+
+/* ------------- 记录详情（回看 + 复用 + 入库） ------------- */
+/* 回看时的参考图：优先用服务端判定过的 url（能判断文件还在不在），没有就按 path 拼 */
+function refThumbUrl(r) {
+  if (r && r.url) return r.url;
+  if (r && r.path) return '/api/thumb?path=' + encodeURIComponent(r.path);
+  return '';
+}
+function refFullUrl(r) {
+  if (r && r.full_url) return r.full_url;
+  if (r && r.path) return assetUrl(r.path);
+  return '';
+}
+function renderRecordRefs(refs) {
+  if (!refs || !refs.length) {
+    return '<div class="recRefsEmpty">这次生成没有带参考图（纯文生图）。</div>';
+  }
+  return `<div class="recRefs">${refs.map((r, i) => {
+    const url = refThumbUrl(r);
+    const full = refFullUrl(r);
+    const miss = !r || r.reason === 'gone' || r.reason === 'unrecorded' || !r.path || !url;
+    const nm = (r && (r.name || (r.path || '').split('/').pop())) || `参考图 ${i + 1}`;
+    const dim = (r && r.width && r.height) ? `${r.width}×${r.height}` : '';
+    const size = [dim, kb(r && r.bytes)].filter(Boolean).join(' · ');
+    const tag = r && r.source === 'upload' ? '<span class="srcTag">粘贴</span>' : '';
+    const why = (r && r.reason === 'unrecorded') ? '未记录文件路径' : '文件已不在';
+    return `<div class="recRef">
+      ${miss ? `<div class="miss">${why}<br>${esc(nm)}</div>`
+             : `<a href="${esc(full)}" target="_blank" rel="noopener" title="点开看原图"><img
+                  src="${esc(url)}" alt="${esc(nm)}" loading="lazy"
+                  data-zoom data-zoom-src="${esc(full)}" data-zoom-name="${esc(nm)}"></a>`}
+      <div class="meta">
+        <div class="nm" title="${esc(r && r.path ? r.path : nm)}">${i + 1}. ${esc(nm)}${tag}</div>
+        <div class="kb">${esc(size || '—')}</div>
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function openRecord(e) {
+  const refs = e.refs || [];
+  const refOk = refs.filter(r => r && r.reason === 'ok').length;
+  const rows = [
+    ['时间', e.ts.replace('T', ' ')],
+    ['模型', e.model],
+    ['尺寸', e.size],
+    ['seed', e.seed ?? '随机'],
+    ['参考图', refs.length
+      ? `${refs.length} 张${refOk < refs.length ? `（${refs.length - refOk} 张已丢失）` : ''}`
+      : '无'],
+    ['耗时', (e.elapsed_ms / 1000).toFixed(1) + 's'],
+    ['usage', `出图 ${e.usage.generated_images} / 输入 ${e.usage.input_images} / ${e.usage.total_tokens} tk`],
+    ['备注', e.note || '—'],
+    ['批次', e.batch ? `${e.batch}${e.variant ? ' #' + e.variant : ''}` : '—'],
+    ['文件', e.image ? e.image.path : '—'],
+  ];
+  $('#jsonTitle').textContent = '调用记录 · ' + e.id;
+  $('#jsonBody').innerHTML =
+    `<div class="rec">
+      <div class="recKv">${rows.map(([k, v]) =>
+        `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>
+      ${e.image ? `<div class="recImg"><img src="${assetUrl(e.image.path)}" alt=""
+        data-zoom data-zoom-name="${esc(e.id)}.png"></div>` : ''}
+      <div class="recLbl">参考图 · ${refs.length} 张</div>
+      ${renderRecordRefs(refs)}
+      <div class="recLbl">提示词</div>
+      <pre class="recPrompt">${esc(e.prompt)}</pre>
+      ${e.error ? `<div class="recLbl" style="color:var(--err)">错误</div><pre class="recPrompt">${esc(e.error)}</pre>` : ''}
+      <div class="recBtns">
+        <button class="sm" data-act="prompt">复用提示词</button>
+        ${e.ok && e.image ? `<button class="sm ${e.promoted ? 'ghost' : ''}" data-act="promote">${
+          e.promoted ? '取消入库' : '加入素材库'}</button>` : ''}
+        ${e.promoted ? '<span class="hint" style="align-self:center">已加入素材库</span>' : ''}
+        ${e.batch ? '<button class="sm ghost" data-act="batch">看这一批</button>' : ''}
+        ${e.refs.length ? '<button class="sm ghost" data-act="refs">把这次的参考图重新加入</button>' : ''}
+        <button class="sm ghost" data-act="raw">原始 JSON</button>
+      </div>
+    </div>`;
+  $('#jsonModal').classList.add('on');
+  $('#jsonBody').querySelectorAll('[data-act]').forEach(b => {
+    b.onclick = async () => {
+      const act = b.dataset.act;
+      if (act === 'prompt') {
+        $('#prompt').value = e.prompt;
+        updatePromptLen();
+        if (e.model) $('#model').value = e.model;
+        $('#prompt').focus();
+        $('#jsonModal').classList.remove('on');
+        toast('提示词已填入');
+      } else if (act === 'promote') {
+        b.disabled = true;
+        try {
+          const undo = !!e.promoted;
+          const r = await api('/api/promote', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ id: e.id, undo }),
+          });
+          if (!r.ok) throw new Error(r.error || '操作失败');
+          e.promoted = r.promoted || null;
+          const slot = state.batch.find(s => s.entry && s.entry.id === e.id);
+          if (slot) { slot.entry.promoted = e.promoted; }
+          renderBatch();
+          toast(undo ? '已移出素材库' : '已加入素材库');
+          $('#jsonModal').classList.remove('on');
+          await loadLedger();
+        } catch (err) {
+          toast(err.message, true);
+          b.disabled = false;
+        }
+      } else if (act === 'batch') {
+        await openBatch(e.batch);
+      } else if (act === 'refs') {
+        let added = 0, missing = 0;
+        for (const r of e.refs) {
+          if (state.refs.length >= MAX_REFS) { toast(`最多 ${MAX_REFS} 张`, true); break; }
+          if (!r.path || r.reason === 'gone' || r.reason === 'unrecorded') { missing++; continue; }
+          if (state.refs.some(x => x.path === r.path)) continue;
+          state.refs.push({ path:r.path, name:r.name || r.path.split('/').pop(), bytes:r.bytes });
+          added++;
+        }
+        renderRefs();
+        $('#jsonModal').classList.remove('on');
+        const tail = missing ? `（${missing} 张文件已不在，跳过）` : '';
+        toast(added ? `已加入 ${added} 张参考图${tail}`
+                    : (missing ? `这 ${missing} 张参考图文件已不在` : '参考图已经在列表里了'),
+              !added && !!missing);
+      } else if (act === 'raw') {
+        $('#jsonBody').innerHTML = `<pre>${esc(JSON.stringify(e, null, 2))}</pre>`;
+      }
+    };
+  });
+}
+
+/* ------------- 批次回看：把这一批的所有版本摊开对比 ------------- */
+async function openBatch(batchId, opts) {
+  let data;
+  try {
+    data = await api('/api/batch?id=' + encodeURIComponent(batchId));
+  } catch (err) { toast('读取批次失败：' + err.message, true); return; }
+  if (!data.ok) { toast(data.error || '读取批次失败', true); return; }
+  $('#jsonModal').classList.remove('on');
+
+  const entries = data.entries || [];
+  state.batchId = batchId;
+  // 把这一批装回候选条，这样回看时「参考/入库」开关还能直接用
+  state.batch = entries.map(e => ({
+    variant: e.variant || 0,
+    status: e.ok && e.image ? 'ok' : 'err',
+    entry: e.ok && e.image ? e : null,
+    error: e.ok ? null : (e.error || '失败'),
+  }));
+  renderBatch();
+  const firstOk = state.batch.findIndex(s => s.status === 'ok');
+  if (firstOk >= 0) selectCandidate(firstOk);
+  if (!(opts && opts.silent)) toast(`已载入批次 ${batchId} · ${data.ok_count} 张成功`);
+}
+
+/* 再来一批：同一套参数（提示词/参考图/模型/尺寸）再跑一次，seed 不写死就会出不同版本 */
+$('#batchAgain').onclick = () => { runBatch(); };
+
+$('#saveQuota').onclick = async () => {
+  const data = await api('/api/settings', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ images_quota:$('#imagesQuota').value,
+                           baseline_images:$('#baselineImages').value }),
+  });
+  toast(data.ok ? '已保存' : '保存失败', !data.ok);
+  await loadLedger();
+};
+
+boot().catch(err => {
+  document.body.insertAdjacentHTML('beforeend',
+    `<div style="padding:14px 22px;color:var(--err)">初始化失败：${esc(err.message)}</div>`);
+});
+</script>
+</body>
+</html>

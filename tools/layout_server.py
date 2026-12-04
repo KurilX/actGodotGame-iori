@@ -124,6 +124,9 @@ def main():
     port = 8777
     if "--port" in sys.argv:
         port = int(sys.argv[sys.argv.index("--port") + 1])
+    # Windows: HTTPServer 默认 SO_REUSEADDR，两个进程能绑同一个端口，
+    # 请求随机分发 —— 必须关掉，端口被占就直接失败。
+    ThreadingHTTPServer.allow_reuse_address = False
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"layout workbench: http://127.0.0.1:{port}/", flush=True)
     print(f"layout file: {LAYOUT}", flush=True)

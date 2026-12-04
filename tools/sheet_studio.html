@@ -1,0 +1,1007 @@
+﻿<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>帧表工作台 · 自动切帧 / 对位 / 帧时长</title>
+<style>
+  :root {
+    --bg:#131120; --panel:#1d1a2b; --panel2:#252138; --line:#373255;
+    --txt:#eae8f6; --dim:#9b96bf; --acc:#8f86ff; --ok:#57d98a; --warn:#ffcc55;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--txt);
+         font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif; padding:14px 16px 60px; }
+  h1 { font-size:16px; font-weight:600; margin-bottom:4px; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:12px; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+         background:var(--panel); border:1px solid var(--line);
+         padding:10px 12px; margin-bottom:10px; }
+  button { background:var(--panel2); color:var(--txt); border:1px solid var(--line);
+           padding:6px 13px; cursor:pointer; font-size:12.5px; border-radius:2px; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button.primary:hover { filter:brightness(1.12); }
+  button.ghost { background:transparent; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  label { color:var(--dim); font-size:12px; display:inline-flex; align-items:center; gap:5px; }
+  select, input[type=number], input[type=text] {
+    background:var(--panel2); color:var(--txt); border:1px solid var(--line);
+    padding:4px 6px; font-size:12.5px; border-radius:2px; }
+  input[type=range] { vertical-align:middle; }
+
+  #stageWrap { display:flex; gap:14px; align-items:flex-start; }
+  #board { position:relative; background:#0e0c16; border:1px solid var(--line);
+           flex:0 0 auto; touch-action:none; cursor:crosshair; overflow:hidden; }
+  #board canvas { position:absolute; left:0; top:0; image-rendering:pixelated; }
+  .guide { position:absolute; pointer-events:none; }
+  .guide.h { left:0; right:0; height:1px; }
+  .guide.v { top:0; bottom:0; width:1px; }
+  .gFoot { background:#ff5f7eaa; } .gCx { background:#57d98aaa; } .gMid { background:#8f86ff44; }
+
+  #side { flex:1 1 420px; min-width:360px; }
+  .card { background:var(--panel); border:1px solid var(--line); padding:10px 12px; margin-bottom:10px; }
+  .card h2 { font-size:13px; font-weight:600; margin-bottom:8px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .row:last-child { margin-bottom:0; }
+  .val { color:var(--acc); font-variant-numeric:tabular-nums; min-width:44px; display:inline-block; }
+
+  #strip { display:flex; gap:6px; flex-wrap:wrap; }
+  .thumb { position:relative; width:86px; background:#0e0c16; border:1px solid var(--line);
+           cursor:pointer; overflow:hidden; }
+  .thumb canvas { width:100%; display:block; image-rendering:pixelated; }
+  .thumb.sel { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .thumb .lbl { position:absolute; left:0; top:0; font-size:9.5px; background:#000000aa;
+                color:var(--dim); padding:0 3px; }
+  .thumb .hold { position:absolute; right:0; bottom:0; font-size:10px; background:#8f86ffdd;
+                 color:#fff; padding:0 4px; }
+  .thumb .badge { position:absolute; right:2px; top:1px; font-size:9px; color:var(--warn); }
+  .thumb .holdbar { height:4px; background:#0e0c16; position:relative; }
+  .thumb .holdbar i { position:absolute; left:0; top:0; bottom:0; background:var(--acc); }
+
+  #groups { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  #groups button.on { border-color:var(--acc); color:#fff; background:#2e2a4d; }
+
+  #jsonHint { color:var(--dim); font-size:11.5px; }
+  code { background:#0e0c16; padding:1px 5px; border-radius:2px; color:var(--warn); }
+  #toast { position:fixed; right:18px; bottom:18px; background:var(--acc); color:#fff;
+           padding:9px 18px; border-radius:3px; opacity:0; transition:opacity .25s;
+           pointer-events:none; font-size:12.5px; max-width:70vw; z-index:9; }
+  #toast.show { opacity:1; }
+  .kbd { background:#0e0c16; border:1px solid var(--line); padding:0 4px;
+         font-size:11px; border-radius:2px; color:var(--dim); }
+  #sheetList { max-height:190px; overflow:auto; display:flex; flex-wrap:wrap; gap:6px; }
+  .sheet { border:1px solid var(--line); padding:4px 6px 5px; cursor:pointer;
+           background:#0e0c16; font-size:11px; width:132px; }
+  .sheet:hover { border-color:var(--acc); }
+  .sheet.sel { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .sheet b { display:block; font-size:11px; color:var(--txt); font-weight:600;
+             overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sheet span { color:var(--dim); }
+  #previewWrap { position:relative; display:inline-block; background:#0e0c16;
+                 border:1px solid var(--line); }
+  #preview { display:block; image-rendering:pixelated; }
+  #tlInfo { color:var(--dim); font-size:11.5px; }
+  #fpsBadge { color:var(--warn); }
+</style>
+</head>
+<body>
+
+<h1>帧表工作台 — 一张规格表 → 自动抠图分帧 → 对位 / 帧时长 / 播放</h1>
+<div class="sub">
+  拖动 = 平移 · 滚轮/滑杆 = 缩放 · 方向键 = 1px 微调 ·
+  <span class="kbd">Shift</span>+方向键 = 5px · <span class="kbd">[</span><span class="kbd">]</span> = 缩放 ±1% ·
+  <span class="kbd">←</span><span class="kbd">→</span> 切帧（不按 Shift 时）· 每帧 <b>hold</b> 单位是「帧」，
+  比如 3 = 这格在时间轴上停留 3 帧
+</div>
+
+<div class="bar">
+  <label>规格表 <select id="sheetSel" style="min-width:340px"></select></label>
+  <button class="primary" id="analyzeBtn">自动切帧</button>
+  <label>画布缩放
+    <input type="range" id="zoom" min="3" max="10" value="6" style="width:80px">
+    <span class="val" id="zoomVal">6x</span>
+  </label>
+  <span id="analyzeState" style="color:var(--dim); font-size:11.5px;"></span>
+</div>
+
+<div id="stageWrap">
+  <div id="board">
+    <div class="guide h gFoot" id="gFoot"></div>
+    <div class="guide v gCx" id="gCx"></div>
+    <div class="guide h gMid" id="gMid"></div>
+  </div>
+
+  <div id="side">
+    <div class="card">
+      <h2>当前帧</h2>
+      <div class="row">
+        <span id="curName" style="color:var(--acc); font-weight:600;">-</span>
+        <span id="curMeta" style="color:var(--dim); font-size:11.5px;"></span>
+      </div>
+      <div class="row">
+        <label>抠图版本
+          <select id="edgeSel">
+            <option value="repaint2">③ 双层回填（推荐）</option>
+            <option value="repaint1">② 边缘回填 1 圈</option>
+            <option value="shrink1">④ 收缩 1px + 回填</option>
+            <option value="hard">① 现状（有二值白边）</option>
+          </select>
+        </label>
+        <span id="edgeHint" style="color:var(--dim); font-size:11.5px;"></span>
+      </div>
+      <div class="row">
+        <label>输出规格
+          <select id="sizeSel">
+            <option value="native">原始分辨率（动画测试，推荐）</option>
+            <option value="80">80×80 游戏帧（会压缩，会糊）</option>
+            <option value="half">原始的一半</option>
+            <option value="double">原始 ×2（放大，会软）</option>
+          </select>
+        </label>
+        <span id="sizeHint" style="color:var(--dim); font-size:11.5px;"></span>
+      </div>
+      <div class="row">
+        <label>降采样
+          <select id="downSel">
+            <option value="mode_q8">众数（8级归并，推荐）</option>
+            <option value="mode">众数</option>
+            <option value="median">中位数</option>
+            <option value="nearest">点采样</option>
+            <option value="box">BOX 面积平均（旧，会糊）</option>
+          </select>
+        </label>
+        <label>共享色板
+          <select id="palSel">
+            <option value="0">不限色（推荐，保留原色阶）</option>
+            <option value="48">48 色</option>
+            <option value="32">32 色</option>
+            <option value="24">24 色</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <span id="downHint" style="color:var(--dim); font-size:11.5px;"></span>
+      </div>
+      <div class="row">
+        <label>缩放 <input type="range" id="scaleR" min="20" max="300" step="1" value="100"
+               style="width:160px"> <span class="val" id="scaleVal">1.00x</span></label>
+        <button class="ghost" id="scaleReset">复位</button>
+      </div>
+      <div class="row">
+        <label>X 偏移 <input type="number" id="offX" value="0" step="1" style="width:62px"></label>
+        <label>Y 偏移 <input type="number" id="offY" value="0" step="1" style="width:62px"></label>
+        <button class="ghost" id="centerBtn">水平居中</button>
+        <button class="ghost" id="footBtn">脚底贴齐</button>
+        <button class="ghost" id="jumpPrev" title="上一帧">◀ 上一帧</button>
+        <button class="ghost" id="jumpNext" title="下一帧">下一帧 ▶</button>
+      </div>
+      <div class="row">
+        <label>停留 <input type="number" id="holdIn" value="1" min="1" max="99" style="width:56px"> 帧</label>
+        <button class="ghost" id="holdAllBtn">本组全部设为该值</button>
+        <span id="holdMs" style="color:var(--dim); font-size:11.5px;"></span>
+      </div>
+      <div class="row">
+        <button class="ghost" id="resetFrameBtn">重置当前帧</button>
+        <button class="ghost" id="resetGroupBtn">重置本组</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>播放预览 <span id="tlInfo"></span></h2>
+      <div class="row" style="align-items:flex-start">
+        <div id="previewWrap">
+          <canvas id="preview" width="240" height="240"></canvas>
+        </div>
+        <div>
+          <div class="row">
+            <button class="primary" id="playBtn">▶ 播放本组</button>
+            <button class="ghost" id="playAllBtn">▶ 连播四组</button>
+          </div>
+          <div class="row">
+            <label>动画 FPS <input type="number" id="fps" value="12" min="1" max="60" style="width:56px"></label>
+            <span id="fpsBadge"></span>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" id="loopChk" checked> 本组循环</label>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" id="onionChk"> 洋葱皮（上一帧 30%）</label>
+          </div>
+          <div class="row" style="color:var(--dim); font-size:11.5px" id="playState">未播放</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>帧列表 <span style="color:var(--dim); font-size:11.5px">（点缩略图选中；右下角蓝标 = 停留帧数）</span></h2>
+      <div id="groups"></div>
+      <div id="strip"></div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:10px">
+  <h2>保存 / 导出</h2>
+  <div class="row">
+    <button class="primary" id="saveBtn">保存布局</button>
+    <button id="exportBtn">导出帧 + 时长表</button>
+    <span id="saveState" style="color:var(--dim); font-size:11.5px;"></span>
+  </div>
+  <div id="jsonHint">
+    布局固定写 <code>docs/refs/ai/sheet_studio.json</code>；
+    导出到 <code>docs/refs/ai/sheet_frames/&lt;id&gt;/</code>（每帧 PNG + <code>durations.json</code> + 一张 <code>_contact.png</code> 总览）。
+    游戏帧的缩放/对位沿用 <code>frame_layout.json</code> 的语义：以脚底中心 (40, 78) 为锚点。
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const GRID = 80, FOOT = 78, CX = 40;
+const $ = s => document.querySelector(s);
+const state = {
+  sheets: [],
+  sheetPath: null,
+  data: null,          // /api/analyze 结果
+  layout: null,        // 当前编辑中的布局
+  groupIdx: 0,
+  frameIdx: 0,
+  playing: false,
+  timer: null,
+  playAll: false,
+  // 播放用：把 hold 展开成 tick 序列
+  tickSeq: [],
+  tickPos: 0,
+};
+
+function toast(msg, ms = 2200) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------------- 启动 ---------------- */
+async function boot() {
+  const { sheets } = await (await fetch('/api/sheets')).json();
+  state.sheets = sheets;
+  const sel = $('#sheetSel');
+  sel.innerHTML = sheets.map((s, i) =>
+    `<option value="${i}">${s.id} · ${s.group} · ${s.kb}KB · ${s.mtime}</option>`).join('');
+  // 默认选素材库里那张四连击规格表
+  const prefer = sheets.findIndex(s => s.id === '20261201-170411-437871');
+  sel.value = prefer >= 0 ? prefer : 0;
+  state.sheetPath = sheets[+sel.value].path;
+
+  const layout = await (await fetch('/api/layout')).json().catch(() => ({}));
+  if (layout && layout.sheet && sheets.some(s => s.path === layout.sheet)) {
+    const i = sheets.findIndex(s => s.path === layout.sheet);
+    sel.value = i;
+    state.sheetPath = layout.sheet;
+    await analyze(layout, true);
+  } else {
+    state.sheetPath = sheets[+sel.value]?.path;
+    await analyze(null, false);
+  }
+  applyZoom();
+}
+
+async function analyze(existingLayout = null, keepLayout = false) {
+  const path = state.sheetPath;
+  if (!path) { toast('先选一张规格表'); return; }
+  $('#analyzeState').textContent = '分析中…';
+  $('#analyzeBtn').disabled = true;
+  try {
+    const data = await (await fetch('/api/analyze?path=' + encodeURIComponent(path))).json();
+    if (data.error) throw new Error(data.error);
+    state.data = data;
+    state.layout = keepLayout && existingLayout && existingLayout.groups
+      ? mergeLayout(existingLayout, data)
+      : defaultLayout(data);
+    state.groupIdx = 0;
+    state.frameIdx = 0;
+    invalidateFrames();
+    await preloadFrames();
+    buildGroups();
+    buildStrip();
+    selectFrame(0);
+    syncEdgeUI();
+    syncSizeUI();
+    const cw = state.layout.target.grid, ch = state.layout.target.grid_h;
+    const sc = state.layout.target.base_scale;
+    $('#analyzeState').textContent =
+      `${data.grid.rows} 行 × ${data.grid.cols} 列 · ${data.frames.length} 格 · ${data.groups.length} 组 · ` +
+      `画布 ${cw}×${ch} @ ${sc === 1 ? '原分辨率' : '×' + sc}`;
+    toast(`已切出 ${data.frames.length} 帧 / ${data.groups.length} 组（${cw}×${ch}）`);
+  } catch (err) {
+    $('#analyzeState').textContent = '失败：' + err.message;
+    toast('切帧失败：' + err.message, 4000);
+  } finally {
+    $('#analyzeBtn').disabled = false;
+  }
+}
+
+function defaultLayout(data) {
+  const byIdx = new Map(data.frames.map(f => [f.index, f]));
+  // 默认原分辨率 + 按内容算画布（动画帧测试）；画布尺寸服务端也会给，这里兜个底
+  const gw = data.canvas ? data.canvas.grid_w : GRID;
+  const gh = data.canvas ? data.canvas.grid_h : FOOT + 2;
+  const gcx = data.canvas ? data.canvas.cx : (gw >> 1);
+  const gfoot = data.canvas ? data.canvas.foot : (gh - 2);
+  return {
+    version: 1,
+    sheet: data.sheet,
+    id: data.id,
+    fps: 12,
+    target: { grid: gw, grid_h: gh, cx: gcx, foot: gfoot, base_scale: 1,
+              size_mode: sizeMode(),
+              edge: edgeMode(), downsample: downMode(), palette_k: paletteK() },
+    groups: data.groups.map(g => ({
+      name: g.name, loop: true,
+      frames: g.cells.filter(i => byIdx.has(i)).map(i => ({
+        rect: byIdx.get(i).rect, srcIndex: i,
+        hold: 1, scale: 1, offsetX: 0, offsetY: 0,
+      })),
+    })),
+  };
+}
+
+/* 已有布局 → 以当前分析结果为准合并：格子数变了就重建，没变就保留手工调整 */
+function mergeLayout(layout, data) {
+  const fresh = defaultLayout(data);
+  const oldByName = new Map((layout.groups || []).map(g => [g.name, g]));
+  fresh.fps = layout.fps || fresh.fps;
+  if (layout.target && typeof layout.target.base_scale === "number") {
+    fresh.target.base_scale = layout.target.base_scale;
+  }
+  if (layout.target && layout.target.edge) {
+    fresh.target.edge = layout.target.edge;
+    if ($('#edgeSel')) $('#edgeSel').value = layout.target.edge;
+  }
+  if (layout.target && layout.target.size_mode) {
+    fresh.target.size_mode = layout.target.size_mode;
+    if ($('#sizeSel')) $('#sizeSel').value = layout.target.size_mode;
+  }
+  if (layout.target && typeof layout.target.grid === "number") {
+    fresh.target.grid = layout.target.grid;
+  }
+  if (layout.target && typeof layout.target.grid_h === "number") {
+    fresh.target.grid_h = layout.target.grid_h;
+  }
+  if (layout.target && typeof layout.target.cx === "number") {
+    fresh.target.cx = layout.target.cx;
+  }
+  if (layout.target && typeof layout.target.foot === "number") {
+    fresh.target.foot = layout.target.foot;
+  }
+  for (const g of fresh.groups) {
+    const old = oldByName.get(g.name);
+    if (!old || (old.frames || []).length !== g.frames.length) continue;
+    old.frames.forEach((of, i) => {
+      const nf = g.frames[i];
+      nf.hold = Math.max(1, +of.hold || 1);
+      nf.scale = typeof of.scale === 'number' ? of.scale : 1;
+      nf.offsetX = +of.offsetX || 0;
+      nf.offsetY = +of.offsetY || 0;
+    });
+    g.loop = !!old.loop;
+  }
+  return fresh;
+}
+
+/* ---------------- 帧渲染缓存 ----------------
+   关键：预览不再「自己拿原尺寸抠图缩放」，而是直接跟服务端要
+   /api/frame —— 服务端用的就是导出那个 compose_frame。
+   这样「画布上看到的」= 「导出落盘的」，不会各算各的。
+   然后画布只是把它按适配倍率放大。
+*/
+const frameCache = new Map();     // key -> Image（服务端渲染的整帧）
+/* 下拉框是唯一真相源；布局里的 target.* 只在载入旧布局时回填到下拉框。 */
+function edgeMode() {
+  return ($('#edgeSel') && $('#edgeSel').value) || 'repaint2';
+}
+function downMode() {
+  return ($('#downSel') && $('#downSel').value) || 'mode_q8';
+}
+function paletteK() {
+  return +($('#palSel') && $('#palSel').value) || 0;
+}
+function sizeMode() {
+  return ($('#sizeSel') && $('#sizeSel').value) || 'native';
+}
+
+/* 按输出规格重算 base_scale 和画布。
+   native = 原分辨率、画布按内容算；half / double 同理，只是缩放比不同；
+   80 = 老的游戏规格（接游戏时才用）。 */
+function applySizeMode() {
+  const mode = sizeMode();
+  const frames = (state.data && state.data.frames) || [];
+  if (!frames.length) return;
+  let scale = 1;
+  if (mode === '80') {
+    // 复现游戏规格：中位高度 → 约 50px（80×80 画布里留出边距）
+    scale = state.data.base_scale || 1;
+  } else if (mode === 'half') {
+    scale = 0.5;
+  } else if (mode === 'double') {
+    scale = 2.0;
+  }
+  state.layout.target.base_scale = scale;
+  // 画布跟着内容算（80 规格用正方形 80×80）
+  if (mode === '80') {
+    state.layout.target.grid = 80;
+    state.layout.target.grid_h = 80;
+    state.layout.target.cx = 40;
+    state.layout.target.foot = 78;
+  } else {
+    const c = state.data.canvas;
+    if (c) {
+      state.layout.target.grid = Math.max(1, Math.round(c.grid_w * scale));
+      state.layout.target.grid_h = Math.max(1, Math.round(c.grid_h * scale));
+      state.layout.target.cx = Math.round(state.layout.target.grid / 2);
+      state.layout.target.foot = state.layout.target.grid_h - Math.max(2, Math.round(2 * scale));
+    }
+  }
+  applyZoom();
+}
+
+function syncSizeUI() {
+  const sel = $('#sizeSel');
+  if (!sel) return;
+  const t = (state.layout && state.layout.target) || {};
+  const mode = (t.size_mode) || 'native';
+  sel.value = mode;
+  const hints = {
+    native: '保留原始像素，完全不缩放 —— 动画帧测试用这个',
+    '80': '压到 80×80 游戏画布：431px 高会变成约 52px，细节大量丢失',
+    half: '缩到原始的一半，适合小窗口预览',
+    double: '放大 2 倍（双线性），会变软但方便看细节',
+  };
+  $('#sizeHint').textContent = hints[mode] || '';
+}
+function syncEdgeUI() {
+  const sel = $('#edgeSel');
+  if (!sel) return;
+  const t = (state.layout && state.layout.target) || {};
+  if (t.edge) sel.value = t.edge;
+  if ($('#downSel') && t.downsample) $('#downSel').value = t.downsample;
+  if ($('#palSel') && t.palette_k !== undefined) $('#palSel').value = String(t.palette_k);
+  const hints = {
+    repaint2: '原图回填 2 圈 + 缩小后再回填 1 圈：边缘最干净，形状不变',
+    repaint1: '只在缩小后回填 1 圈：快，发梢薄处略钝',
+    shrink1: '腐蚀 1px 再回填：最干净，但整体瘦一圈（剑尖这类薄处会掉）',
+    hard: '不处理：保留最原始的二值边缘（白发白裙附近有白雾）',
+  };
+  $('#edgeHint').textContent = hints[sel.value] || '';
+  const downHints = {
+    mode_q8: '每个目标像素取块内出现最多的颜色（先按 8 级归并再投票）——色块硬、不糊',
+    mode: '每块取出现最多的颜色，不归并；细节多时容易投成碎色',
+    median: '取块内中位色，抗噪但相邻色仍会混',
+    nearest: '点采样，最锐但边缘会跳（走样）',
+    box: '面积平均，8×8 个源像素一平均就成一坨灰 —— 这就是以前「糊」的原因',
+  };
+  $('#downHint').textContent = downHints[downMode()] || '';
+}
+function frameKey(f) {
+  const t = state.layout.target;
+  return `${f.srcIndex}|${f.scale}|${f.offsetX}|${f.offsetY}|${t.base_scale}` +
+         `|${edgeMode()}|${downMode()}|${paletteK()}` +
+         `|${t.grid}x${t.grid_h || t.grid}@${t.cx},${t.foot}`;
+}
+async function loadFrame(f) {
+  const key = frameKey(f);
+  if (frameCache.has(key)) return frameCache.get(key);
+  const t = state.layout.target;
+  const q = new URLSearchParams({
+    path: state.sheetPath,
+    idx: f.srcIndex,
+    base: t.base_scale,
+    scale: f.scale,
+    ox: f.offsetX,
+    oy: f.offsetY,
+    edge: edgeMode(),
+    down: downMode(),
+    pk: paletteK(),
+    gw: t.grid,
+    gh: t.grid_h || t.grid,
+    gcx: t.cx,
+    gfoot: t.foot,
+  });
+  const img = new Image();
+  img.src = '/api/frame?' + q.toString();
+  await img.decode();
+  frameCache.set(key, img);
+  return img;
+}
+async function preloadFrames() {
+  const list = state.layout.groups.flatMap(g => g.frames);
+  await Promise.all(list.map(f => loadFrame(f).catch(() => null)));
+}
+function invalidateFrames() { frameCache.clear(); }
+
+/* ---------------- 组 / 帧访问 ---------------- */
+function group() { return state.layout.groups[state.groupIdx]; }
+function frame() { const g = group(); return g && g.frames[state.frameIdx]; }
+
+function buildGroups() {
+  const host = $('#groups');
+  host.innerHTML = '';
+  state.layout.groups.forEach((g, i) => {
+    const b = document.createElement('button');
+    b.textContent = `${g.name}（${g.frames.length} 帧 / ${totalTicks(g)} ticks）`;
+    if (i === state.groupIdx) b.classList.add('on');
+    b.onclick = () => {
+      stopPlay();
+      state.groupIdx = i;
+      state.frameIdx = 0;
+      buildGroups(); buildStrip(); selectFrame(0);
+    };
+    host.appendChild(b);
+  });
+}
+function totalTicks(g) { return g.frames.reduce((a, f) => a + Math.max(1, f.hold | 0), 0); }
+
+async function buildStrip() {
+  const host = $('#strip');
+  host.innerHTML = '';
+  const g = group();
+  if (!g) return;
+  await Promise.all(g.frames.map(f => loadFrame(f).catch(() => null)));
+  g.frames.forEach((f, i) => {
+    const el = document.createElement('div');
+    el.className = 'thumb';
+    el.dataset.i = i;
+    el.innerHTML = `<div class="lbl">${i + 1}</div>
+                    <canvas width="86" height="86"></canvas>
+                    <div class="holdbar"><i></i></div>
+                    <div class="hold">×${Math.max(1, f.hold | 0)}</div>`;
+    el.onclick = () => { stopPlay(); state.frameIdx = i; selectFrame(i); };
+    host.appendChild(el);
+  });
+  paintStrip();
+}
+
+function paintStrip() {
+  const g = group();
+  if (!g) return;
+  const maxHold = Math.max(1, ...g.frames.map(f => Math.max(1, f.hold | 0)));
+  document.querySelectorAll('.thumb').forEach(async el => {
+    const i = +el.dataset.i;
+    const f = g.frames[i];
+    const cv = el.querySelector('canvas');
+    const ctx = cv.getContext('2d');
+    let img = frameCache.get(frameKey(f));
+    if (!img) {
+      try { img = await loadFrame(f); } catch { img = null; }
+    }
+    ctx.clearRect(0, 0, 86, 86);
+    ctx.imageSmoothingEnabled = false;
+    if (i === state.frameIdx) {
+      ctx.fillStyle = '#232038';
+      ctx.fillRect(0, 0, 86, 86);
+    }
+    if (img) ctx.drawImage(img, 0, 0, 86, 86);
+    el.classList.toggle('sel', i === state.frameIdx);
+    const bar = el.querySelector('.holdbar i');
+    bar.style.width = (100 * Math.max(1, f.hold | 0) / maxHold) + '%';
+    el.querySelector('.hold').textContent = '×' + Math.max(1, f.hold | 0);
+  });
+}
+
+/* 把服务端渲染好的帧，按 unit 倍放大画到 ctx 上。
+   这里只做整数倍最近邻放大，不再自己算缩放/偏移 —— 那些已经在服务端算完了，
+   和导出用的是同一份 compose_frame。 */
+function canvasW() { return (state.layout && state.layout.target.grid) || 80; }
+function canvasH() { return (state.layout && state.layout.target.grid_h) || canvasW(); }
+function canvasCx() { return (state.layout && state.layout.target.cx) || (canvasW() >> 1); }
+function canvasFoot() { return (state.layout && state.layout.target.foot) || (canvasH() - 2); }
+
+function drawFrameInto(ctx, f, unit, alpha = 1) {
+  const img = frameCache.get(frameKey(f));
+  if (!img) return;
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0, canvasW() * unit, canvasH() * unit);
+  ctx.globalAlpha = 1;
+}
+
+/* ---------------- 画布 ---------------- */
+function zoomPx() {
+  // 滑块是「相对倍率」，实际倍率 = 让画布刚好塞进可视区的基准倍率 × 相对倍率。
+  // 原始分辨率画布有 400~600px，用绝对倍率会直接撑爆页面。
+  const rel = (+$('#zoom').value || 6) / 6;
+  const maxW = Math.max(320, window.innerWidth - 640);   // 右侧面板约 620px
+  const maxH = Math.max(360, window.innerHeight - 220);
+  const fit = Math.min(maxW / canvasW(), maxH / canvasH(), 1.6);
+  return Math.max(0.15, fit * rel);
+}
+function applyZoom() {
+  const z = zoomPx();
+  $('#zoomVal').textContent = (z >= 1 ? z.toFixed(1) : z.toFixed(2)) + 'x';
+  const w = Math.max(1, Math.round(canvasW() * z));
+  const h = Math.max(1, Math.round(canvasH() * z));
+  const board = $('#board');
+  board.style.width = w + 'px';
+  board.style.height = h + 'px';
+  let cv = board.querySelector('canvas');
+  if (!cv) { cv = document.createElement('canvas'); board.insertBefore(cv, board.firstChild); }
+  cv.width = w; cv.height = h;
+  $('#gFoot').style.top = (canvasFoot() * z) + 'px';
+  $('#gCx').style.left = (canvasCx() * z) + 'px';
+  $('#gMid').style.top = (canvasFoot() * z / 2) + 'px';
+  renderBoard();
+}
+
+/* 拖动/滚轮时会连续触发重绘，每次都要向服务端要一张新帧。
+   这里做个合并：同一时刻只留最后一次请求，避免每移动 1px 就发一次。 */
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    renderBoard();
+    paintStrip();
+    drawPreview();
+  });
+}
+
+function renderBoard() {
+  const cv = $('#board canvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const z = zoomPx();
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+  const g = group(), f = frame();
+  if (!g || !f) return;
+  // 帧还没加载好就先拉一次，回来再重画
+  if (!frameCache.has(frameKey(f))) {
+    loadFrame(f).then(() => { scheduleRender(); })
+      .catch(() => null);
+  }
+  if ($('#onionChk').checked && state.frameIdx > 0) {
+    const prev = g.frames[state.frameIdx - 1];
+    if (frameCache.has(frameKey(prev))) drawFrameInto(ctx, prev, z, 0.3);
+  }
+  drawFrameInto(ctx, f, z, 1);
+  $('#curName').textContent = `${g.name}_${state.frameIdx}  (#${f.srcIndex})`;
+  const src = state.data && state.data.frames.find(x => x.index === f.srcIndex);
+  $('#curMeta').textContent = src
+    ? `原始抠图 ${src.cutw}×${src.cuth}px · 基准缩放 ${state.layout.target.base_scale.toFixed(4)}`
+    : '';
+}
+
+async function selectFrame(i) {
+  state.frameIdx = i;
+  const f = frame();
+  if (!f) return;
+  $('#scaleR').value = Math.round(f.scale * 100);
+  $('#scaleVal').textContent = f.scale.toFixed(2) + 'x';
+  $('#offX').value = f.offsetX;
+  $('#offY').value = f.offsetY;
+  $('#holdIn').value = Math.max(1, f.hold | 0);
+  $('#loopChk').checked = !!group().loop;
+  updateHoldMs();
+  paintStrip();
+  renderBoard();
+  drawPreview();
+  updateTlInfo();
+}
+
+function updateHoldMs() {
+  const f = frame(); const fps = +$('#fps').value || 12;
+  if (!f) { $('#holdMs').textContent = ''; return; }
+  const hold = Math.max(1, f.hold | 0);
+  $('#holdMs').textContent =
+    `${hold} 帧 @ ${fps}fps = ${(1000 * hold / fps).toFixed(0)}ms · 本组共 ${totalTicks(group())} ticks = ${(1000 * totalTicks(group()) / fps).toFixed(0)}ms`;
+}
+function updateTlInfo() {
+  const g = group(); const fps = +$('#fps').value || 12;
+  $('#fpsBadge').textContent = `= ${(1000 / fps).toFixed(1)}ms / 帧`;
+  $('#tlInfo').textContent = g ? `（${g.name} ${g.frames.length} 帧 / ${totalTicks(g)} ticks / ${(1000 * totalTicks(g) / fps).toFixed(0)}ms）` : '';
+}
+
+/* ---------------- 拖动 ---------------- */
+let drag = null;
+const boardEl = $('#board');
+boardEl.addEventListener('pointerdown', e => {
+  const f = frame(); if (!f) return;
+  drag = { x: e.clientX, y: e.clientY, ox: f.offsetX, oy: f.offsetY };
+  boardEl.setPointerCapture(e.pointerId);
+  boardEl.style.cursor = 'grabbing';
+});
+boardEl.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const f = frame(); if (!f) return;
+  const z = zoomPx();
+  f.offsetX = drag.ox + Math.round((e.clientX - drag.x) / z);
+  f.offsetY = drag.oy + Math.round((e.clientY - drag.y) / z);
+  syncInputs(); scheduleRender();
+});
+boardEl.addEventListener('pointerup', () => { drag = null; boardEl.style.cursor = 'crosshair'; });
+boardEl.addEventListener('pointercancel', () => { drag = null; boardEl.style.cursor = 'crosshair'; });
+boardEl.addEventListener('wheel', e => {
+  const f = frame(); if (!f) return;
+  e.preventDefault();
+  f.scale = clampScale(f.scale + (e.deltaY < 0 ? 0.01 : -0.01));
+  syncInputs(); scheduleRender();
+}, { passive: false });
+
+function clampScale(v) { return Math.min(3, Math.max(0.2, Math.round(v * 100) / 100)); }
+
+function syncInputs() {
+  const f = frame(); if (!f) return;
+  $('#scaleR').value = Math.round(f.scale * 100);
+  $('#scaleVal').textContent = f.scale.toFixed(2) + 'x';
+  $('#offX').value = f.offsetX;
+  $('#offY').value = f.offsetY;
+  $('#holdIn').value = Math.max(1, f.hold | 0);
+}
+
+/* ---------------- 控件 ---------------- */
+$('#zoom').oninput = applyZoom;
+$('#scaleR').oninput = () => {
+  const f = frame(); if (!f) return;
+  f.scale = +$('#scaleR').value / 100;
+  $('#scaleVal').textContent = f.scale.toFixed(2) + 'x';
+  scheduleRender();
+};
+$('#offX').oninput = () => { const f = frame(); if (!f) return; f.offsetX = +$('#offX').value || 0; scheduleRender(); };
+$('#offY').oninput = () => { const f = frame(); if (!f) return; f.offsetY = +$('#offY').value || 0; scheduleRender(); };
+$('#holdIn').oninput = () => {
+  const f = frame(); if (!f) return;
+  f.hold = Math.max(1, Math.min(99, +$('#holdIn').value || 1));
+  updateHoldMs(); paintStrip(); drawPreview(); buildGroups();
+};
+$('#holdAllBtn').onclick = () => {
+  const g = group(); const f = frame(); if (!g || !f) return;
+  const v = Math.max(1, +$('#holdIn').value || 1);
+  g.frames.forEach(x => x.hold = v);
+  updateHoldMs(); paintStrip(); drawPreview(); buildGroups();
+  toast(`${g.name} 全部 ${g.frames.length} 帧停留 ${v} ticks`);
+};
+$('#scaleReset').onclick = () => { const f = frame(); if (!f) return; f.scale = 1; syncInputs(); scheduleRender(); };
+$('#centerBtn').onclick = () => { const f = frame(); if (!f) return; f.offsetX = 0; syncInputs(); scheduleRender(); };
+$('#footBtn').onclick = () => { const f = frame(); if (!f) return; f.offsetY = 0; syncInputs(); scheduleRender(); };
+$('#jumpPrev').onclick = () => {
+  const g = group(); if (!g) return;
+  state.frameIdx = Math.max(0, state.frameIdx - 1);
+  selectFrame(state.frameIdx);
+};
+$('#jumpNext').onclick = () => {
+  const g = group(); if (!g) return;
+  state.frameIdx = Math.min(g.frames.length - 1, state.frameIdx + 1);
+  selectFrame(state.frameIdx);
+};
+$('#resetFrameBtn').onclick = () => {
+  const f = frame(); if (!f) return;
+  f.scale = 1; f.offsetX = 0; f.offsetY = 0; f.hold = 1;
+  syncInputs(); updateHoldMs(); scheduleRender(); buildGroups();
+  toast('已重置当前帧');
+};
+$('#resetGroupBtn').onclick = () => {
+  const g = group(); if (!g) return;
+  g.frames.forEach(f => { f.scale = 1; f.offsetX = 0; f.offsetY = 0; f.hold = 1; });
+  syncInputs(); updateHoldMs(); scheduleRender(); buildGroups();
+  toast('已重置 ' + g.name);
+};
+$('#fps').oninput = () => { updateHoldMs(); updateTlInfo(); drawPreview(); if (state.playing) restartPlay(); };
+$('#loopChk').onchange = () => { const g = group(); if (g) g.loop = $('#loopChk').checked; };
+$('#onionChk').onchange = renderBoard;
+$('#edgeSel').onchange = async () => {
+  state.layout.target.edge = edgeMode();
+  syncEdgeUI();
+  invalidateFrames();
+  $('#downHint').textContent = '重新渲染中…';
+  await preloadFrames();
+  buildStrip();
+  scheduleRender();
+  syncEdgeUI();
+  toast('抠图版本 → ' + $('#edgeSel').selectedOptions[0].textContent);
+};
+for (const id of ['#downSel', '#palSel']) {
+  $(id).onchange = async () => {
+    state.layout.target.downsample = downMode();
+    state.layout.target.palette_k = paletteK();
+    syncEdgeUI();
+    invalidateFrames();
+    $('#downHint').textContent = paletteK() > 0
+      ? '计算同批共享色板中（约 1~2 秒）…' : '重新渲染中…';
+    await preloadFrames();
+    buildStrip();
+    scheduleRender();
+    syncEdgeUI();
+    toast(`降采样 → ${$('#downSel').selectedOptions[0].textContent} · 色板 ${$('#palSel').selectedOptions[0].textContent}`);
+  };
+}
+$('#sizeSel').onchange = async () => {
+  state.layout.target.size_mode = sizeMode();
+  syncSizeUI();
+  applySizeMode();
+  invalidateFrames();
+  $('#sizeHint').textContent = '重新渲染中…';
+  await preloadFrames();
+  buildStrip();
+  scheduleRender();
+  syncSizeUI();
+  toast('输出规格 → ' + $('#sizeSel').selectedOptions[0].textContent);
+};
+$('#analyzeBtn').onclick = () => { if (state.layout) saveLayout(true); analyze(null, false); };
+$('#sheetSel').onchange = () => {
+  state.sheetPath = state.sheets[+$('#sheetSel').value].path;
+  state.data = null;
+  invalidateFrames();
+  analyze(null, false);
+};
+
+/* ---------------- 键盘 ---------------- */
+document.addEventListener('keydown', e => {
+  const tag = document.activeElement.tagName;
+  const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  const f = frame(); if (!f) return;
+  const d = e.shiftKey ? 5 : 1;
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing) {
+    e.preventDefault();
+    const g = group();
+    state.frameIdx = Math.max(0, Math.min(g.frames.length - 1,
+      state.frameIdx + (e.key === 'ArrowRight' ? 1 : -1)));
+    selectFrame(state.frameIdx);
+    return;
+  }
+  if (typing && !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','[',']'].includes(e.key)) return;
+  let hit = true;
+  switch (e.key) {
+    case 'ArrowLeft': f.offsetX -= d; break;
+    case 'ArrowRight': f.offsetX += d; break;
+    case 'ArrowUp': f.offsetY -= d; break;
+    case 'ArrowDown': f.offsetY += d; break;
+    case '[': f.scale = clampScale(f.scale - 0.01); break;
+    case ']': f.scale = clampScale(f.scale + 0.01); break;
+    default: hit = false;
+  }
+  if (!hit) return;
+  e.preventDefault();
+  syncInputs(); scheduleRender();
+});
+
+/* ---------------- 播放预览 ---------------- */
+function expandTicks() {
+  const out = [];
+  state.layout.groups.forEach((g, gi) => {
+    if (!state.playAll && gi !== state.groupIdx) return;
+    g.frames.forEach((f, fi) => {
+      const hold = Math.max(1, f.hold | 0);
+      for (let k = 0; k < hold; k++) out.push({ gi, fi, f });
+    });
+  });
+  return out;
+}
+
+function drawPreview() {
+  const cv = $('#preview'); const ctx = cv.getContext('2d');
+  // 预览画布按布局的宽高比来，不要把非正方形画布拉变形
+  const w = canvasW(), h = canvasH();
+  const targetH = 240;
+  const targetW = Math.max(1, Math.round(targetH * w / h));
+  if (cv.width !== targetW || cv.height !== targetH) {
+    cv.width = targetW; cv.height = targetH;
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+  // 地面线
+  ctx.fillStyle = '#252238';
+  const unit = cv.height / h;
+  ctx.fillRect(0, (canvasFoot() + 1) * unit, cv.width, 1);
+  const seq = state.tickSeq.length ? state.tickSeq : expandTicks();
+  if (!seq.length) return;
+  const item = seq[Math.min(state.tickPos, seq.length - 1)];
+  // 预览也走服务端渲染好的帧，保证和导出一模一样
+  const img = frameCache.get(frameKey(item.f));
+  if (img) ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  else drawFrameInto(ctx, item.f, unit);
+  $('#playState').textContent = state.playing
+    ? `播放中 · ${state.layout.groups[item.gi].name} 第 ${item.fi + 1} 帧 · tick ${state.tickPos + 1}/${seq.length}`
+    : `第 ${item.fi + 1} 帧`;
+}
+
+function startPlay(all) {
+  stopPlay();
+  state.playAll = !!all;
+  state.tickSeq = expandTicks();
+  state.tickPos = 0;
+  if (!state.tickSeq.length) { toast('没有可播的帧'); return; }
+  state.playing = true;
+  $('#playBtn').textContent = '⏸ 停止';
+  $('#playAllBtn').textContent = '⏸ 停止';
+  const fps = Math.max(1, +$('#fps').value || 12);
+  const tick = () => {
+    drawPreview();
+    state.tickPos++;
+    const end = state.tickSeq.length;
+    if (state.tickPos >= end) {
+      const loop = state.playAll
+        ? true
+        : !!group().loop;
+      if (loop) state.tickPos = 0;
+      else { stopPlay(); return; }
+    }
+    state.timer = setTimeout(tick, 1000 / fps);
+  };
+  tick();
+}
+
+function stopPlay() {
+  state.playing = false;
+  clearTimeout(state.timer);
+  state.tickSeq = [];
+  state.tickPos = 0;
+  $('#playBtn').textContent = '▶ 播放本组';
+  $('#playAllBtn').textContent = '▶ 连播四组';
+  $('#playState').textContent = '未播放';
+  drawPreview();
+}
+
+function restartPlay() {
+  const wasAll = state.playAll;
+  if (state.playing) startPlay(wasAll);
+}
+
+$('#playBtn').onclick = () => { state.playing ? stopPlay() : startPlay(false); };
+$('#playAllBtn').onclick = () => { state.playing ? stopPlay() : startPlay(true); };
+
+/* ---------------- 保存 / 导出 ---------------- */
+function collectLayout() {
+  const L = JSON.parse(JSON.stringify(state.layout));
+  L.fps = +$('#fps').value || 12;
+  L.savedAt = new Date().toISOString();
+  return L;
+}
+
+async function saveLayout(silent) {
+  const res = await fetch('/api/save', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(collectLayout()),
+  });
+  const data = await res.json();
+  if (!data.ok) { toast('保存失败：' + (data.error || '')); return false; }
+  if (!silent) {
+    $('#saveState').textContent = `已保存 ${data.bytes} 字节 → ${data.path}`;
+    toast('已保存到 ' + data.path);
+  }
+  return true;
+}
+
+$('#saveBtn').onclick = () => saveLayout(false);
+$('#exportBtn').onclick = async () => {
+  const L = collectLayout();
+  await saveLayout(true);
+  $('#exportBtn').disabled = true;
+  $('#saveState').textContent = '导出中…';
+  try {
+    const res = await fetch('/api/export', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(L),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '导出失败');
+    const total = Object.values(data.durations).map(d => d.total_ticks).join(' / ');
+    $('#saveState').textContent =
+      `已导出 ${data.frames} 帧 → ${data.out}（各组 ticks: ${total}）`;
+    toast(`导出完成：${data.frames} 帧 → ${data.out}`, 3500);
+  } catch (err) {
+    $('#saveState').textContent = '导出失败：' + err.message;
+    toast('导出失败：' + err.message, 4000);
+  } finally {
+    $('#exportBtn').disabled = false;
+  }
+};
+
+boot().catch(err => {
+  document.body.insertAdjacentHTML('beforeend',
+    `<div style="color:#ff7777; padding:12px">初始化失败：${err.message}</div>`);
+});
+</script>
+</body>
+</html>

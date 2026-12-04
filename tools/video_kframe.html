@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>视频 K 帧工作台 · 逐帧筛查 / 抠白底 / 暂存导出</title>
+<style>
+  :root {
+    --bg:#111315; --panel:#16181b; --panel2:#1c1f23; --raised:#22262b;
+    --sunken:#0b0c0e; --line:#25292e; --line2:#33383f; --line3:#454b53;
+    --txt:#e8e8e5; --dim:#8d9299; --dim2:#63686f;
+    --accent:#c4603f; --accent-hi:#d46d4a;
+    --ok:#6cba88; --warn:#cfa963; --err:#d06f6f;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body {
+    background:var(--bg); color:var(--txt); overflow:hidden;
+    font:13px/1.55 "Inter", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection { background:#4b2a20; color:#fff; }
+  .mono { font-family:var(--mono); }
+
+  /* ---------------- 顶栏 ---------------- */
+  header {
+    height:52px; display:flex; align-items:center; gap:12px; padding:0 20px;
+    border-bottom:1px solid var(--line); background:var(--panel);
+  }
+  .mark { width:20px; height:20px; border:1px solid var(--line3); position:relative; flex:0 0 auto; }
+  .mark::before, .mark::after { content:""; position:absolute; background:var(--accent); }
+  .mark::before { left:4px; top:4px; width:5px; height:5px; }
+  .mark::after { right:4px; bottom:4px; width:5px; height:5px; opacity:.5; }
+  .brand { display:flex; flex-direction:column; line-height:1.2; }
+  .brand b { font-size:13px; font-weight:600; letter-spacing:.3px; }
+  .brand span { font-size:10px; color:var(--dim2); font-family:var(--mono); }
+  .hspace { flex:1; }
+  .status { display:flex; align-items:center; gap:18px; font-size:11px; color:var(--dim); }
+  .status .s { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .dot { width:5px; height:5px; border-radius:50%; background:var(--dim2); flex:0 0 auto; }
+  .dot.ok { background:var(--ok); }
+  .dot.warn { background:var(--warn); }
+  .dot.err { background:var(--err); }
+
+  /* ---------------- 三栏 ---------------- */
+  main { display:grid; grid-template-columns:300px minmax(0,1fr) 360px; height:calc(100vh - 52px); }
+  @media (max-width:1400px) { main { grid-template-columns:270px minmax(0,1fr) 330px; } }
+  @media (max-width:1080px) {
+    body { overflow:auto; }
+    main { grid-template-columns:1fr; height:auto; }
+    .col { height:auto !important; max-height:none !important; }
+  }
+  .col { min-width:0; display:flex; flex-direction:column; height:100%;
+         overflow-y:auto; overflow-x:hidden; border-right:1px solid var(--line); }
+  .col:last-child { border-right:0; }
+  .col::-webkit-scrollbar { width:9px; }
+  .col::-webkit-scrollbar-thumb { background:#2b3036; border-right:2px solid var(--bg); }
+  .col::-webkit-scrollbar-thumb:hover { background:#3a4048; }
+
+  .sec { padding:14px 18px; border-bottom:1px solid var(--line); flex:0 0 auto; }
+  .sec.grow { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  .sec-hd { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:10px; }
+  .sec-hd h2 { font-size:10.5px; font-weight:600; letter-spacing:.15em;
+               text-transform:uppercase; color:var(--dim); }
+  .sec-hd .aside { font-size:10.5px; color:var(--dim2); font-family:var(--mono); }
+  .hint { font-size:10.5px; color:var(--dim2); line-height:1.65; }
+
+  /* ---------------- 控件 ---------------- */
+  label.fld { display:flex; flex-direction:column; gap:4px; font-size:10.5px; color:var(--dim); }
+  input[type=text], input[type=number], select {
+    background:var(--sunken); color:var(--txt); border:1px solid var(--line2); border-radius:2px;
+    padding:5px 7px; font:inherit; font-size:12px; width:100%;
+  }
+  input::placeholder { color:#575c63; }
+  input:focus, select:focus { outline:none; border-color:var(--line3); background:#08090a; }
+  select {
+    appearance:none; padding-right:22px; cursor:pointer;
+    background-image:linear-gradient(45deg,transparent 50%,#767c84 50%),
+                     linear-gradient(135deg,#767c84 50%,transparent 50%);
+    background-position:calc(100% - 12px) 11px, calc(100% - 8px) 11px;
+    background-size:4px 4px, 4px 4px; background-repeat:no-repeat;
+  }
+  input[type=checkbox] { accent-color:var(--accent); }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+
+  button {
+    font:inherit; font-size:12px; color:var(--txt); background:var(--raised);
+    border:1px solid var(--line2); border-radius:2px; padding:5px 11px; cursor:pointer;
+    transition:background .12s, border-color .12s, color .12s;
+  }
+  button:hover:not(:disabled) { background:#2a2f35; border-color:var(--line3); }
+  button:active:not(:disabled) { background:#1e2226; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.primary:hover:not(:disabled) { background:var(--accent-hi); border-color:var(--accent-hi); }
+  button.ghost { background:transparent; }
+  button.ghost:hover:not(:disabled) { background:var(--panel2); }
+  button.sm { padding:2px 8px; font-size:11px; }
+  button.danger:hover:not(:disabled) { color:var(--err); border-color:#553434; background:#1d1515; }
+  .btns { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .chk { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--dim); cursor:pointer; }
+
+  /* ---------------- 视频列表 ---------------- */
+  #vidList { display:flex; flex-direction:column; gap:5px; }
+  .vid {
+    border:1px solid var(--line2); background:var(--panel2); border-radius:2px;
+    padding:7px 9px; cursor:pointer; transition:border-color .12s, background .12s;
+  }
+  .vid:hover { border-color:var(--line3); }
+  .vid.on { border-color:var(--accent); background:#1a1210; }
+  .vid .n { font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vid .m { font-size:9.5px; color:var(--dim2); font-family:var(--mono); margin-top:2px; }
+
+  /* ---------------- 播放器 / 画布 ---------------- */
+  #stageWrap { flex:1 1 auto; min-height:0; display:flex; gap:10px; padding:12px 16px 6px; }
+  .pane { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .paneLbl { display:flex; align-items:center; justify-content:space-between;
+             font-size:9.5px; color:var(--dim2); letter-spacing:.12em; text-transform:uppercase; }
+  .paneLbl b { font-weight:400; font-family:var(--mono); letter-spacing:0; text-transform:none; }
+  .viewBox {
+    position:relative; flex:1 1 auto; min-height:0; background:var(--sunken);
+    border:1px solid var(--line2); border-radius:2px; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .viewBox video, .viewBox img.cv {
+    max-width:100%; max-height:100%; object-fit:contain; display:block;
+  }
+  .viewBox img.cv { image-rendering:pixelated; }
+  .viewBox .cb { position:absolute; inset:0; display:none; }
+  .viewBox.checker .cb { display:block; }
+  .viewBox.checker img.cv { position:relative; z-index:1; }
+  .viewBox .ph { font-size:11px; color:var(--dim2); text-align:center; line-height:1.8; }
+  /* 画笔覆盖层：画轨迹用，不吃鼠标事件 */
+  #paintOv { position:absolute; inset:0; z-index:2; pointer-events:none; display:none; }
+  #curBox.painting { cursor:crosshair; }
+  #curBox.painting #paintOv { display:block; }
+
+  /* 预览缩放：滚轮缩放、拖动平移（和放大弹层同一套手感，但就地缩放不外弹） */
+  #curBox { overflow:hidden; }
+  #curBox .zStage { position:absolute; inset:0; display:flex; align-items:center;
+                    justify-content:center; transform-origin:0 0; }
+  #curBox.zoomed { cursor:grab; }
+  #curBox.zoomed.dragging { cursor:grabbing; }
+  #curBox.zoomed #curImg { max-width:none; max-height:none; }
+  /* 计算中的遮罩：不挡住旧图，只叠一层淡遮罩 + 转圈 + 文字 */
+  #curBusy { position:absolute; inset:0; z-index:3; display:none;
+             align-items:center; justify-content:center; flex-direction:column; gap:9px;
+             background:#0b0c0e66; pointer-events:none; }
+  #curBusy.on { display:flex; }
+  #curBusy .spin { width:16px; height:16px; border:2px solid #3a4048;
+                   border-top-color:var(--accent); border-radius:50%;
+                   animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #curBusy .txt { font-size:10.5px; color:var(--dim); font-family:var(--mono);
+                  background:#0b0c0edd; padding:2px 8px; border-radius:2px; }
+  /* 缩放读数 + 复位 */
+  #zoomBadge { position:absolute; left:7px; bottom:6px; z-index:3; display:none;
+               align-items:center; gap:6px; font-size:10px; font-family:var(--mono);
+               color:var(--dim); background:#0b0c0edd; padding:2px 7px; border-radius:2px; }
+  #zoomBadge.on { display:flex; }
+  #zoomBadge button { font-size:10px; padding:0 5px; line-height:15px; }
+
+  /* 帧控制条 */
+  #frameBar { flex:0 0 auto; padding:6px 16px 12px; display:flex; flex-direction:column; gap:8px; }
+  .seek { display:flex; align-items:center; gap:10px; }
+  .seek input[type=range] { flex:1 1 auto; }
+  .seek .num { font-size:11px; color:var(--dim); font-family:var(--mono); flex:0 0 auto; min-width:96px; text-align:right; }
+  .navRow { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  .navRow .spacer { flex:1; }
+  .kbdHint { font-size:10px; color:var(--dim2); font-family:var(--mono); }
+  .kbdHint b { display:inline-block; padding:0 4px; border:1px solid var(--line2);
+               border-radius:2px; background:var(--panel); font-weight:400; color:var(--dim); }
+  .rateFld { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--dim2); }
+  .rateFld span { font-size:10.5px; }
+  .rateFld select { width:auto; padding:2px 20px 2px 7px; font-size:11px;
+                    background-position:calc(100% - 9px) 9px, calc(100% - 5px) 9px; }
+  .rateFld b { font-weight:400; font-family:var(--mono); font-size:10px; color:var(--accent);
+               min-width:34px; }
+
+  /* ---------------- 胶片条 ---------------- */
+  #filmWrap { flex:0 0 auto; border-top:1px solid var(--line); padding:9px 16px 12px; }
+  #film { display:flex; gap:4px; overflow-x:auto; padding-bottom:5px; min-height:66px; }
+  #film::-webkit-scrollbar { height:7px; }
+  #film::-webkit-scrollbar-thumb { background:#2b3036; }
+  .cell {
+    flex:0 0 46px; height:62px; border:1px solid var(--line2); background:var(--sunken);
+    cursor:pointer; position:relative; overflow:hidden; border-radius:2px;
+  }
+  .cell img { width:100%; height:44px; object-fit:contain; display:block; }
+  .cell .no { font-size:8.5px; color:var(--dim2); font-family:var(--mono); text-align:center;
+              line-height:13px; }
+  .cell.on { border-color:var(--accent); background:#1a1210; }
+  .cell.kept::after {
+    content:""; position:absolute; top:2px; right:2px; width:6px; height:6px;
+    border-radius:50%; background:var(--ok); border:1px solid #0b0c0e;
+  }
+  .cell.kept { border-color:#2f4a39; }
+  /* 已精修标记：右上角小圆点，颜色区分子引擎，鼠标悬停看文字 */
+  .cell .rf { position:absolute; right:2px; bottom:15px; width:6px; height:6px;
+              border-radius:50%; border:1px solid #0b0c0e; display:block; }
+  .cell .rf[data-eng="rmbg"] { background:#6cba88; }
+  .cell .rf[data-eng="model"] { background:#cfa963; }
+  .cell .rf[data-eng="flood"] { background:#63686f; }
+  .legend { display:flex; gap:9px; align-items:center; font-size:9.5px; color:var(--dim2);
+            font-family:var(--mono); }
+  .legend i { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:3px;
+              vertical-align:middle; }
+
+  /* ---------------- 暂存区 ---------------- */
+  #keepGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(62px,1fr)); gap:6px; }
+  .kf {
+    border:1px solid var(--line2); background:var(--sunken); border-radius:2px;
+    overflow:hidden; position:relative; cursor:grab;
+  }
+  .kf.drag { opacity:.4; }
+  .kf.over { border-color:var(--accent); }
+  .kf img { width:100%; height:56px; object-fit:contain; display:block; }
+  .kf .ft { display:flex; align-items:center; justify-content:space-between;
+            padding:1px 3px; border-top:1px solid var(--line); }
+  .kf .ft .i { font-size:8.5px; color:var(--dim2); font-family:var(--mono); }
+  .kf .x { border:0; background:transparent; color:var(--dim2); font-size:11px;
+           padding:0 2px; cursor:pointer; line-height:1; }
+  .kf .x:hover { color:var(--err); }
+  .kf .dup { position:absolute; top:1px; left:2px; font-size:8px; color:var(--warn);
+             font-family:var(--mono); }
+  .kfEmpty { font-size:11px; color:var(--dim2); line-height:1.8; padding:6px 0; }
+
+  /* ---------------- 弹层 / toast ---------------- */
+  .modal { position:fixed; inset:0; background:#060708f2; display:none; align-items:center;
+           justify-content:center; z-index:60; padding:26px; }
+  .modal.on { display:flex; animation:dim .14s ease-out; }
+  @keyframes dim { from { opacity:0; } to { opacity:1; } }
+  .sheet { background:var(--panel); border:1px solid var(--line3); border-radius:3px;
+           width:100%; max-width:1080px; max-height:86vh; display:flex; flex-direction:column; }
+  .sheet .hd { display:flex; align-items:center; justify-content:space-between;
+               padding:11px 15px; border-bottom:1px solid var(--line); }
+  .sheet .hd b { font-size:12px; font-weight:600; }
+  .sheet .bd { padding:13px 15px; overflow:auto; }
+  .sheet .ft { padding:10px 15px; border-top:1px solid var(--line);
+               display:flex; justify-content:flex-end; gap:7px; }
+  pre { background:var(--sunken); border:1px solid var(--line2); border-radius:2px;
+        padding:11px; overflow:auto; max-height:56vh; font-family:var(--mono);
+        font-size:11px; line-height:1.65; color:#c9ccd1; }
+  #stripModal img { max-width:100%; display:block; margin:0 auto; image-rendering:pixelated; }
+
+  #toast {
+    position:fixed; left:50%; bottom:22px; transform:translate(-50%,6px); background:var(--raised);
+    border:1px solid var(--line3); color:var(--txt); padding:8px 15px; border-radius:3px;
+    font-size:12px; opacity:0; pointer-events:none; transition:opacity .16s, transform .16s;
+    z-index:80; max-width:min(680px,80vw);
+  }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #toast.err { border-color:#5a3535; color:#eab0b0; }
+
+  /* 进度条 */
+  .pbar { height:4px; background:var(--sunken); border:1px solid var(--line2);
+          border-radius:1px; overflow:hidden; }
+  .pbar i { display:block; height:100%; width:0; background:var(--accent);
+            transition:width .3s; }
+
+  /* 图片放大（和别的工作台同一套） */
+  img[data-zoom] { cursor:zoom-in; }
+  #zoomer { position:fixed; inset:0; background:#040506fa; z-index:100; display:none; }
+  #zoomer.on { display:block; }
+  #zoomer .zstage { position:absolute; inset:0; overflow:hidden; cursor:grab; touch-action:none; }
+  #zoomer .zstage.grabbing { cursor:grabbing; }
+  #zoomer .zstage img { position:absolute; left:0; top:0; transform-origin:0 0; display:block;
+                        max-width:none; max-height:none; image-rendering:pixelated; }
+  #zoomer .zclose { position:absolute; top:8px; right:12px; z-index:3; width:30px; height:30px;
+                    padding:0; font-size:16px; line-height:28px; text-align:center; color:var(--dim);
+                    background:#12141799; border:1px solid var(--line3); border-radius:2px; }
+  #zoomer .zclose:hover { color:var(--txt); border-color:var(--accent); }
+  #zoomer .zhint { position:absolute; left:50%; bottom:13px; transform:translateX(-50%);
+                   font-size:10.5px; color:var(--dim2); font-family:var(--mono); pointer-events:none; }
+  #zoomer .zlevel { position:absolute; top:14px; right:52px; z-index:3; font-size:11px;
+                    color:var(--dim2); font-family:var(--mono); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="mark"></div>
+  <div class="brand">
+    <b>视频 K 帧</b>
+    <span>逐帧筛查 · 抠白底 · 暂存导出</span>
+  </div>
+  <div class="hspace"></div>
+  <div class="status">
+    <div class="s"><i class="dot" id="dotFF"></i><span id="txtFF">ffmpeg</span></div>
+    <div class="s"><i class="dot ok" id="dotVid"></i><span id="txtVid">—</span></div>
+    <div class="s mono" id="txtOut"></div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ 左：视频 + 参数 ============ -->
+  <section class="col">
+    <div class="sec">
+      <div class="sec-hd"><h2>视频</h2><span class="aside" id="vidAside">0 个</span></div>
+      <div id="vidList"></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-hd"><h2>抠图</h2><span class="aside" id="matteState">—</span></div>
+      <label class="fld"><span>引擎</span>
+        <select id="optEngine">
+          <option value="rmbg">RMBG-1.4（通用最强，内缝更干净）</option>
+          <option value="model">anime-seg（二次元专用，白衣服保得住）</option>
+          <option value="flood">边缘泛洪（极速预览）</option>
+        </select>
+      </label>
+      <div class="hint" style="margin-top:6px" id="engineHint"></div>
+      <div class="row2" style="margin-top:8px">
+        <label class="fld"><span>背景容差（泛洪）</span>
+          <input type="number" id="optTol" min="2" max="60" step="1"></label>
+        <label class="fld"><span>灰度上限（泛洪）</span>
+          <input type="number" id="optChroma" min="2" max="80" step="1"></label>
+      </div>
+      <div class="btns" style="margin-top:8px">
+        <label class="chk"><input type="checkbox" id="optSoft" checked> 边缘羽化</label>
+        <label class="chk"><input type="checkbox" id="optTrim"> 裁掉空白</label>
+      </div>
+      <div class="btns" style="margin-top:8px">
+        <button class="sm ghost" id="resetOpt">恢复默认</button>
+        <button class="sm" id="toggleChecker">棋盘底</button>
+        <button class="sm ghost" id="showSrc">看原图</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-hd"><h2>手动修补</h2><span class="aside" id="paintAside">关闭</span></div>
+      <div class="hint" style="margin-bottom:8px">
+        自动抠完还有残留（头发缝里漏进来的白、削掉的指尖…）就直接在画布上涂：
+        「擦除」把涂到的变透明，「恢复」把涂到的变回不透明。按住左键拖动可连续画。
+      </div>
+      <div class="btns">
+        <button class="sm" id="paintToggle">开启画笔</button>
+        <button class="sm ghost" id="paintErase">擦除</button>
+        <button class="sm ghost" id="paintRestore">恢复</button>
+      </div>
+      <div class="row2" style="margin-top:8px">
+        <label class="fld"><span>笔刷半径 <b id="brushVal" class="mono"
+          style="color:var(--accent)">12</b> px</span>
+          <input type="range" id="brushSize" min="2" max="60" step="1" value="12"></label>
+        <label class="fld"><span>本帧笔画</span>
+          <span class="mono" id="editCount" style="font-size:12px;color:var(--dim)">0</span></label>
+      </div>
+      <div class="btns" style="margin-top:8px">
+        <button class="sm ghost" id="editUndo">撤销一笔</button>
+        <button class="sm ghost danger" id="editClearFrame">清空本帧</button>
+        <button class="sm ghost danger" id="editClearAll">清空全部</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-hd"><h2>模型精修</h2><span class="aside" id="modelAside">—</span></div>
+      <div class="hint" id="modelHint" style="margin-bottom:8px">
+        RMBG-1.4 每帧 3–4 秒，anime-seg 每帧 2–3 秒，整片 107 帧要跑几分钟。
+        后台排队慢慢算，算好的帧会自动替换掉快速预览版，不耽误你继续挑帧。
+      </div>
+      <div class="btns">
+        <button class="sm" id="modelAll">全片精修</button>
+        <button class="sm ghost" id="modelKeep">只精修暂存区</button>
+      </div>
+      <div id="modelBar" style="margin-top:8px;display:none">
+        <div class="pbar"><i id="modelFill"></i></div>
+        <div class="hint mono" id="modelProg" style="margin-top:4px"></div>
+      </div>
+    </div>
+
+    <div class="sec grow" style="border-bottom:0">
+      <div class="sec-hd"><h2>导出</h2><span class="aside" id="expAside">—</span></div>
+      <label class="fld"><span>素材名（文件夹前缀）</span>
+        <input type="text" id="expName" placeholder="attack_01"></label>
+      <div class="row2" style="margin-top:8px">
+        <label class="fld"><span>帧率 fps</span>
+          <input type="number" id="expFps" min="1" max="60" step="1"></label>
+        <label class="fld"><span>动画组名</span>
+          <input type="text" id="expGroup" placeholder="kframe"></label>
+      </div>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="expLoop"> 循环播放</label>
+      <div class="btns" style="margin-top:10px">
+        <button class="primary" id="expBtn">导出暂存区</button>
+        <button class="sm ghost" id="openSheet">去帧表工作台</button>
+      </div>
+      <div class="hint" style="margin-top:8px">
+        导出到 <span class="mono" id="expDirHint">docs/refs/ai/kframes/</span>：PNG 序列 +
+        durations.json + preview.png（整条连贯预览）。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 中：画布 ============ -->
+  <section class="col" style="overflow:hidden">
+    <div id="stageWrap">
+      <div class="pane">
+        <div class="paneLbl"><span>原片</span><b id="srcLbl">—</b></div>
+        <div class="viewBox" id="srcBox">
+          <video id="vid" preload="auto" muted playsinline></video>
+          <div class="ph" id="srcPh">选一个视频</div>
+        </div>
+      </div>
+      <div class="pane">
+        <div class="paneLbl"><span>当前帧（抠图）</span><b id="curLbl">—</b></div>
+        <div class="viewBox checker" id="curBox">
+          <canvas class="cb" id="cb"></canvas>
+          <div class="zStage" id="curStage">
+            <img class="cv" id="curImg" alt="" data-zoom>
+          </div>
+          <canvas id="paintOv"></canvas>
+          <div class="ph" id="curPh">← → 切帧</div>
+          <div id="curBusy"><span class="spin"></span><span class="txt" id="curBusyTxt">渲染中…</span></div>
+          <div id="zoomBadge">
+            <span id="zoomVal">100%</span>
+            <button id="zoomReset" title="复位到适应窗口">复位</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="frameBar">
+      <div class="seek">
+        <input type="range" id="seek" min="1" max="1" value="1" step="1">
+        <span class="num" id="frameNo">— / —</span>
+      </div>
+      <div class="navRow">
+        <button class="sm" id="prevBtn" title="上一帧（←）">◀ 上一帧</button>
+        <button class="sm" id="nextBtn" title="下一帧（→）">下一帧 ▶</button>
+        <button class="primary" id="keepBtn" title="存进暂存区（空格）">存进暂存区</button>
+        <button class="sm ghost" id="playBtn" title="播放/暂停（P）">播放原片</button>
+        <label class="rateFld" title="播放速度（原速 = 视频本身的 24fps）">
+          <span>速度</span>
+          <select id="rateSel">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1× 原速</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+          <b id="rateHint">原速</b>
+        </label>
+        <span class="spacer"></span>
+        <span class="kbdHint"><b>←</b><b>→</b> 切帧 · <b>空格</b> 存帧 · <b>P</b> 播放 · <b>[</b><b>]</b> 减速/加速 · <b>Del</b> 删当前</span>
+      </div>
+    </div>
+
+    <div id="filmWrap">
+      <div class="sec-hd" style="margin-bottom:6px">
+        <h2>胶片条</h2>
+        <span class="aside legend" id="filmAside">—</span>
+      </div>
+      <div id="film"></div>
+    </div>
+  </section>
+
+  <!-- ============ 右：暂存区 ============ -->
+  <section class="col">
+    <div class="sec">
+      <div class="sec-hd"><h2>暂存区</h2><span class="aside" id="keepAside">0 帧</span></div>
+      <div class="btns">
+        <button class="sm" id="stripBtn">连贯预览</button>
+        <button class="sm ghost" id="revBtn">反转顺序</button>
+        <button class="sm ghost danger" id="clearKeep">一键清空</button>
+      </div>
+      <div class="hint" style="margin-top:8px">
+        按存进来的顺序导出；拖动缩略图可以调顺序。草稿自动保存，关掉页面也不会丢。
+      </div>
+    </div>
+
+    <div class="sec grow" style="border-bottom:0">
+      <div id="keepGrid"></div>
+      <div class="kfEmpty" id="keepEmpty">
+        还没有暂存任何帧。<br>
+        看到合适的就按 <b>空格</b>，或者点上面的「存进暂存区」。
+      </div>
+    </div>
+
+    <div class="sec" style="border-top:1px solid var(--line)">
+      <div class="sec-hd"><h2>草稿</h2><span class="aside" id="draftAside">—</span></div>
+      <div class="btns">
+        <button class="sm ghost" id="saveDraft">现在保存</button>
+        <button class="sm ghost" id="loadDraft">读回草稿</button>
+      </div>
+      <div class="hint" style="margin-top:7px" id="draftHint">
+        每次存/删/调顺序都会自动写草稿（浏览器本地 + 服务端各一份）。
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 连贯预览 -->
+<div class="modal" id="stripModal">
+  <div class="sheet" style="max-width:1180px">
+    <div class="hd"><b>暂存区连贯预览</b><button class="sm ghost" data-close>关闭</button></div>
+    <div class="bd">
+      <div id="stripMeta" class="hint" style="margin-bottom:9px"></div>
+      <div style="background:var(--sunken);border:1px solid var(--line2);padding:8px">
+        <img id="stripImg" alt="">
+      </div>
+    </div>
+    <div class="ft"><button data-close>关闭</button></div>
+  </div>
+</div>
+
+<!-- 导出结果 -->
+<div class="modal" id="outModal">
+  <div class="sheet">
+    <div class="hd"><b id="outTitle">导出完成</b><button class="sm ghost" data-close>关闭</button></div>
+    <div class="bd"><div id="outBody"></div></div>
+    <div class="ft">
+      <button class="sm ghost" id="copyOut">复制路径</button>
+      <button data-close>关闭</button>
+    </div>
+  </div>
+</div>
+
+<div id="zoomer">
+  <div class="zstage" id="zstage"><img id="zimg" alt=""></div>
+  <div class="zlevel" id="zlevel">100%</div>
+  <button class="zclose" id="zclose">✕</button>
+  <div class="zhint">滚轮缩放 · 拖动平移 · 双击 1:1 · Esc 关闭</div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = {
+  cfg: null, videos: [], video: null, info: null,
+  frame: 1, total: 0, keep: [], playing: false,
+  opts: { engine: 'model', tol: 16, chroma: 12, soft: 1, trim: 0, scale: 1 },
+  checker: true, showSource: false, loading: 0, seq: 0, rate: 1,
+  expName: '', expGroup: 'kframe', expFps: 24, expLoop: false,
+};
+const DRAFT_KEY = 'arkGame.kframe.draft.v1';
+let toastTimer = null;
+
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'on' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, isErr ? 6000 : 2500);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const isJson = (res.headers.get('content-type') || '').includes('json');
+  const data = isJson ? await res.json() : await res.text();
+  if (!res.ok && (!isJson || !data.error)) throw new Error('HTTP ' + res.status);
+  return data;
+}
+
+function qs(obj) {
+  return Object.entries(obj).filter(([, v]) => v !== undefined && v !== null)
+    .map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+}
+function frameUrl(i, thumb) {
+  // 还没选视频时不能拼 URL：缺 path 会被服务端判 400，控制台一片红
+  if (!state.video) return '';
+  // 手动修补笔画要一起带上：后端按帧号过滤，只应用属于这一帧的
+  const edits = (state.edits || []).filter(e => e.frame === i);
+  return '/api/' + (thumb ? 'thumb' : 'frame') + '?' + qs({
+    path: state.video, i, ...state.opts,
+    edits: edits.length ? JSON.stringify(edits) : '',
+  });
+}
+/* 缩略图：/api/thumb 在服务端固定走泛洪（240px 上看不出白边，又要快） */
+function thumbUrl(i) {
+  if (!state.video) return '';
+  const edits = (state.edits || []).filter(e => e.frame === i);
+  return '/api/thumb?' + qs({ path: state.video, i, ...state.opts,
+    edits: edits.length ? JSON.stringify(edits) : '' });
+}
+function srcUrl(i, thumb) {
+  if (!state.video) return '';
+  return '/api/source?' + qs({ path: state.video, i, thumb: thumb ? 1 : 0 });
+}
+
+/* ---------------- 棋盘底 ---------------- */
+function drawChecker() {
+  const box = $('#curBox'), cv = $('#cb');
+  const w = box.clientWidth || 1, h = box.clientHeight || 1;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  cv.style.width = w + 'px';
+  cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d');
+  const cell = 12 * dpr;
+  for (let y = 0; y < cv.height; y += cell) {
+    for (let x = 0; x < cv.width; x += cell) {
+      const odd = ((x / cell) + (y / cell)) % 2 === 0;
+      ctx.fillStyle = odd ? '#34363b' : '#3d4045';
+      ctx.fillRect(x, y, cell, cell);
+    }
+  }
+}
+
+/* ---------------- 视频 ---------------- */
+function renderVideos() {
+  const host = $('#vidList');
+  $('#vidAside').textContent = state.videos.length + ' 个';
+  host.innerHTML = state.videos.map(v => `
+    <div class="vid ${state.video === v.path ? 'on' : ''}" data-path="${v.path}">
+      <div class="n">${v.name}</div>
+      <div class="m">${v.kb}KB · ${v.mtime}</div>
+    </div>`).join('') || '<div class="hint">docs/refs/ai 下没有视频</div>';
+  host.querySelectorAll('.vid').forEach(el => {
+    el.onclick = () => loadVideo(el.dataset.path);
+  });
+}
+
+async function loadVideo(path) {
+  state.video = path;
+  renderVideos();
+  $('#matteState').textContent = '读帧…';
+  try {
+    const info = await api('/api/info?' + qs({ path }));
+    state.info = info;
+    state.total = info.frames;
+    state.frame = 1;
+    $('#txtVid').textContent = `${info.frames} 帧 · ${info.fps}fps`;
+    $('#dotVid').className = 'dot ok';
+    $('#seek').max = info.frames;
+    $('#seek').value = 1;
+    $('#srcLbl').textContent = `${info.size ? info.size.w + '×' + info.size.h : ''} ${info.fps}fps`;
+    const v = $('#vid');
+    v.src = '/api/video?' + qs({ path });
+    v.playbackRate = state.rate;      // 换视频也要保留当前速度
+    $('#srcPh').style.display = 'none';
+    if (!state.expName) {
+      $('#expName').value = info.path.split('/').pop().replace(/\.[^.]+$/, '');
+      state.expName = $('#expName').value;
+    }
+    if (info.fps) { $('#expFps').value = Math.round(info.fps); state.expFps = Math.round(info.fps); }
+    renderFilm();
+    await showFrame(1);
+    $('#matteState').textContent = '就绪';
+  } catch (e) {
+    $('#matteState').textContent = '失败';
+    toast(e.message, true);
+  }
+}
+
+/* 胶片条：先铺骨架，缩略图懒加载 */
+function renderFilm() {
+  const film = $('#film');
+  film.innerHTML = Array.from({ length: state.total }, (_, i) => {
+    const n = i + 1;
+    return `<div class="cell ${state.keep.includes(n) ? 'kept' : ''}"
+      data-f="${n}" title="第 ${n} 帧">
+      <img loading="lazy" data-f="${n}" alt="">
+      <div class="no">${n}</div>
+      <i class="rf" data-rf="${n}" hidden></i>
+    </div>`;
+  }).join('');
+  // 只加载视口附近的缩略图，107 帧一次全拉会很慢
+  const io = new IntersectionObserver(entries => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      const img = en.target;
+      const n = +img.dataset.f;
+      if (img.src) continue;
+      // 胶片条走 /api/thumb：服务端固定用泛洪，107 格几分钟变几秒
+      img.src = thumbUrl(n);
+      io.unobserve(img);
+    }
+  }, { root: film, rootMargin: '240px' });
+  film.querySelectorAll('img[data-f]').forEach(img => io.observe(img));
+  film.querySelectorAll('.cell').forEach(el => {
+    el.onclick = () => showFrame(+el.dataset.f);
+  });
+  scrollFilmTo(state.frame);
+  loadRefineMarks();
+}
+
+/* 拉一次精修台账，把「哪帧精修过 / 用的哪个引擎」标在胶片条上 */
+async function loadRefineMarks() {
+  if (!state.video) return;
+  try {
+    // 带上当前参数：后端要按同一套参数推算缓存文件名，
+    // 否则用户改过容差/裁边后，台账说「已精修」但实际命中不到。
+    const d = await api('/api/refine-status?' + qs({
+      path: state.video, ...state.opts }));
+    state.refine = d.frames || {};
+    paintRefineMarks();
+  } catch (e) { /* 台账读不到不影响主流程 */ }
+}
+
+function paintRefineMarks() {
+  const frames = state.refine || {};
+  const film = $('#film');
+  film.querySelectorAll('.rf').forEach(el => {
+    const info = frames[el.dataset.rf];
+    if (info && info.cached) {
+      el.hidden = false;
+      el.dataset.eng = info.engine;
+      el.title = `已精修 · ${info.engine}${info.at ? ' · ' + info.at.slice(5, 16).replace('T', ' ') : ''}`;
+    } else {
+      el.hidden = true;
+      el.removeAttribute('data-eng');
+      el.removeAttribute('title');
+    }
+  });
+  // 图例：默认只统计**当前引擎**的精修数，并单独标出别的引擎已精修多少。
+  // 不这么做的话，切引擎后「已精修 3（rmbg 3）」会让人以为当前引擎也好了。
+  const cur = state.opts.engine;
+  const by = {};
+  for (const info of Object.values(frames)) {
+    if (info && info.cached) by[info.engine] = (by[info.engine] || 0) + 1;
+  }
+  const total = Object.values(by).reduce((s, v) => s + v, 0);
+  const mine = by[cur] || 0;
+  const others = total - mine;
+  const parts = Object.entries(by).map(([eng, cnt]) =>
+    `<span><i style="background:${
+      eng === 'rmbg' ? '#6cba88' : eng === 'model' ? '#cfa963' : '#63686f'
+    }"></i>${eng} ${cnt}</span>`);
+  let summary;
+  if (!total) {
+    summary = ' · 未精修任何帧';
+  } else if (others === 0) {
+    summary = ` · 已精修 ${total}（${parts.join(' ')}）`;
+  } else {
+    summary = ` · 当前引擎已精修 ${mine}／共 ${total}`;
+  }
+  $('#filmAside').innerHTML = `1–${state.total || '—'}` + summary;
+}
+
+function scrollFilmTo(n) {
+  const cell = $('#film .cell[data-f="' + n + '"]');
+  if (cell) cell.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+/* 只画当前帧的抠图预览（不碰播放器、不改帧号）—— 播放中的高频调用走它 */
+async function paintFrame(n, opts) {
+  if (!state.video || !state.total) return;
+  const quiet = !!(opts && opts.quiet);
+  n = Math.max(1, Math.min(state.total, n));
+  const img = $('#curImg');
+  const mine = ++state.seq;
+  const engine = state.opts.engine;
+  const useFast = !!(opts && opts.fast);
+  const frameEditsHere = (state.edits || []).filter(e => e.frame === n);
+  // 关键：新图先在一张**离屏 Image** 上加载，成功了才换上去。
+  // 以前是先把 #curImg 设成 visibility:hidden 再加载，一旦请求失败
+  // （笔画多、超时、后端报错），visibility 就永远回不来 ——
+  // 表现就是「点一下画笔，整个人物凭空消失」。现在失败时旧图原样留着。
+  const loader = new Image();
+  const load = url => new Promise((res, rej) => {
+    loader.onload = () => res(loader.src);
+    loader.onerror = () => rej(new Error('帧加载失败'));
+    loader.src = url;
+  });
+  try {
+    // 计算中的可见反馈：模型一帧 3~6 秒，光让旧图停着会像「卡住了 / 没反应」。
+    // 叠一层半透明遮罩 + 转圈 + 文字，用户能明确知道在算。
+    if (!quiet) {
+      $('#curBusyTxt').textContent = state.showSource ? '加载原图…'
+        : (frameEditsHere.length ? '应用修补…' : '渲染中…');
+      $('#curBusy').classList.add('on');
+    }
+    if (!quiet) $('#matteState').textContent =
+      state.showSource ? '原图'
+        : (frameEditsHere.length ? '应用修补…' : '渲染中…');
+
+    let finalUrl;
+    if (!state.showSource && !useFast && frameEditsHere.length) {
+      // 有手动修补笔画时走 POST（笔画塞 URL 会超长）
+      const res = await fetch('/api/frame-render', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ video: state.video, frame: n,
+                               opts: state.opts, edits: frameEditsHere }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || ('HTTP ' + res.status));
+      }
+      const blob = await res.blob();
+      if (mine !== state.seq) return;
+      if (img.dataset.blobUrl) URL.revokeObjectURL(img.dataset.blobUrl);
+      finalUrl = URL.createObjectURL(blob);
+      img.dataset.blobUrl = finalUrl;
+      await load(finalUrl);
+    } else {
+      // 例外：播放中的高频刷新走缩略图（服务端固定泛洪），否则跟不上播放节奏。
+      finalUrl = state.showSource ? srcUrl(n)
+        : (useFast ? thumbUrl(n) : frameUrl(n));
+      await load(finalUrl);
+      // 换了普通 URL 就把上一个 blob 释放掉，别漏内存
+      if (img.dataset.blobUrl) {
+        URL.revokeObjectURL(img.dataset.blobUrl);
+        delete img.dataset.blobUrl;
+      }
+    }
+    if (mine !== state.seq) return;
+    img.src = finalUrl;
+    img.dataset.engine = state.showSource ? 'source' : engine;
+    img.style.visibility = 'visible';
+    $('#curPh').style.display = 'none';
+    if (!quiet) $('#matteState').textContent =
+      state.showSource ? '原图'
+        : (frameEditsHere.length ? `${engine === 'rmbg' ? 'RMBG' : '模型'} + ${frameEditsHere.length} 笔`
+                                 : (engine === 'rmbg' ? 'RMBG-1.4' : engine === 'model' ? 'anime-seg' : '泛洪'));
+    if (!quiet) schedulePrefetch(n);
+  } catch (e) {
+    // 失败就把旧图留着（不清空、不隐藏），只报错
+    if (!quiet) toast(e.message, true);
+  } finally {
+    if (!quiet) $('#curBusy').classList.remove('on');
+  }
+}
+
+/* 后台预取邻近帧：点胶片条时基本就是瞬间出图。
+ * 只预取「当前引擎」的完整帧，且不在播放中做（会抢带宽）。
+ *
+ * 预取必须**限并发**（最多 2 个在飞）：模型一帧 3~6 秒，一次丢 4 个请求
+ * 会把 12 核占满，正在等的这一帧反而更慢 —— 用户感受就是「点帧卡住」。
+ * 而且切帧会频繁重排预取，不做限流会越积越多。 */
+let prefetchTimer = null;
+let prefetchInFlight = 0;
+let prefetchQueue = [];
+const PREFETCH_MAX_INFLIGHT = 2;
+
+function schedulePrefetch(n) {
+  clearTimeout(prefetchTimer);
+  prefetchTimer = setTimeout(() => {
+    if (state.playing || state.showSource) return;
+    // 只预取「紧邻的下一帧」，别一次四个。用户真的往后翻才有用，
+    // 翻反方向时再补。省下的算力留给用户当前要的那一帧。
+    prefetchQueue = [n + 1, n - 1].filter(
+      f => f >= 1 && f <= state.total
+        && !(state.edits || []).some(e => e.frame === f));
+    pumpPrefetch();
+  }, 500);
+}
+
+function pumpPrefetch() {
+  while (prefetchInFlight < PREFETCH_MAX_INFLIGHT && prefetchQueue.length) {
+    const f = prefetchQueue.shift();
+    const u = frameUrl(f);
+    if (!u) continue;
+    prefetchInFlight++;
+    fetch(u, { cache: 'force-cache' })
+      .catch(() => {})
+      .finally(() => { prefetchInFlight--; pumpPrefetch(); });
+  }
+}
+
+/* 显示某一帧：帧号 + 胶片条高亮 + 原片对齐 + 抠图预览 */
+async function showFrame(n, opts) {
+  if (!state.video || !state.total) return;
+  const seek = !(opts && opts.seek === false);
+  n = Math.max(1, Math.min(state.total, n));
+  state.frame = n;
+  $('#seek').value = n;
+  $('#frameNo').textContent = `${n} / ${state.total}`;
+  $('#curLbl').textContent = `#${n}`;
+  const v = $('#vid');
+  // 原片也跳到这一帧，方便对照。
+  // 播放中绝对不能碰 currentTime —— timeupdate 每帧都会走到这里，
+  // 一旦 seek 就等于每秒把进度条拽回去 24 次，播放会卡成 PPT。
+  if (seek && state.info && state.info.fps && !state.playing) {
+    v.currentTime = Math.max(0, (n - 1) / state.info.fps);
+  }
+  $('#film .cell.on')?.classList.remove('on');
+  const cell = $('#film .cell[data-f="' + n + '"]');
+  if (cell) { cell.classList.add('on'); scrollFilmTo(n); }
+  await paintFrame(n, opts);
+}
+
+/* ---------------- 暂存区 ---------------- */
+function keepSet() { return new Set(state.keep); }
+
+function renderKeep() {
+  const host = $('#keepGrid');
+  $('#keepAside').textContent = state.keep.length + ' 帧';
+  $('#keepEmpty').style.display = state.keep.length ? 'none' : '';
+  const seen = new Set();
+  host.innerHTML = state.keep.map((n, i) => {
+    const dup = seen.has(n);
+    seen.add(n);
+    const thumb = thumbUrl(n);
+    return `<div class="kf" draggable="true" data-i="${i}" data-f="${n}" title="第 ${n} 帧（拖动排序）">
+      ${thumb ? `<img src="${thumb}" loading="lazy" alt="">` : '<div style="height:56px"></div>'}
+      ${dup ? '<span class="dup">重复</span>' : ''}
+      <div class="ft"><span class="i">${i + 1}·${n}</span>
+        <button class="x" data-x="${i}" title="移出暂存区">✕</button></div>
+    </div>`;
+  }).join('');
+
+  host.querySelectorAll('[data-x]').forEach(b => {
+    b.onclick = e => {
+      e.stopPropagation();
+      state.keep.splice(+b.dataset.x, 1);
+      afterKeepChange();
+    };
+  });
+
+  // 拖动排序
+  let from = null;
+  host.querySelectorAll('.kf').forEach(el => {
+    el.addEventListener('dragstart', e => {
+      from = +el.dataset.i;
+      el.classList.add('drag');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(from));
+    });
+    el.addEventListener('dragend', () => {
+      el.classList.remove('drag');
+      host.querySelectorAll('.kf').forEach(n => n.classList.remove('over'));
+      from = null;
+    });
+    el.addEventListener('dragover', e => {
+      if (from !== null) { e.preventDefault(); el.classList.add('over'); }
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('over'));
+    el.addEventListener('drop', e => {
+      if (from === null) return;
+      e.preventDefault(); e.stopPropagation();
+      const to = +el.dataset.i;
+      if (to !== from) {
+        const [m] = state.keep.splice(from, 1);
+        state.keep.splice(to, 0, m);
+        afterKeepChange();
+      }
+      from = null;
+    });
+  });
+}
+
+function afterKeepChange() {
+  renderKeep();
+  renderFilmKeepMarks();
+  saveDraftSoon();
+}
+
+function renderFilmKeepMarks() {
+  const s = keepSet();
+  $('#film').querySelectorAll('.cell').forEach(el => {
+    el.classList.toggle('kept', s.has(+el.dataset.f));
+  });
+}
+
+function keepCurrent() {
+  const n = state.frame;
+  if (!state.video || !n) return;
+  if (state.keep.length >= state.cfg.max_keep) {
+    toast(`暂存区最多 ${state.cfg.max_keep} 帧`, true);
+    return;
+  }
+  if (state.keep.includes(n)) { toast(`第 ${n} 帧已经在暂存区了`); return; }
+  state.keep.push(n);
+  afterKeepChange();
+  toast(`已存第 ${n} 帧（共 ${state.keep.length}）`);
+}
+
+function deleteCurrent() {
+  const n = state.frame;
+  const at = state.keep.lastIndexOf(n);
+  if (at < 0) { toast(`第 ${n} 帧不在暂存区里`); return; }
+  state.keep.splice(at, 1);
+  afterKeepChange();
+  toast(`已移出第 ${n} 帧`);
+}
+
+/* ---------------- 草稿 ---------------- */
+let draftTimer = null;
+function saveDraftSoon() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraftNow, 500);
+  // localStorage：立刻写，浏览器崩溃也不丢
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draftPayload()));
+  } catch {}
+}
+function draftPayload() {
+  return {
+    video: state.video || '', opts: state.opts, name: state.expName,
+    group: state.expGroup, fps: state.expFps, loop: state.expLoop,
+    keep: state.keep,
+    edits: state.edits,          // 手动修补笔画也进草稿，关掉页面不丢
+  };
+}
+async function saveDraftNow(quiet) {
+  try {
+    const r = await api('/api/draft', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draftPayload()),
+    });
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draftPayload()));
+    $('#draftAside').textContent = `${r.keep} 帧 · ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`;
+    if (!quiet) toast('草稿已保存');
+  } catch (e) { if (!quiet) toast(e.message, true); }
+}
+
+function applyDraft(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.opts) Object.assign(state.opts, d.opts);
+  if (d.name) { state.expName = d.name; $('#expName').value = d.name; }
+  if (d.group) { state.expGroup = d.group; $('#expGroup').value = d.group; }
+  if (d.fps) { state.expFps = d.fps; $('#expFps').value = d.fps; }
+  if (typeof d.loop === 'boolean') { state.expLoop = d.loop; $('#expLoop').checked = d.loop; }
+  if (Array.isArray(d.keep)) state.keep = d.keep.filter(n => Number.isInteger(n) && n > 0);
+  if (Array.isArray(d.edits)) state.edits = d.edits.filter(e => e && typeof e === 'object');
+  if (!['rmbg', 'model', 'flood'].includes(state.opts.engine)) {
+    state.opts.engine = (state.cfg && state.cfg.default_engine) || 'rmbg';
+  }
+  $('#optEngine').value = state.opts.engine;
+  $('#optTol').value = state.opts.tol;
+  $('#optChroma').value = state.opts.chroma;
+  $('#optSoft').checked = !!state.opts.soft;
+  $('#optTrim').checked = !!state.opts.trim;
+  syncEngineHint();
+  renderEdits();
+}
+
+/* ---------------- 导出 ---------------- */
+async function doExport() {
+  if (!state.video) { toast('先选一个视频', true); return; }
+  if (!state.keep.length) { toast('暂存区是空的', true); return; }
+  const btn = $('#expBtn');
+  btn.disabled = true;
+  btn.textContent = `导出中 ${state.keep.length} 帧…`;
+  try {
+    const r = await api('/api/export', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        video: state.video, opts: state.opts, keep: state.keep.map(f => ({ frame: f })),
+        name: state.expName || 'kframe', group: state.expGroup || 'kframe',
+        fps: state.expFps, loop: state.expLoop,
+      }),
+    });
+    if (!r.ok) throw new Error(r.error || '导出失败');
+    $('#outTitle').textContent = `导出完成 · ${r.frames.length} 帧`;
+    $('#outBody').innerHTML = `
+      <div class="hint" style="line-height:1.9">
+        <div>目录 <span class="mono" style="color:var(--txt)">${r.out}</span></div>
+        <div>帧率 ${r.fps}fps · ${r.loop ? '循环' : '不循环'} · 组名 ${r.group}</div>
+        ${r.missing.length ? `<div style="color:var(--warn)">${r.missing.length} 帧无效已跳过：${r.missing.join(', ')}</div>` : ''}
+      </div>
+      <div style="margin:11px 0 8px;background:var(--sunken);border:1px solid var(--line2);padding:8px">
+        <img src="/api/export-file?dir=${encodeURIComponent(r.out)}&name=preview.png"
+             style="max-width:100%;display:block;margin:0 auto;image-rendering:pixelated" alt="">
+      </div>
+      <pre>${esc(JSON.stringify({ out: r.out, frames: r.frames.slice(0, 6), source_frames: r.source_frames }, null, 2))}</pre>`;
+    $('#outModal').classList.add('on');
+    toast(`已导出 ${r.frames.length} 帧 → ${r.out}`);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '导出暂存区';
+  }
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ---------------- 连贯预览 ---------------- */
+async function showStrip() {
+  if (!state.keep.length) { toast('暂存区是空的', true); return; }
+  const meta = $('#stripMeta');
+  meta.textContent = '生成中…';
+  $('#stripImg').removeAttribute('src');
+  $('#stripModal').classList.add('on');
+  try {
+    const res = await fetch('/api/strip', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ video: state.video, opts: state.opts, frames: state.keep }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.error || 'HTTP ' + res.status);
+    }
+    const blob = await res.blob();
+    $('#stripImg').src = URL.createObjectURL(blob);
+    const secs = state.expFps ? (state.keep.length / state.expFps).toFixed(2) : '?';
+    meta.innerHTML = `${state.keep.length} 帧 · ${state.expFps}fps ≈ ${secs}s · 顺序即导出顺序
+      <span style="color:var(--dim2)">（<span class="mono">${state.keep.join(' → ')}</span>）</span>`;
+  } catch (e) {
+    meta.textContent = '预览失败：' + e.message;
+  }
+}
+
+/* ---------------- 键盘 ---------------- */
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+  if ($('#zoomer').classList.contains('on')) return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); showFrame(state.frame - 1); return; }
+  if (e.key === 'ArrowRight') { e.preventDefault(); showFrame(state.frame + 1); return; }
+  if (e.key === ' ') { e.preventDefault(); keepCurrent(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteCurrent(); return; }
+  if (e.key === 'p' || e.key === 'P') {
+    e.preventDefault();
+    togglePlay();
+  }
+  // [ ] 调播放速度，和剪辑软件一个习惯
+  if (e.key === '[' || e.key === ']') {
+    e.preventDefault();
+    const rates = [0.25, 0.5, 1, 1.5, 2, 4];
+    const at = rates.indexOf(state.rate);
+    const next = rates[Math.max(0, Math.min(rates.length - 1, at < 0 ? 2 : at + (e.key === ']' ? 1 : -1)))];
+    setRate(next);
+    toast(next === 1 ? '原速播放' : `${next}× 速`);
+  }
+});
+
+function togglePlay() {
+  const v = $('#vid');
+  if (v.paused) {
+    v.playbackRate = state.rate;
+    v.play().then(() => {
+      state.playing = true;
+      $('#playBtn').textContent = '暂停原片';
+    }).catch(err => toast('播放失败：' + err.message, true));
+  } else {
+    v.pause();
+    state.playing = false;
+    $('#playBtn').textContent = '播放原片';
+  }
+}
+
+/* 播放速度：1× 就是原片速度（24fps），其余是倍速 */
+function setRate(r) {
+  state.rate = r;
+  $('#vid').playbackRate = r;
+  $('#rateSel').value = String(r);
+  $('#rateHint').textContent = r === 1 ? '原速' : `${r}× 速`;
+}
+
+// 原片播放时跟着更新当前帧，边播边看哪帧合适。
+// 只更新高亮/帧号，不 seek、不重载抠图 —— 抠图一帧要 0.1~9 秒，
+// 跟着播放器跳只会卡成幻灯片。松手/暂停时才真正渲染当前帧。
+function bindVideoSync() {
+  const v = $('#vid');
+  let lastPaint = 0;
+  v.addEventListener('timeupdate', () => {
+    if (!state.playing || !state.info || !state.info.fps) return;
+    const n = Math.min(state.total, Math.max(1, Math.round(v.currentTime * state.info.fps) + 1));
+    if (n === state.frame) return;
+    state.frame = n;
+    $('#seek').value = n;
+    $('#frameNo').textContent = `${n} / ${state.total}`;
+    $('#curLbl').textContent = `#${n}`;
+    $('#film .cell.on')?.classList.remove('on');
+    const cell = $('#film .cell[data-f="' + n + '"]');
+    // 播放中不跟着滚胶片条：每帧滚一次会不断触发懒加载，白白刷请求
+    if (cell) {
+      cell.classList.add('on');
+      if (!state.playing) scrollFilmTo(n);
+    }
+    // 播放中每 ~250ms 才换一次抠图预览，别把请求打爆
+    const now = performance.now();
+    if (now - lastPaint > 250) {
+      lastPaint = now;
+      // 播放中走缩略图（服务端固定泛洪，几十毫秒）：
+      // 模型一帧 2~3 秒，跟着播放器每 250ms 要一张会把 CPU 占满，
+      // 连原片播放都会被拖慢（实测 2× 掉到 1.5×）。暂停时再换成模型版。
+      paintFrame(n, { quiet: true, fast: true });
+    }
+  });
+  v.addEventListener('pause', () => {
+    state.playing = false;
+    $('#playBtn').textContent = '播放原片';
+    paintFrame(state.frame);          // 停下来时给一张精确的
+  });
+  v.addEventListener('ended', () => {
+    state.playing = false;
+    $('#playBtn').textContent = '播放原片';
+    paintFrame(state.frame);
+  });
+}
+
+/* ---------------- 图片放大 ---------------- */
+const zoom = { on: false, scale: 1, fitScale: 1, x: 0, y: 0, w: 0, h: 0,
+               dragging: false, moved: 0, sx: 0, sy: 0, ox: 0, oy: 0 };
+function zoomApply() {
+  const img = $('#zimg');
+  img.style.width = zoom.w + 'px';
+  img.style.height = zoom.h + 'px';
+  img.style.transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
+  $('#zlevel').textContent = Math.round(zoom.scale * 100) + '%';
+}
+function zoomFit() {
+  const st = $('#zstage'), img = $('#zimg');
+  const vw = st.clientWidth, vh = st.clientHeight;
+  const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+  zoom.w = nw; zoom.h = nh;
+  zoom.fitScale = Math.min((vw - 56) / nw, (vh - 96) / nh);
+  zoom.scale = zoom.fitScale;
+  zoom.x = Math.round((vw - nw * zoom.scale) / 2);
+  zoom.y = Math.round((vh - nh * zoom.scale) / 2);
+  zoomApply();
+}
+function bindZoomer() {
+  const box = $('#zoomer'), stage = $('#zstage'), img = $('#zimg');
+  stage.addEventListener('wheel', e => {
+    if (!zoom.on) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const s1 = Math.min(16, Math.max(0.05, zoom.scale * Math.pow(1.12, -e.deltaY / 100)));
+    const k = s1 / zoom.scale;
+    zoom.x = px - (px - zoom.x) * k;
+    zoom.y = py - (py - zoom.y) * k;
+    zoom.scale = s1;
+    zoomApply();
+  }, { passive: false });
+  stage.addEventListener('pointerdown', e => {
+    if (!zoom.on || e.button !== 0) return;
+    zoom.dragging = true; zoom.moved = 0;
+    zoom.sx = e.clientX; zoom.sy = e.clientY;
+    zoom.ox = zoom.x; zoom.oy = zoom.y;
+    stage.classList.add('grabbing');
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!zoom.dragging) return;
+    const dx = e.clientX - zoom.sx, dy = e.clientY - zoom.sy;
+    zoom.moved = Math.max(zoom.moved, Math.abs(dx) + Math.abs(dy));
+    zoom.x = zoom.ox + dx; zoom.y = zoom.oy + dy;
+    zoomApply();
+  });
+  const end = e => {
+    if (!zoom.dragging) return;
+    zoom.dragging = false;
+    stage.classList.remove('grabbing');
+    try { stage.releasePointerCapture(e.pointerId); } catch {}
+  };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
+  stage.addEventListener('dblclick', e => {
+    if (!zoom.on) return;
+    const r = stage.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    if (Math.abs(zoom.scale - zoom.fitScale) < 0.01) {
+      const k = 1 / zoom.scale;
+      zoom.x = px - (px - zoom.x) * k;
+      zoom.y = py - (py - zoom.y) * k;
+      zoom.scale = 1;
+    } else { zoomFit(); return; }
+    zoomApply();
+  });
+  $('#zclose').onclick = () => closeZoom();
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && zoom.on) closeZoom();
+  });
+}
+function openZoom(src) {
+  const img = $('#zimg');
+  zoom.on = true;
+  $('#zoomer').classList.add('on');
+  img.onload = () => { if (zoom.on) zoomFit(); };
+  img.src = src;
+}
+function closeZoom() {
+  zoom.on = false;
+  $('#zoomer').classList.remove('on');
+  $('#zimg').removeAttribute('src');
+}
+document.addEventListener('click', e => {
+  const img = e.target.closest('#curImg[data-zoom]');
+  // 画笔模式下点画布是「涂」，不是「放大」——两者会打架，以画笔优先
+  if (img && img.src && !state.showSource && !state.paintOn) {
+    e.preventDefault();
+    openZoom(img.src);
+  }
+}, true);
+
+/* ---------------- 启动 ---------------- */
+async function boot() {
+  const cfg = await api('/api/config');
+  state.cfg = cfg;
+  state.videos = cfg.videos || [];
+  $('#expDirHint').textContent = cfg.export_dir + '/';
+  $('#txtOut').textContent = cfg.export_dir;
+  $('#dotFF').className = 'dot ' + (cfg.ffmpeg ? 'ok' : 'err');
+  $('#txtFF').textContent = cfg.ffmpeg ? 'ffmpeg 就绪' : 'ffmpeg 缺失';
+  Object.assign(state.opts, cfg.defaults || {});
+  $('#optEngine').value = state.opts.engine;
+  $('#optTol').value = state.opts.tol;
+  $('#optChroma').value = state.opts.chroma;
+  $('#optSoft').checked = true;
+  $('#optTrim').checked = false;
+  $('#expGroup').value = state.expGroup;
+  $('#modelAside').textContent = cfg.model && cfg.model.available ? '就绪' : '模型缺失';
+  syncEngineHint();
+  renderVideos();
+
+  // 草稿：服务端优先，没有就用 localStorage
+  let draft = cfg.draft && cfg.draft.keep ? cfg.draft : null;
+  if (!draft) {
+    try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch {}
+  }
+  if (draft) {
+    applyDraft(draft);
+    $('#draftAside').textContent = `${state.keep.length} 帧 · 已恢复`;
+  } else {
+    $('#draftAside').textContent = '暂无草稿';
+  }
+  // 草稿里的视频要在渲染暂存区之前定下来，否则缩略图 URL 拼不出来
+  const want = (draft && draft.video) || (state.videos[0] && state.videos[0].path);
+  if (want) state.video = want;
+  renderKeep();
+  drawChecker();
+  bindVideoSync();
+  bindZoomer();
+  bindPainting();
+  applyPreviewZoom();          // 预览缩放的初始状态（1× 适应窗口）
+  $('#brushVal').textContent = state.brush;
+  $('#brushSize').value = state.brush;
+  renderEdits();
+
+  if (want) {
+    const hit = state.videos.find(v => v.path === want);
+    await loadVideo(hit ? hit.path : state.videos[0].path);
+    if (state.keep.length) renderKeep();
+  } else {
+    $('#matteState').textContent = '没有视频';
+  }
+  if (draft && draft.keep && draft.keep.length) {
+    toast(`已恢复草稿：${draft.keep.length} 帧`);
+  }
+  syncEngineHint();
+  // 上次的模型队列如果还在跑，接着显示进度
+  pollModel();
+}
+
+/* ---------------- 事件 ---------------- */
+$('#prevBtn').onclick = () => showFrame(state.frame - 1);
+$('#nextBtn').onclick = () => showFrame(state.frame + 1);
+$('#keepBtn').onclick = keepCurrent;
+$('#playBtn').onclick = togglePlay;
+$('#rateSel').onchange = e => { setRate(+e.target.value); };
+$('#seek').oninput = e => showFrame(+e.target.value);
+$('#clearKeep').onclick = () => {
+  if (!state.keep.length) { toast('暂存区已经是空的'); return; }
+  if (!confirm(`清空暂存区的 ${state.keep.length} 帧？（草稿也会一起清掉）`)) return;
+  state.keep = [];
+  afterKeepChange();
+  api('/api/draft/clear', { method: 'POST' }).catch(() => {});
+  $('#draftAside').textContent = '已清空';
+  toast('暂存区已清空');
+};
+$('#revBtn').onclick = () => {
+  state.keep.reverse();
+  afterKeepChange();
+  toast('顺序已反转');
+};
+$('#stripBtn').onclick = showStrip;
+$('#expBtn').onclick = doExport;
+$('#saveDraft').onclick = () => saveDraftNow(false);
+$('#loadDraft').onclick = async () => {
+  try {
+    const d = await api('/api/draft');
+    if (!d.keep) { toast('没有草稿', true); return; }
+    applyDraft(d);
+    renderKeep();
+    if (d.video && d.video !== state.video) await loadVideo(d.video);
+    toast(`已读回草稿：${state.keep.length} 帧`);
+  } catch (e) { toast(e.message, true); }
+};
+$('#resetOpt').onclick = () => {
+  Object.assign(state.opts, state.cfg.defaults);
+  $('#optEngine').value = state.opts.engine;
+  $('#optTol').value = state.opts.tol;
+  $('#optChroma').value = state.opts.chroma;
+  $('#optSoft').checked = true;
+  $('#optTrim').checked = false;
+  refreshFrames();
+  toast('参数已恢复默认');
+};
+$('#optEngine').onchange = e => {
+  state.opts.engine = e.target.value;
+  syncEngineHint();
+  refreshFrames();
+  // 换引擎后，精修台账的「当前引擎是否已精修」判断要重算：
+  // 例：原先用 rmbg 精修过，切到 anime-seg 后那些帧对这个引擎并不算精修过。
+  loadRefineMarks();
+  const name = e.target.value === 'rmbg' ? 'RMBG-1.4'
+    : e.target.value === 'model' ? 'anime-seg' : '泛洪';
+  toast(`已切到 ${name}`
+    + (e.target.value === 'flood' ? '：即时出图' : '：每帧几秒，算好会缓存'));
+};
+$('#optTol').onchange = e => { state.opts.tol = +e.target.value; refreshFrames(); };
+$('#optChroma').onchange = e => { state.opts.chroma = +e.target.value; refreshFrames(); };
+$('#optSoft').onchange = e => { state.opts.soft = e.target.checked ? 1 : 0; refreshFrames(); };
+$('#optTrim').onchange = e => { state.opts.trim = e.target.checked ? 1 : 0; refreshFrames(); };
+$('#toggleChecker').onclick = () => {
+  state.checker = !state.checker;
+  $('#curBox').classList.toggle('checker', state.checker);
+  if (state.checker) drawChecker();
+};
+$('#showSrc').onclick = () => {
+  state.showSource = !state.showSource;
+  $('#showSrc').textContent = state.showSource ? '看抠图' : '看原图';
+  showFrame(state.frame);
+};
+$('#expName').oninput = e => { state.expName = e.target.value; };
+$('#expGroup').oninput = e => { state.expGroup = e.target.value; };
+$('#expFps').oninput = e => { state.expFps = +e.target.value; };
+$('#expLoop').onchange = e => { state.expLoop = e.target.checked; };
+$('#openSheet').onclick = () => window.open('http://127.0.0.1:8778/', '_blank');
+$('#modelAll').onclick = () => queueModelJob('all');
+$('#modelKeep').onclick = () => queueModelJob('keep');
+$('#copyOut').onclick = async () => {
+  const txt = $('#outBody').querySelector('.mono')?.textContent || '';
+  try { await navigator.clipboard.writeText(txt); toast('已复制 · ' + txt); }
+  catch { toast(txt); }
+};
+document.querySelectorAll('[data-close]').forEach(b =>
+  b.onclick = () => b.closest('.modal').classList.remove('on'));
+document.querySelectorAll('.modal').forEach(m =>
+  m.addEventListener('click', e => { if (e.target === m) m.classList.remove('on'); }));
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (state.checker) drawChecker(); }, 120);
+});
+window.addEventListener('beforeunload', () => {
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draftPayload())); } catch {}
+});
+
+function refreshFrames() {
+  state.opts.scale = 1;
+  renderFilm();
+  renderKeep();
+  showFrame(state.frame);
+}
+
+/* ---------------- 引擎 / 模型精修 ---------------- */
+function engineInfo(eng) {
+  return (state.cfg && state.cfg.models && state.cfg.models[eng]) || null;
+}
+
+function syncEngineHint() {
+  const eng = $('#optEngine').value;
+  const info = engineInfo(eng);
+  if (eng === 'rmbg') {
+    $('#engineHint').innerHTML = info && info.available
+      ? 'RMBG-1.4（BRIA）—— 通用抠图当前最强的开源权重之一。'
+      + '对「主体内部漏进背景」比 anime-seg 克制得多（实测白缝 6.3% vs 8.1%），'
+      + '每帧 3–4 秒。'
+      : '<span style="color:var(--warn)">RMBG 模型文件缺失，会自动降级。</span>';
+  } else if (eng === 'model') {
+    $('#engineHint').innerHTML = info && info.available
+      ? 'anime-seg（rembg 的 isnet-anime 同款权重）。二次元角色专用，'
+      + '白衬衫/白袜子不会被啃掉，每帧 2–3 秒。'
+      : '<span style="color:var(--warn)">anime-seg 模型文件缺失，会自动降级。</span>';
+  } else {
+    $('#engineHint').textContent =
+      '泛洪 = 从画面边缘淹过去，几十毫秒一帧。角色被描边包着，内部白色保得住；'
+      + '但袖子外侧这种「贴着边缘又和白底同色」的地方会被误抠。';
+  }
+  $('#optTol').disabled = eng !== 'flood';
+  $('#optChroma').disabled = eng !== 'flood';
+  $('#optSoft').disabled = eng !== 'flood';
+}
+
+async function queueModelJob(scope) {
+  if (!state.video) { toast('先选一个视频', true); return; }
+  const eng = state.opts.engine === 'flood' ? 'rmbg' : state.opts.engine;
+  const info = engineInfo(eng);
+  if (!info || !info.available) { toast('模型文件缺失：' + (info && info.path || eng), true); return; }
+  const body = { video: state.video, opts: { ...state.opts, engine: eng } };
+  if (scope === 'keep') {
+    if (!state.keep.length) { toast('暂存区是空的', true); return; }
+    body.frames = state.keep.slice();
+  }
+  try {
+    const r = await api('/api/model-job', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(r.error || '排队失败');
+    if (!r.queued && r.running) {
+      toast(`已经在跑了：${r.done}/${r.total}`);
+    } else {
+      toast(`已排队 ${r.total} 帧，后台慢慢算（约 ${Math.round(r.total * 7 / 60)} 分钟）`);
+    }
+    $('#modelBar').style.display = '';
+    pollModel();
+  } catch (e) { toast(e.message, true); }
+}
+
+let modelTimer = null;
+async function pollModel() {
+  clearTimeout(modelTimer);
+  try {
+    const r = await api('/api/model-status');
+    if (!r.running && !r.total) {
+      $('#modelAside').textContent = '就绪';
+      $('#modelBar').style.display = 'none';
+      return;
+    }
+    // 队列里算的是哪个引擎、用户现在选的是哪个 —— 两者不一致时要说清楚，
+    // 否则「跑完了但页面没变化」会让人以为精修没生效。
+    const cur = state.opts.engine;
+    const jobEngine = r.engine || cur;
+    const mismatched = jobEngine !== cur && !r.running;
+    const pct = r.total ? Math.round((r.done / r.total) * 100) : 0;
+    $('#modelBar').style.display = '';
+    $('#modelFill').style.width = pct + '%';
+    const eta = r.running && r.done > 0
+      ? ` · 约剩 ${Math.max(1, Math.round((r.total - r.done) * (Date.now() / 1000 - r.started) / r.done / 60))} 分钟`
+      : '';
+    $('#modelProg').textContent =
+      `${jobEngine} · ${r.done}/${r.total}（${pct}%）${
+        r.current ? ` · 正在算 #${r.current}` : ''}${r.running ? eta : ' · 已完成'}${
+        mismatched ? ` · 当前选的是 ${cur}，切回 ${jobEngine} 才看得到这批` : ''}`;
+    $('#modelAside').textContent = r.running ? `${pct}%` : '已完成';
+    if (r.error) $('#modelProg').textContent += ` · ${r.error}`;
+    if (r.running) {
+      modelTimer = setTimeout(pollModel, 2000);
+    } else {
+      toast(`精修跑完了（${jobEngine} ${r.done} 帧）`);
+      // 精修完要刷三样东西：当前帧、胶片条标记、进度条。
+      // 只刷当前帧的话，切引擎/换帧后看到的还是旧状态。
+      showFrame(state.frame);
+      loadRefineMarks();
+    }
+  } catch (e) { /* 轮询失败不打扰用户 */ }
+}
+
+/* ---------------- 手动修补（PS 选区等价物） ----------------
+ * 不存位图，存「笔画」：{frame, mode:'erase'|'restore', brush:半径, pts:[[x,y],...]}
+ * 好处是改笔刷大小/撤销/重放都无损，草稿也只是几百个坐标点。
+ * 后端 render_matting 按同样的半径把这些点打成背景/主体。
+ *
+ * 笔画不塞进 URL（拖一笔就上千字符，几笔就超了），改走 POST /api/frame-render：
+ * 页面发 JSON 回来 PNG blob，这样 URL 长度恒定、也不会撞查询串上限。
+ */
+state.edits = [];            // 全部笔画（跨帧共享一个数组，按 frame 过滤）
+state.paintOn = false;
+state.paintMode = 'erase';
+state.brush = 12;
+state.stroking = false;
+state.curStroke = null;
+
+function frameEdits(n) {
+  return state.edits.filter(e => e.frame === n);
+}
+
+function renderEdits() {
+  const n = state.frame;
+  const cnt = frameEdits(n).length;
+  $('#editCount').textContent = String(cnt);
+  $('#editCount').style.color = cnt ? 'var(--accent)' : 'var(--dim)';
+  $('#paintAside').textContent = state.paintOn
+    ? `画笔 · ${state.paintMode === 'erase' ? '擦除' : '恢复'}` : '关闭';
+  $('#paintToggle').textContent = state.paintOn ? '关闭画笔' : '开启画笔';
+  $('#paintToggle').className = 'sm' + (state.paintOn ? ' primary' : '');
+  $('#paintErase').className = 'sm' + (state.paintMode === 'erase' ? '' : ' ghost');
+  $('#paintRestore').className = 'sm' + (state.paintMode === 'restore' ? '' : ' ghost');
+  $('#curBox').classList.toggle('painting', state.paintOn);
+}
+
+/* 把画布坐标换算成原图像素坐标（图片是 object-fit:contain 的，要扣掉黑边）
+
+   缩放后不能用 getBoundingClientRect 的宽高直接换算 —— 那拿到的是「变换后」的
+   视觉尺寸。正确做法是拿**未变换的布局尺寸**（offsetWidth/naturalWidth 的比例）
+   再去掉 stage 的平移量。这里用 rect 起点 + 缩放比例反推。 */
+function canvasToImage(evt) {
+  const img = $('#curImg');
+  const nw = img.naturalWidth || 0, nh = img.naturalHeight || 0;
+  // 图还没加载完就画 = 坐标会算成 (0,0) 附近的一小团，等于乱涂。直接拒掉。
+  if (!nw || !nh) return null;
+  const stage = $('#curStage');
+  const s = state.pzScale || 1;
+  const rect = stage.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  // stage 的布局尺寸 = 视觉尺寸 / 缩放；图片在 stage 内是 object-fit:contain 居中
+  const layoutW = rect.width / s, layoutH = rect.height / s;
+  if (!layoutW || !layoutH) return null;
+  const fit = Math.min(layoutW / nw, layoutH / nh);
+  const dispW = nw * fit, dispH = nh * fit;
+  const ox = (layoutW - dispW) / 2, oy = (layoutH - dispH) / 2;
+  const x = ((evt.clientX - rect.left) / s - ox) / fit;
+  const y = ((evt.clientY - rect.top) / s - oy) / fit;
+  if (x < 0 || y < 0 || x > nw || y > nh) return null;
+  return [Math.round(x), Math.round(y)];
+}
+
+function beginStroke(evt) {
+  if (!state.paintOn || !state.video || state.showSource) return;
+  const pt = canvasToImage(evt);
+  if (!pt) return;
+  evt.preventDefault();
+  state.stroking = true;
+  state.curStroke = {
+    frame: state.frame,
+    mode: state.paintMode,
+    brush: state.brush,
+    pts: [pt],
+  };
+  drawStrokePreview();
+}
+
+function extendStroke(evt) {
+  if (!state.stroking || !state.curStroke) return;
+  const pt = canvasToImage(evt);
+  if (!pt) return;
+  const pts = state.curStroke.pts;
+  const last = pts[pts.length - 1];
+  // 采样节流：密集拖动时每 2px 才记一个点，草稿不会爆炸
+  if (Math.abs(pt[0] - last[0]) + Math.abs(pt[1] - last[1]) >= 2) {
+    pts.push(pt);
+    drawStrokePreview();
+  }
+}
+
+async function endStroke() {
+  if (!state.stroking || !state.curStroke) return;
+  state.stroking = false;
+  const stroke = state.curStroke;
+  state.curStroke = null;
+  clearStrokePreview();               // 轨迹预览只是画着看，松手就要擦掉
+  if (!stroke.pts.length) return;
+  if (state.edits.length >= 2000) { toast('修补笔画已达上限', true); return; }
+  state.edits.push(stroke);
+  renderEdits();
+  saveDraftSoon();
+  await paintFrame(state.frame);      // 后端按笔画重新出图
+}
+
+/* 拖动时先在画布上画一条半透明轨迹，等松手才真正请求后端 */
+function drawStrokePreview() {
+  if (!state.curStroke) return;
+  const img = $('#curImg');
+  const box = $('#curBox');
+  const rect = img.getBoundingClientRect();
+  const bw = box.getBoundingClientRect();
+  const nw = img.naturalWidth || 1;
+  const sx = rect.width / nw;
+  let cv = $('#paintOv');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(bw.width * dpr);
+  cv.height = Math.round(bw.height * dpr);
+  cv.style.width = bw.width + 'px';
+  cv.style.height = bw.height + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, bw.width, bw.height);
+  const ox = rect.left - bw.left, oy = rect.top - bw.top;
+  ctx.strokeStyle = state.curStroke.mode === 'erase'
+    ? 'rgba(212,109,74,.75)' : 'rgba(108,186,136,.75)';
+  ctx.lineWidth = Math.max(1, state.curStroke.brush * 2 * sx);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  state.curStroke.pts.forEach(([x, y], i) => {
+    const px = ox + x * sx, py = oy + y * sx;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  if (state.curStroke.pts.length === 1) {
+    const [x, y] = state.curStroke.pts[0];
+    const px = ox + x * sx, py = oy + y * sx;
+    ctx.arc(px, py, ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fill();
+  }
+  ctx.stroke();
+}
+
+function clearStrokePreview() {
+  const cv = $('#paintOv');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+}
+
+/* ---------------- 预览区滚轮缩放 / 拖动平移 ----------------
+ * 和放大弹层（#zoomer）同一套手感，但**就地缩放**，不弹全屏：
+ * 看细节时不用先双击放大再退出。缩放状态存在 state.pz* 里，
+ * 换帧不重置（免得每切一帧又缩回去）。 */
+state.pzScale = 1;
+state.pzX = 0;
+state.pzY = 0;
+state.pzDragging = false;
+state.pzMoved = 0;
+state.pzStart = null;
+const PZ_MIN = 1;       // 1 = 适应窗口，不允许缩得比这更小
+const PZ_MAX = 12;
+
+function applyPreviewZoom() {
+  const stage = $('#curStage');
+  const s = state.pzScale;
+  stage.style.transform =
+    `translate(${state.pzX}px, ${state.pzY}px) scale(${s})`;
+  $('#curBox').classList.toggle('zoomed', s > 1.001);
+  $('#zoomBadge').classList.toggle('on', s > 1.001);
+  $('#zoomVal').textContent = Math.round(s * 100) + '%';
+}
+
+function resetPreviewZoom(keepDragging) {
+  state.pzScale = 1;
+  state.pzX = 0;
+  state.pzY = 0;
+  applyPreviewZoom();
+  if (!keepDragging) clearStrokePreview();
+}
+
+/* 以鼠标位置为锚点缩放 */
+function zoomPreviewAt(evt) {
+  const box = $('#curBox');
+  const r = box.getBoundingClientRect();
+  const px = evt.clientX - r.left, py = evt.clientY - r.top;
+  const s0 = state.pzScale;
+  const s1 = Math.max(PZ_MIN, Math.min(PZ_MAX, s0 * Math.pow(1.15, -evt.deltaY / 100)));
+  if (Math.abs(s1 - s0) < 1e-4) return;
+  const k = s1 / s0;
+  state.pzX = px - (px - state.pzX) * k;
+  state.pzY = py - (py - state.pzY) * k;
+  state.pzScale = s1;
+  // 缩小回 1 时直接归位，避免残留一点偏移
+  if (s1 <= 1.0001) {
+    state.pzScale = 1;
+    state.pzX = 0;
+    state.pzY = 0;
+  }
+  applyPreviewZoom();
+}
+
+function beginPan(evt) {
+  // 点在浮层控件（复位按钮）上时不算拖拽 —— 否则 setPointerCapture 会把 click 吃掉
+  if (evt.target.closest('#zoomBadge')) return;
+  // 只在放大后可拖；适应窗口时拖拽留给画笔 / 不做事
+  if (state.pzScale <= 1.001 || evt.button !== 0) return;
+  state.pzDragging = true;
+  state.pzMoved = 0;
+  state.pzStart = { x: evt.clientX, y: evt.clientY,
+                    ox: state.pzX, oy: state.pzY };
+  $('#curBox').classList.add('dragging');
+  try { $('#curBox').setPointerCapture(evt.pointerId); } catch {}
+}
+
+function extendPan(evt) {
+  if (!state.pzDragging || !state.pzStart) return;
+  const dx = evt.clientX - state.pzStart.x, dy = evt.clientY - state.pzStart.y;
+  state.pzMoved = Math.max(state.pzMoved, Math.abs(dx) + Math.abs(dy));
+  state.pzX = state.pzStart.ox + dx;
+  state.pzY = state.pzStart.oy + dy;
+  applyPreviewZoom();
+}
+
+function endPan(evt) {
+  if (!state.pzDragging) return;
+  state.pzDragging = false;
+  state.pzStart = null;
+  $('#curBox').classList.remove('dragging');
+  try { $('#curBox').releasePointerCapture(evt.pointerId); } catch {}
+}
+
+function bindPainting() {
+  const box = $('#curBox');
+  // 画笔开启时：pointerdown 走画；画笔关闭时：pointerdown 走缩放平移
+  box.addEventListener('pointerdown', evt => {
+    if (state.paintOn) { beginStroke(evt); return; }
+    beginPan(evt);
+  }, { capture: true });
+  box.addEventListener('pointermove', evt => {
+    if (state.paintOn) { extendStroke(evt); return; }
+    extendPan(evt);
+  }, { capture: true });
+  window.addEventListener('pointerup', evt => {
+    if (state.paintOn) { endStroke(evt); return; }
+    endPan(evt);
+  });
+  box.addEventListener('wheel', evt => {
+    if (state.paintOn) return;      // 画笔时不缩放，免得和涂抹打架
+    evt.preventDefault();
+    zoomPreviewAt(evt);
+  }, { passive: false });
+  $('#zoomReset').onclick = e => {
+    e.stopPropagation();
+    e.preventDefault();
+    resetPreviewZoom();
+    toast('已复位到适应窗口');
+  };
+  $('#paintToggle').onclick = () => {
+    state.paintOn = !state.paintOn;
+    renderEdits();
+    clearStrokePreview();
+    toast(state.paintOn ? '画笔已开启：在画布上拖动即可修补' : '画笔已关闭');
+  };
+  $('#paintErase').onclick = () => { state.paintMode = 'erase'; renderEdits(); };
+  $('#paintRestore').onclick = () => { state.paintMode = 'restore'; renderEdits(); };
+  $('#brushSize').oninput = e => {
+    state.brush = +e.target.value;
+    $('#brushVal').textContent = state.brush;
+  };
+  $('#editUndo').onclick = async () => {
+    const n = state.frame;
+    const idx = state.edits.map((e, i) => [e, i]).filter(([e]) => e.frame === n).pop();
+    if (!idx) { toast('这一帧还没有笔画'); return; }
+    state.edits.splice(idx[1], 1);
+    renderEdits();
+    saveDraftSoon();
+    await paintFrame(n);
+    toast('已撤销一笔');
+  };
+  $('#editClearFrame').onclick = async () => {
+    const n = state.frame;
+    if (!frameEdits(n).length) { toast('这一帧还没有笔画'); return; }
+    state.edits = state.edits.filter(e => e.frame !== n);
+    renderEdits();
+    saveDraftSoon();
+    await paintFrame(n);
+    toast(`已清空 #${n} 的修补`);
+  };
+  $('#editClearAll').onclick = async () => {
+    if (!state.edits.length) { toast('还没有任何修补'); return; }
+    if (!confirm(`清空全部 ${state.edits.length} 笔修补？`)) return;
+    state.edits = [];
+    renderEdits();
+    saveDraftSoon();
+    await paintFrame(state.frame);
+    toast('已清空全部修补');
+  };
+}
+
+boot().catch(err => {
+  document.body.insertAdjacentHTML('beforeend',
+    `<div style="padding:14px 22px;color:var(--err)">初始化失败：${esc(err.message)}</div>`);
+});
+</script>
+</body>
+</html>

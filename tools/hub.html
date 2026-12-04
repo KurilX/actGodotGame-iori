@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>工作台导航 · actGame</title>
+<style>
+  :root {
+    --bg:#111315; --panel:#16181b; --panel2:#1c1f23; --raised:#22262b;
+    --sunken:#0b0c0e; --line:#25292e; --line2:#33383f; --line3:#454b53;
+    --txt:#e8e8e5; --dim:#8d9299; --dim2:#63686f;
+    --accent:#c4603f; --accent-hi:#d46d4a;
+    --ok:#6cba88; --warn:#cfa963; --err:#d06f6f; --hang:#c9884f;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { min-height:100%; }
+  body {
+    background:var(--bg); color:var(--txt);
+    font:13px/1.55 "Inter", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased; padding-bottom:40px;
+  }
+  ::selection { background:#4b2a20; color:#fff; }
+  .mono { font-family:var(--mono); }
+
+  header {
+    display:flex; align-items:center; gap:13px; padding:20px 40px 16px;
+    border-bottom:1px solid var(--line); background:var(--panel);
+  }
+  .mark { width:22px; height:22px; border:1px solid var(--line3); position:relative; flex:0 0 auto; }
+  .mark::before, .mark::after { content:""; position:absolute; background:var(--accent); }
+  .mark::before { left:4px; top:4px; width:6px; height:6px; }
+  .mark::after { right:4px; bottom:4px; width:6px; height:6px; opacity:.5; }
+  .brand { display:flex; flex-direction:column; line-height:1.25; }
+  .brand b { font-size:15px; font-weight:600; letter-spacing:.3px; }
+  .brand span { font-size:10.5px; color:var(--dim2); font-family:var(--mono); }
+  .hspace { flex:1; }
+
+  main { max-width:1180px; margin:0 auto; padding:26px 40px 0; }
+
+  /* 顶部状态条 */
+  .summary {
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+    background:var(--panel); border:1px solid var(--line2); border-radius:3px;
+    padding:13px 16px; margin-bottom:22px;
+  }
+  .summary .big { font-size:19px; font-family:var(--mono); letter-spacing:.5px; }
+  .summary .big b { color:var(--ok); font-weight:400; }
+  .summary .big i { font-style:normal; color:var(--dim2); }
+  .summary .lbl { font-size:10px; color:var(--dim2); letter-spacing:.12em;
+                  text-transform:uppercase; }
+  .summary .sep { width:1px; height:30px; background:var(--line2); }
+  .summary .spacer { flex:1; }
+  .summary .meta { font-size:10.5px; color:var(--dim2); font-family:var(--mono);
+                   text-align:right; line-height:1.7; }
+
+  button {
+    font:inherit; font-size:12px; color:var(--txt); background:var(--raised);
+    border:1px solid var(--line2); border-radius:2px; padding:6px 13px; cursor:pointer;
+    transition:background .12s, border-color .12s, color .12s;
+  }
+  button:hover:not(:disabled) { background:#2a2f35; border-color:var(--line3); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff;
+                   font-weight:600; padding:7px 18px; }
+  button.primary:hover:not(:disabled) { background:var(--accent-hi); border-color:var(--accent-hi); }
+  button.ghost { background:transparent; }
+  button.sm { padding:3px 9px; font-size:11px; }
+
+  /* 卡片网格 */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:14px; }
+  .card {
+    background:var(--panel); border:1px solid var(--line2); border-radius:3px;
+    padding:16px 17px 14px; display:flex; flex-direction:column; gap:10px;
+    transition:border-color .14s, transform .14s, background .14s;
+    position:relative; overflow:hidden;
+  }
+  .card:hover { border-color:var(--line3); transform:translateY(-1px); }
+  .card.hero { border-color:#46302a; background:linear-gradient(180deg,#1a1311, var(--panel)); }
+  .card.hero::after {
+    content:""; position:absolute; left:0; top:0; bottom:0; width:2px; background:var(--accent);
+  }
+  .card .top { display:flex; align-items:flex-start; gap:9px; }
+  .card h3 { font-size:14.5px; font-weight:600; letter-spacing:.2px; }
+  .card .pill {
+    font-size:9px; font-family:var(--mono); padding:1px 6px; border-radius:2px;
+    border:1px solid var(--line3); color:var(--dim2); white-space:nowrap;
+  }
+  .card .pill.hero { border-color:#5c3a2e; color:var(--accent); background:#1a1210; }
+  .card .tag { font-size:10.5px; color:var(--dim2); margin-top:-4px; }
+  .card p { font-size:11.5px; color:var(--dim); line-height:1.65; min-height:38px; }
+  .card .foot { display:flex; align-items:center; gap:8px; margin-top:auto;
+                padding-top:10px; border-top:1px solid var(--line); }
+  .card .foot .spacer { flex:1; }
+  .card .addr { font-size:10px; color:var(--dim2); font-family:var(--mono); }
+
+  /* 状态点 */
+  .dot { width:7px; height:7px; border-radius:50%; flex:0 0 auto;
+         background:var(--dim2); box-shadow:0 0 0 3px #0b0c0e; }
+  .dot.ok   { background:var(--ok); }
+  .dot.down { background:var(--err); }
+  .dot.hang { background:var(--hang); }
+  .dot.warn { background:var(--warn); }
+  .dot.loading { background:var(--dim2); animation:pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity:.3; } 50% { opacity:1; } }
+
+  .stateTxt { font-size:10.5px; font-family:var(--mono); }
+  .stateTxt.ok { color:var(--ok); }
+  .stateTxt.down { color:var(--err); }
+  .stateTxt.hang { color:var(--hang); }
+  .stateTxt.warn { color:var(--warn); }
+  .stateTxt.loading { color:var(--dim2); }
+
+  #toast {
+    position:fixed; left:50%; bottom:22px; transform:translate(-50%,6px);
+    background:var(--raised); border:1px solid var(--line3); color:var(--txt);
+    padding:8px 15px; border-radius:3px; font-size:12px; opacity:0;
+    pointer-events:none; transition:opacity .16s, transform .16s; z-index:80;
+    max-width:min(680px,80vw);
+  }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #toast.err { border-color:#5a3535; color:#eab0b0; }
+
+  .hint { font-size:10.5px; color:var(--dim2); line-height:1.8; }
+  .footnote { margin-top:26px; padding-top:16px; border-top:1px solid var(--line);
+              font-size:10.5px; color:var(--dim2); line-height:1.9; }
+  .footnote code { font-family:var(--mono); color:var(--dim); }
+
+  @media (max-width:720px) {
+    header { padding:16px 18px 13px; flex-wrap:wrap; }
+    main { padding:18px 18px 0; }
+    .grid { grid-template-columns:1fr; }
+    .summary { gap:10px; }
+    .summary .sep { display:none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="mark"></div>
+  <div class="brand">
+    <b>工作台导航</b>
+    <span>actGame · local workbenches</span>
+  </div>
+  <div class="hspace"></div>
+  <button class="sm ghost" id="refreshBtn" title="重新检查所有工作台">重新检查</button>
+</header>
+
+<main>
+  <div class="summary">
+    <div>
+      <div class="lbl">在线</div>
+      <div class="big"><b id="upCount">—</b><i id="totalCount"> / —</i></div>
+    </div>
+    <div class="sep"></div>
+    <div class="meta" id="metaLine">正在检查…</div>
+    <div class="spacer"></div>
+    <button class="primary" id="startAll">一键启动全部</button>
+    <button class="sm ghost" id="openAll">全部打开</button>
+  </div>
+
+  <div class="grid" id="grid">
+    <div class="card"><div class="top"><span class="dot loading"></span>
+      <h3>正在读取工作台清单…</h3></div></div>
+  </div>
+
+  <div class="footnote">
+    健康检查每 20 秒自动刷新一次；点卡片右上角的「打开」跳转，或直接点整张卡片。<br>
+    只有<b>本页启动</b>的工作台才能在这里停止 —— 别处（命令行 / <code>start_workbenches.ps1</code>）
+    启动的进程会显示「外部进程」，避免误杀别的会话。<br>
+    启动日志写在 <code>tools/.&lt;工作台&gt;.log</code>。
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = { benches: [], timer: null, busy: false };
+let toastTimer = null;
+
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'on' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, isErr ? 6000 : 2600);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const isJson = (res.headers.get('content-type') || '').includes('json');
+  const data = isJson ? await res.json() : await res.text();
+  if (!res.ok && (!isJson || !data.error)) throw new Error('HTTP ' + res.status);
+  return data;
+}
+
+const STATE_TEXT = { ok: '在线', down: '未启动', hang: '无响应', warn: '异常', loading: '检查中' };
+
+function cardHtml(b, idx) {
+  const h = b.health || { state: 'loading' };
+  const st = h.state || 'loading';
+  const isOk = st === 'ok';
+  const detail = isOk
+    ? `HTTP ${h.http} · ${h.ms}ms`
+    : (h.error || STATE_TEXT[st]);
+  return `<div class="card ${b.accent ? 'hero' : ''}" data-id="${b.id}" data-idx="${idx}">
+    <div class="top">
+      <span class="dot ${st}"></span>
+      <h3>${esc(b.name)}</h3>
+      ${b.accent ? '<span class="pill hero">主力</span>' : ''}
+      <span style="flex:1"></span>
+      <span class="pill">${b.port}</span>
+    </div>
+    <div class="tag">${esc(b.tag)}</div>
+    <p>${esc(b.desc)}</p>
+    <div class="foot">
+      <span class="stateTxt ${st}">${STATE_TEXT[st] || st}</span>
+      <span class="addr">${esc(detail)}</span>
+      <span class="spacer"></span>
+      <button class="sm" data-act="open" ${isOk ? '' : 'disabled'}>打开</button>
+      <button class="sm ghost" data-act="toggle" data-ours="${b.ours ? '1' : ''}">
+        ${isOk ? (b.ours ? '停止' : '外部进程') : '启动'}
+      </button>
+    </div>
+  </div>`;
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function render() {
+  $('#grid').innerHTML = state.benches.map(cardHtml).join('');
+  const up = state.benches.filter(b => (b.health || {}).state === 'ok').length;
+  $('#upCount').textContent = up;
+  $('#totalCount').textContent = ' / ' + state.benches.length;
+  $('#upCount').style.color = up === state.benches.length ? 'var(--ok)'
+    : up === 0 ? 'var(--err)' : 'var(--warn)';
+  $('#metaLine').innerHTML =
+    `最后检查 ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}<br>`
+    + `${esc(state.root || '')}`;
+  bindCards();
+}
+
+function bindCards() {
+  $('#grid').querySelectorAll('.card').forEach(el => {
+    const b = state.benches[+el.dataset.idx];
+    el.onclick = e => {
+      if (e.target.closest('button')) return;
+      if ((b.health || {}).state === 'ok') window.open(b.url, '_blank');
+      else toast(`${b.name} 没在运行，先点「启动」`, true);
+    };
+    el.querySelectorAll('button[data-act]').forEach(btn => {
+      btn.onclick = async e => {
+        e.stopPropagation();
+        const act = btn.dataset.act;
+        if (act === 'open') { window.open(b.url, '_blank'); return; }
+        if (btn.dataset.ours === '' && (b.health || {}).state === 'ok') {
+          toast(`${b.name} 是外部启动的进程，请在命令行里停`, true);
+          return;
+        }
+        await toggleBench(b, btn);
+      };
+    });
+  });
+}
+
+async function toggleBench(b, btn) {
+  if (state.busy) return;
+  state.busy = true;
+  const running = (b.health || {}).state === 'ok';
+  btn.disabled = true;
+  btn.textContent = running ? '停止中…' : '启动中…';
+  try {
+    const r = await api(running ? '/api/stop' : '/api/start', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: b.id }),
+    });
+    const res = (r.results || [])[0] || {};
+    if (running && !res.stopped) {
+      toast(res.reason || '停止失败', true);
+    } else if (!running && !res.started && res.reason !== 'already running') {
+      toast(res.reason || '启动失败', true);
+    } else {
+      toast(running ? `${b.name} 已停止` : `${b.name} 启动中…`);
+    }
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    state.busy = false;
+    btn.disabled = false;
+    // 启动要几秒才起来，等一会儿再查一次，中间先刷两次
+    setTimeout(loadFast, 900);
+    setTimeout(loadAll, 2600);
+    setTimeout(loadAll, 5000);
+  }
+}
+
+async function loadFast() {
+  try {
+    const d = await api('/api/benches?fast=1');
+    state.benches = d.benches;
+    state.root = d.root;
+    render();
+  } catch (e) { /* 首屏失败就等慢查询 */ }
+}
+
+async function loadAll() {
+  try {
+    const d = await api('/api/benches');
+    state.benches = d.benches;
+    state.root = d.root || state.root;
+    render();
+  } catch (e) {
+    toast('读取工作台状态失败：' + e.message, true);
+  }
+}
+
+$('#refreshBtn').onclick = async () => {
+  toast('正在重新检查…');
+  await loadAll();
+};
+$('#startAll').onclick = async () => {
+  if (state.busy) return;
+  const down = state.benches.filter(b => (b.health || {}).state !== 'ok');
+  if (!down.length) { toast('全部都在线，不用启动'); return; }
+  state.busy = true;
+  const btn = $('#startAll');
+  btn.disabled = true;
+  btn.textContent = `启动中 0/${down.length}…`;
+  try {
+    const r = await api('/api/start', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const started = (r.results || []).filter(x => x.started).length;
+    toast(`已启动 ${started} 个，正在等待就绪…`);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    state.busy = false;
+    btn.disabled = false;
+    btn.textContent = '一键启动全部';
+    setTimeout(loadFast, 1000);
+    setTimeout(loadAll, 3000);
+    setTimeout(loadAll, 6000);
+  }
+};
+$('#openAll').onclick = () => {
+  const up = state.benches.filter(b => (b.health || {}).state === 'ok');
+  if (!up.length) { toast('没有在线的工作台', true); return; }
+  if (!confirm(`会打开 ${up.length} 个标签页，继续？`)) return;
+  up.forEach(b => window.open(b.url, '_blank'));
+};
+
+// 首屏：先出骨架（只探端口，很快），再补完整健康检查
+loadFast();
+setTimeout(loadAll, 300);
+state.timer = setInterval(loadAll, 20000);
+window.addEventListener('focus', () => loadAll());
+</script>
+</body>
+</html>

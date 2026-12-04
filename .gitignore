@@ -44,3 +44,19 @@ art/tiles/_proto_side_atlas.png.import
 
 # Ark API key
 tools/ark_key.txt
+
+# video k-frame workbench: matting models and outputs stay local
+tools/vendor/models/
+docs/refs/ai/_kframe_cache/
+docs/refs/ai/kframes/
+docs/refs/ai/kframe_draft.json
+
+# vendored third-party clone (has its own .git -> would become a gitlink)
+tools/vendor/pixel-studio/
+# runtime logs written by start_workbenches.ps1 / hub
+tools/.*.log
+
+# third-party agent-tool skill installs (not project code)
+.claude/
+.codebuddy/
+.zcode/

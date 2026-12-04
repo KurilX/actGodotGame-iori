@@ -1,0 +1,1 @@
+{"outputs":[{"relPath":"_seam_out.png","role":"mosaic"}],"operation":"texture_seams","protocolVersion":1,"recipe":{"zoom":3,"threshold":0.12,"version":1,"axes":{"y":false,"x":true}},"inputs":[{"relPath":"bg_mtn_far.png","role":"source"}]}

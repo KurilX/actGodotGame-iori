@@ -1,0 +1,37 @@
+{
+  "id": "20261203-133021-95267a",
+  "ts": "2026-12-03T13:30:21+08:00",
+  "ok": true,
+  "model": "doubao-seedream-5-5-flash",
+  "size": "2K",
+  "watermark": false,
+  "seed": null,
+  "prompt": "用火柴人生成一个单手剑，轻攻击一次的动画关键帧，8帧，直接给我参考图",
+  "note": "",
+  "refs": [],
+  "usage": {
+    "input_images": 0,
+    "generated_images": 1,
+    "output_tokens": 17424,
+    "total_tokens": 17424
+  },
+  "elapsed_ms": 0,
+  "fake": false,
+  "image": {
+    "path": "docs/refs/ai/gen/20261203-133021-95267a/raw.png",
+    "thumb": "docs/refs/ai/gen/20261203-133021-95267a/thumb.jpg",
+    "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/42b02320a897446ddfd649d9f68313471a835b861228572697120/Image/2110669808/021796275822168b538a17431386f9d946dfdd644798a02320b24.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261203T053042Z&X-Tos-Expires=86400&X-Tos-Signature=8606fd281aa1d2fe9f69c91914d46fe449da334707a59ad5df67a581979f4e19&X-Tos-SignedHeaders=host",
+    "size": "2816x1584",
+    "output_format": "png"
+  },
+  "error": null,
+  "request": {
+    "model": "doubao-seedream-5-5-flash",
+    "prompt": "用火柴人生成一个单手剑，轻攻击一次的动画关键帧，8帧，直接给我参考图",
+    "response_format": "url",
+    "size": "2K",
+    "watermark": false,
+    "stream": false,
+    "image": []
+  }
+}

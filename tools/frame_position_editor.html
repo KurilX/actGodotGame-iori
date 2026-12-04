@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>动画帧位置编辑器</title>
+<style>
+  :root { --bg:#1a182c; --panel:#232038; --line:#3a3660; --txt:#e8e6f5; --acc:#8f86ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--txt); font:14px/1.5 "Segoe UI", sans-serif; padding:16px; }
+  h1 { font-size:18px; margin-bottom:8px; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+  button, input[type=file]::file-selector-button {
+    background:var(--panel); color:var(--txt); border:1px solid var(--line);
+    padding:6px 14px; cursor:pointer; font-size:13px;
+  }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  label { font-size:13px; color:#b8b4d8; }
+  input[type=range] { vertical-align:middle; }
+  #frames { display:flex; flex-wrap:wrap; gap:14px; }
+  .frameCard { background:var(--panel); border:1px solid var(--line); padding:8px; width:200px; }
+  .frameCard h3 { font-size:12px; font-weight:normal; color:#b8b4d8; margin-bottom:6px; }
+  .cvWrap { position:relative; width:184px; height:184px; overflow:hidden;
+            background:#12101f; image-rendering:pixelated; cursor:grab; }
+  .cvWrap canvas { position:absolute; left:0; top:0; image-rendering:pixelated; }
+  .guides { position:absolute; inset:0; pointer-events:none; }
+  .guideH { position:absolute; left:0; right:0; height:1px; background:#ff5577aa; }
+  .guideV { position:absolute; top:0; bottom:0; width:1px; background:#55ff99aa; }
+  .meta { font-size:11px; color:#8d89b8; margin-top:4px; }
+  #preview { background:#12101f; border:1px solid var(--line); image-rendering:pixelated; }
+  .panel { background:var(--panel); border:1px solid var(--line); padding:12px; margin-top:14px; }
+  textarea { width:100%; height:90px; background:#12101f; color:var(--txt);
+             border:1px solid var(--line); font:12px monospace; }
+  .toast { position:fixed; right:16px; bottom:16px; background:var(--acc); color:#fff;
+           padding:8px 16px; opacity:0; transition:opacity .3s; }
+</style>
+</head>
+<body>
+<h1>动画帧位置编辑器 — 拖动帧内人物位置，播放预览，导出排版 JSON</h1>
+<div class="bar">
+  <input type="file" id="dir" webkitdirectory multiple>
+  <label>动画:
+    <select id="animSel"></select>
+  </label>
+  <label>缩放 <input type="range" id="zoom" min="2" max="6" value="4" style="width:90px">
+    <span id="zoomVal">4x</span></label>
+  <label><input type="checkbox" id="showGuides" checked> 辅助线 (脚底78/中心40)</label>
+  <label><input type="checkbox" id="onion" checked> 洋葱皮(上一帧)</label>
+  <button id="playBtn" class="primary">▶ 播放预览</button>
+  <label>FPS <input type="number" id="fps" value="8" min="1" max="30" style="width:44px"></label>
+  <span id="posLbl" style="min-width:130px; color:#8d89b8;"></span>
+</div>
+<div class="bar">
+  <span style="color:#8d89b8">操作：点选帧卡片 → 画布内拖动调整人物位置（方向键微调1px）</span>
+  <label>锚点动画（基准待机）:
+    <select id="anchorSel"></select>
+  </label>
+  <label>锚点帧:
+    <select id="anchorFrameSel"></select>
+  </label>
+  <button id="applyAnchorBtn">以锚点对齐全部动画</button>
+  <span id="anchorLbl" style="color:#8d89b8;"></span>
+</div>
+<div class="bar">
+  <span style="color:#8d89b8">操作：点选帧卡片 → 画布内拖动调整人物位置（方向键微调1px）</span>
+</div>
+<div id="frames"></div>
+
+<div class="panel">
+  <b>播放预览</b>（当前动画，脚底对齐线为绿色）
+  <div style="margin-top:8px"><canvas id="preview" width="160" height="160"></canvas></div>
+</div>
+
+<div class="panel">
+  <b>排版数据（导出给切帧管线）</b>
+  <div class="bar" style="margin:8px 0">
+    <button id="exportBtn" class="primary">导出 JSON</button>
+    <button id="importBtn">导入 JSON</button>
+    <button id="resetBtn">重置当前动画偏移</button>
+  </div>
+  <textarea id="jsonBox" placeholder="导出的 JSON 会显示在这里；也可以粘贴 JSON 后点导入"></textarea>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const GRID = 80;               // 帧画布 80x80
+const FOOT = 78;               // 脚底基准线
+const CX   = 40;               // 中心基准线
+let frames = {};               // { animName: [ {name, img, offX, offY} ] }
+let curAnim = null, curIdx = 0, playing = false, playTimer = null;
+let anchor = { anim: null, idx: 0 };   // 全局锚点帧（基准待机动作）
+
+const $ = s => document.querySelector(s);
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.style.opacity = 1;
+                       setTimeout(() => t.style.opacity = 0, 1600); };
+
+/* ---------- 加载目录 ---------- */
+$('#dir').addEventListener('change', e => {
+  frames = {};
+  const animRe = /ori_([a-z0-9]+)_(\d+)\.png$/i;
+  for (const f of e.target.files) {
+    const m = f.name.match(animRe);
+    if (!m) continue;
+    const anim = m[1], idx = +m[2];
+    (frames[anim] ??= [])[idx] = { name: f.name, file: f, img: null, offX: 0, offY: 0 };
+  }
+  const sel = $('#animSel');
+  const anims = Object.keys(frames).sort();
+  sel.innerHTML = anims.map(a => `<option>${a}</option>`).join('');
+  curAnim = sel.value;
+  sel.onchange = () => { curAnim = sel.value; curIdx = 0; buildCards(); };
+  // 锚点选择器：默认 idle_0（所有动画的统一基准帧）
+  const aSel = $('#anchorSel'), fSel = $('#anchorFrameSel');
+  aSel.innerHTML = anims.map(a => `<option>${a}</option>`).join('');
+  const first = (frames[curAnim] || []).findIndex(Boolean);
+  anchor = { anim: curAnim, idx: Math.max(0, first) };
+  aSel.onchange = () => {
+    anchor.anim = aSel.value;
+    const l = frames[anchor.anim] || [];
+    fSel.innerHTML = l.map((r, i) => r ? `<option value="${i}">${r.name}</option>` : '').join('');
+    anchor.idx = 0;
+    updateAnchorLbl();
+  };
+  fSel.onchange = () => { anchor.idx = +fSel.value; updateAnchorLbl(); };
+  fSel.innerHTML = (frames[anchor.anim] || []).map((r, i) =>
+    r ? `<option value="${i}">${r.name}</option>` : '').join('');
+  updateAnchorLbl();
+  buildCards();
+});
+
+function updateAnchorLbl() {
+  const rec = (frames[anchor.anim] || [])[anchor.idx];
+  $('#anchorLbl').textContent = rec ? `锚点: ${rec.name} offset(${rec.offX},${rec.offY})` : '';
+}
+
+/* 以锚点帧的人物位置为基准，自动对齐其他所有动画的每一帧：
+   每帧人物 bbox 中心/脚底 平移到锚点帧 bbox 中心/脚底 的位置。
+   这是"触发动画时偏移严重"的修复——所有动画首帧落点与待机一致。 */
+async function applyAnchorAlign() {
+  const aList = frames[anchor.anim] || [];
+  const aRec = aList[anchor.idx];
+  if (!aRec || !aRec.img) { toast('锚点帧未加载'); return; }
+  await loadImg(aRec);
+  const bbox = img => {
+    // 在 80x80 画布上按当前 offset 找人物 bbox
+    const cv = document.createElement('canvas');
+    cv.width = 80; cv.height = 80;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, 80, 80).data;
+    let x0 = 99, x1 = -1, y0 = 99, y1 = -1;
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+      if (d[(y * 80 + x) * 4 + 3] > 40) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+    return x1 < 0 ? null : { cx: (x0 + x1) / 2, bottom: y1 };
+  };
+  const base = bbox(aRec.img);
+  if (!base) { toast('锚点帧无内容'); return; }
+  const totalW = document.body.clientWidth; // noop
+  for (const [anim, list] of Object.entries(frames)) {
+    for (const rec of list) {
+      if (!rec) continue;
+      await loadImg(rec);
+      const b = bbox(rec.img);
+      if (!b) continue;
+      const dx = Math.round(base.cx - b.cx);
+      const dy = Math.round(base.bottom - b.bottom);
+      if (dx || dy) { rec.offX += dx; rec.offY += dy; }
+    }
+  }
+  updateAnchorLbl();
+  renderAll();
+  toast(`已按锚点 ${aRec.name} 对齐全部动画`);
+}
+$('#applyAnchorBtn').addEventListener('click', applyAnchorAlign);
+
+async function loadImg(rec) {
+  if (rec.img) return rec.img;
+  rec.img = await createImageBitmap(rec.file);
+  return rec.img;
+}
+
+/* ---------- 帧卡片 ---------- */
+async function buildCards() {
+  const host = $('#frames'); host.innerHTML = '';
+  const list = frames[curAnim] || [];
+  for (let i = 0; i < list.length; i++) {
+    if (!list[i]) continue;
+    await loadImg(list[i]);
+    const card = document.createElement('div');
+    card.className = 'frameCard'; card.dataset.idx = i;
+    card.innerHTML = `
+      <h3>${list[i].name}</h3>
+      <div class="cvWrap">
+        <canvas width="184" height="184"></canvas>
+        <div class="guides"><div class="guideH"></div><div class="guideV"></div></div>
+      </div>
+      <div class="meta">offset: 0, 0</div>`;
+    host.appendChild(card);
+  }
+  applyZoom();
+  renderAll();
+}
+
+function applyZoom() {
+  const z = +$('#zoom').value; $('#zoomVal').textContent = z + 'x';
+  const size = GRID * z * (184 / (GRID * 4)); // 卡片画布固定 184px 视窗
+  document.querySelectorAll('.cvWrap').forEach(w => {
+    w.style.width = (GRID * z) + 'px';
+    w.style.height = (GRID * z) + 'px';
+    const cv = w.querySelector('canvas');
+    cv.width = GRID * z; cv.height = GRID * z;
+    const g = w.querySelector('.guideH'); g.style.top = (FOOT * z) + 'px';
+    const gv = w.querySelector('.guideV'); gv.style.left = (CX * z) + 'px';
+  });
+  renderAll();
+}
+$('#zoom').addEventListener('input', applyZoom);
+
+/* ---------- 渲染 ---------- */
+function renderAll() {
+  const z = +$('#zoom').value;
+  const list = frames[curAnim] || [];
+  document.querySelectorAll('.frameCard').forEach(card => {
+    const i = +card.dataset.idx, rec = list[i];
+    if (!rec || !rec.img) return;
+    const cv = card.querySelector('canvas'), ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.imageSmoothingEnabled = false;
+    // 洋葱皮：上一帧原位淡显
+    if ($('#onion').checked && i > 0 && list[i-1] && list[i-1].img) {
+      ctx.globalAlpha = 0.25;
+      ctx.drawImage(list[i-1].img,
+        (list[i-1].offX) * z, (list[i-1].offY) * z, 80*z, 80*z);
+      ctx.globalAlpha = 1;
+    }
+    ctx.drawImage(rec.img, rec.offX * z, rec.offY * z, 80*z, 80*z);
+    card.querySelector('.meta').textContent =
+      `offset: ${rec.offX}, ${rec.offY}   ${rec.img.width}x${rec.img.height}`;
+    card.style.outline = (i === curIdx) ? '2px solid var(--acc)' : 'none';
+  });
+  $('#posLbl').textContent = `选中: ${(list[curIdx]||{}).name || '-'}`;
+}
+
+/* ---------- 拖动 ---------- */
+let drag = null;
+$('#frames').addEventListener('pointerdown', e => {
+  const card = e.target.closest('.frameCard');
+  if (!card) return;
+  curIdx = +card.dataset.idx;
+  renderAll();
+  if (!e.target.closest('.cvWrap')) return;
+  const list = frames[curAnim];
+  if (!list[curIdx]) return;
+  const wrap = card.querySelector('.cvWrap');
+  const z = +$('#zoom').value;
+  drag = { card, z, startX: e.clientX, startY: e.clientY,
+           ox: list[curIdx].offX, oy: list[curIdx].offY };
+  card.querySelector('.cvWrap').style.cursor = 'grabbing';
+  drag.card.setPointerCapture(e.pointerId);
+});
+$('#frames').addEventListener('pointermove', e => {
+  if (!drag) return;
+  const rec = frames[curAnim][curIdx];
+  rec.offX = drag.ox + Math.round((e.clientX - drag.startX) / drag.z);
+  rec.offY = drag.oy + Math.round((e.clientY - drag.startY) / drag.z);
+  renderAll();
+});
+$('#frames').addEventListener('pointerup', () => {
+  if (drag) { drag.card.querySelector('.cvWrap').style.cursor = 'grab'; drag = null; }
+});
+document.addEventListener('keydown', e => {
+  if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) return;
+  if (document.activeElement.tagName === 'TEXTAREA') return;
+  e.preventDefault();
+  const rec = frames[curAnim] && frames[curAnim][curIdx];
+  if (!rec) return;
+  if (e.key === 'ArrowLeft') rec.offX--;
+  if (e.key === 'ArrowRight') rec.offX++;
+  if (e.key === 'ArrowUp') rec.offY--;
+  if (e.key === 'ArrowDown') rec.offY++;
+  renderAll();
+});
+$('#showGuides').addEventListener('change', () => {
+  document.querySelectorAll('.guides').forEach(g =>
+    g.style.display = $('#showGuides').checked ? '' : 'none');
+});
+$('#onion').addEventListener('change', renderAll);
+
+/* ---------- 播放预览 ---------- */
+const pv = $('#preview'), pctx = pv.getContext('2d');
+function drawPreview() {
+  const list = frames[curAnim] || [];
+  const rec = list[pv._idx ?? 0];
+  pctx.clearRect(0, 0, 160, 160);
+  pctx.fillStyle = '#26244a'; pctx.fillRect(0, 60, 160, 1); // 地面参考
+  if (!rec || !rec.img) return;
+  pctx.imageSmoothingEnabled = false;
+  pctx.drawImage(rec.img, rec.offX * 2, rec.offY * 2, 160, 160);
+}
+$('#playBtn').addEventListener('click', () => {
+  playing = !playing;
+  $('#playBtn').textContent = playing ? '⏸ 停止' : '▶ 播放预览';
+  if (playing) {
+    pv._idx = 0;
+    playTimer = setInterval(() => {
+      const list = frames[curAnim] || [];
+      pv._idx = (pv._idx + 1) % list.length;
+      drawPreview();
+    }, 1000 / (+$('#fps').value || 8));
+  } else clearInterval(playTimer);
+});
+
+/* ---------- 导出/导入 ---------- */
+$('#exportBtn').addEventListener('click', () => {
+  const out = { anchor: { anim: anchor.anim, frame: (frames[anchor.anim]||[])[anchor.idx]?.name || null } };
+  for (const [anim, list] of Object.entries(frames)) {
+    out[anim] = list.filter(Boolean).map(r => ({
+      frame: r.name, offsetX: r.offX, offsetY: r.offY }));
+  }
+  $('#jsonBox').value = JSON.stringify(out, null, 2);
+  toast('已导出 JSON（含锚点）');
+});
+$('#importBtn').addEventListener('click', async () => {
+  try {
+    const data = JSON.parse($('#jsonBox').value);
+    let n = 0;
+    if (data.anchor && data.anchor.anim && frames[data.anchor.anim]) {
+      anchor.anim = data.anchor.anim;
+      const l = frames[anchor.anim] || [];
+      anchor.idx = Math.max(0, l.findIndex(r => r && r.name === data.anchor.frame));
+      const aSel = $('#anchorSel'), fSel = $('#anchorFrameSel');
+      if ([...aSel.options].some(o => o.value === anchor.anim)) aSel.value = anchor.anim;
+      fSel.innerHTML = l.map((r, i) => r ? `<option value="${i}">${r.name}</option>` : '').join('');
+      fSel.value = anchor.idx;
+      updateAnchorLbl();
+    }
+    for (const [anim, arr] of Object.entries(data)) {
+      if (anim === 'anchor' || !frames[anim]) continue;
+      for (const it of arr) {
+        const idx = +it.frame.match(/_(\d+)\.png$/)[1];
+        if (frames[anim][idx]) {
+          frames[anim][idx].offX = it.offsetX;
+          frames[anim][idx].offY = it.offsetY;
+          n++;
+        }
+      }
+    }
+    renderAll();
+    toast(`已导入 ${n} 帧偏移`);
+  } catch (err) { toast('JSON 解析失败: ' + err.message); }
+});
+$('#resetBtn').addEventListener('click', () => {
+  (frames[curAnim] || []).forEach(r => { if (r) { r.offX = 0; r.offY = 0; } });
+  renderAll(); toast('已重置 ' + curAnim);
+});
+</script>
+</body>
+</html>

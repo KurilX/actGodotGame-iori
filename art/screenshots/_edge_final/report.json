@@ -1,0 +1,38 @@
+{
+  "sheet": "docs\\refs\\ai\\gen\\20261201-170411-437871\\raw.png",
+  "scale": 0.1209,
+  "variants": {
+    "v0": {
+      "label": "① 现状：二值 mask",
+      "edge": "hard",
+      "area": 1012.2,
+      "edge_dist": 63.04,
+      "white_ratio": 0.0836,
+      "colors": 973.8
+    },
+    "v1": {
+      "label": "② 边缘回填 1 圈",
+      "edge": "repaint1",
+      "area": 849.2,
+      "edge_dist": 43.63,
+      "white_ratio": 0.1055,
+      "colors": 569.6
+    },
+    "v2": {
+      "label": "③ 双层回填（推荐）",
+      "edge": "repaint2",
+      "area": 849.2,
+      "edge_dist": 43.97,
+      "white_ratio": 0.1028,
+      "colors": 569.9
+    },
+    "v3": {
+      "label": "④ 收缩 1px + 回填",
+      "edge": "shrink1",
+      "area": 795.3,
+      "edge_dist": 47.12,
+      "white_ratio": 0.1075,
+      "colors": 527.0
+    }
+  }
+}

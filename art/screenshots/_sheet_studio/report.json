@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "console_errors": [],
+  "checks": {
+    "thumbs_in_group": 3,
+    "groups": 4,
+    "analyze_state": "2 行 × 6 列 · 12 格 · 4 组 · 画布 431×561 @ 原分辨率",
+    "native_canvas": {
+      "board": [
+        645,
+        840
+      ],
+      "target": [
+        431,
+        561
+      ]
+    },
+    "drag_offset": [
+      40,
+      24
+    ],
+    "key_offset": [
+      2,
+      -1
+    ],
+    "scale": 1.12,
+    "wheel_scale": 1.13,
+    "group_label_after_hold": "atk1（3 帧 / 5 ticks）",
+    "thumb_hold": "×3",
+    "play_states": 5,
+    "layout_groups": [
+      "atk1",
+      "atk2",
+      "atk3",
+      "atk4"
+    ],
+    "export_files": 13,
+    "durations_total_ticks": {
+      "atk1": 5,
+      "atk2": 6,
+      "atk3": 6,
+      "atk4": 6
+    },
+    "export_png_size": [
+      431,
+      561
+    ]
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "id": "20261203-141450-22b1df",
+  "ts": "2026-12-03T14:14:50+08:00",
+  "ok": true,
+  "model": "doubao-seedream-5-5-flash",
+  "size": "2K",
+  "watermark": false,
+  "seed": null,
+  "prompt": "图1为起始帧，图2为终止帧，给中间生成一些中间的衔接帧，不同帧之间用白色方框隔开，人物边缘要有一圈黑色描边",
+  "note": "",
+  "refs": [
+    {
+      "mime": "image/png",
+      "format": "PNG",
+      "bytes": 30198,
+      "width": 113,
+      "height": 163,
+      "frames": 1,
+      "name": "e6f8413e295e.png",
+      "source": "path",
+      "path": "docs/refs/ai/gen/_uploads/e6f8413e295e.png"
+    },
+    {
+      "mime": "image/png",
+      "format": "PNG",
+      "bytes": 32608,
+      "width": 120,
+      "height": 167,
+      "frames": 1,
+      "name": "b1ad7d396bb4.png",
+      "source": "path",
+      "path": "docs/refs/ai/gen/_uploads/b1ad7d396bb4.png"
+    }
+  ],
+  "batch": "b-20261203-141450-rszu",
+  "variant": 1,
+  "usage": {
+    "input_images": 2,
+    "generated_images": 1,
+    "output_tokens": 16428,
+    "total_tokens": 16428
+  },
+  "elapsed_ms": 0,
+  "fake": false,
+  "image": {
+    "path": "docs/refs/ai/gen/20261203-141450-22b1df/raw.png",
+    "thumb": "docs/refs/ai/gen/20261203-141450-22b1df/thumb.jpg",
+    "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/600aba30c11b984836307d3b2f6a7da15b34bc048094872697120/Image/2110669808/021796278490840cb43b51ad7a6f2b3d703638489b11c03aba006.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261203T061505Z&X-Tos-Expires=86400&X-Tos-Signature=079c757d78cd5f1f8a9e3f34cadb3e1dee41244f8690bbc0e16109de0508b517&X-Tos-SignedHeaders=host",
+    "size": "2368x1776",
+    "output_format": "png"
+  },
+  "error": null,
+  "request": {
+    "model": "doubao-seedream-5-5-flash",
+    "prompt": "图1为起始帧，图2为终止帧，给中间生成一些中间的衔接帧，不同帧之间用白色方框隔开，人物边缘要有一圈黑色描边",
+    "response_format": "url",
+    "size": "2K",
+    "watermark": false,
+    "stream": false,
+    "image": [
+      "<data-uri>",
+      "<data-uri>"
+    ]
+  }
+}

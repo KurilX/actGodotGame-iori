@@ -1,0 +1,356 @@
+{
+  "entries": [
+    {
+      "id": "20261201-170411-437871",
+      "ts": "2026-12-01T17:04:11+08:00",
+      "ok": true,
+      "model": "doubao-seedream-5-5-flash",
+      "size": "2K",
+      "watermark": false,
+      "seed": null,
+      "prompt": "图1为人设图，图2为动作参考关键帧，逐帧绘制一下，每个用白色方格隔开，姿势动作参考图2",
+      "note": "",
+      "refs": [
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 743903,
+          "width": 793,
+          "height": 1664,
+          "frames": 1,
+          "name": "0438d4a6a55e.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/0438d4a6a55e.png"
+        },
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 220931,
+          "width": 806,
+          "height": 450,
+          "frames": 1,
+          "name": "4cee7e605084.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/4cee7e605084.png"
+        }
+      ],
+      "usage": {
+        "input_images": 2,
+        "generated_images": 1,
+        "output_tokens": 16224,
+        "total_tokens": 16224
+      },
+      "elapsed_ms": 29213,
+      "fake": false,
+      "image": {
+        "path": "docs/refs/ai/gen/20261201-170411-437871/raw.png",
+        "thumb": "docs/refs/ai/gen/20261201-170411-437871/thumb.jpg",
+        "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/fbb4713846288e5252dc3f8366f78c6dcc6d35084158511697120/Image/2110669808/02179611585148053d6ccd6c87f6638f3cd2525e8826483174bbf.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261201T090437Z&X-Tos-Expires=86400&X-Tos-Signature=a38e44363f0b013d0075e1c6a1c183cc0d95e8708d921f0f1ff28425c2697d81&X-Tos-SignedHeaders=host",
+        "size": "2496x1664",
+        "output_format": "png"
+      },
+      "error": null,
+      "promoted": {
+        "at": "2026-12-02T10:32:15+08:00",
+        "path": "docs/refs/ai/gen/20261201-170411-437871/raw.png",
+        "prompt": "图1为人设图，图2为动作参考关键帧，逐帧绘制一下，每个用白色方格隔开，姿势动作参考图2"
+      }
+    },
+    {
+      "id": "20261202-171754-d6c27d",
+      "ts": "2026-12-02T17:17:54+08:00",
+      "ok": true,
+      "model": "doubao-seedream-5-5-flash",
+      "size": "2K",
+      "watermark": false,
+      "seed": null,
+      "prompt": "图1为动作参考关键帧，图2为人设图，逐帧绘制一下，每个用白色方格隔开，姿势动作参考图1",
+      "note": "",
+      "refs": [
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 220531,
+          "width": 797,
+          "height": 450,
+          "frames": 1,
+          "name": "30d51dd4ec61.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/30d51dd4ec61.png"
+        },
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 114000,
+          "width": 153,
+          "height": 459,
+          "frames": 1,
+          "name": "52dda27ca27a.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/52dda27ca27a.png"
+        }
+      ],
+      "usage": {
+        "input_images": 2,
+        "generated_images": 1,
+        "output_tokens": 16224,
+        "total_tokens": 16224
+      },
+      "elapsed_ms": 25181,
+      "fake": false,
+      "image": {
+        "path": "docs/refs/ai/gen/20261202-171754-d6c27d/raw.png",
+        "thumb": "docs/refs/ai/gen/20261202-171754-d6c27d/thumb.jpg",
+        "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/38032ac3238495de6d4d8fe5d1899ca53bd303329470302697120/Image/2110669808/021796203074923303db35ac9981d5ef8d4d6ed5948323ca23083.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261202T091815Z&X-Tos-Expires=86400&X-Tos-Signature=05fdd943e015da4cdd2b11ae671e0c8bba1bcc55a018b81420940f054304f478&X-Tos-SignedHeaders=host",
+        "size": "2496x1664",
+        "output_format": "png"
+      },
+      "error": null,
+      "promoted": {
+        "at": "2026-12-02T17:23:15+08:00",
+        "path": "docs/refs/ai/gen/20261202-171754-d6c27d/raw.png",
+        "prompt": "图1为动作参考关键帧，图2为人设图，逐帧绘制一下，每个用白色方格隔开，姿势动作参考图1"
+      }
+    },
+    {
+      "id": "20261203-133021-95267a",
+      "ts": "2026-12-03T13:30:21+08:00",
+      "ok": true,
+      "model": "doubao-seedream-5-5-flash",
+      "size": "2K",
+      "watermark": false,
+      "seed": null,
+      "prompt": "用火柴人生成一个单手剑，轻攻击一次的动画关键帧，8帧，直接给我参考图",
+      "note": "",
+      "refs": [],
+      "usage": {
+        "input_images": 0,
+        "generated_images": 1,
+        "output_tokens": 17424,
+        "total_tokens": 17424
+      },
+      "elapsed_ms": 23875,
+      "fake": false,
+      "image": {
+        "path": "docs/refs/ai/gen/20261203-133021-95267a/raw.png",
+        "thumb": "docs/refs/ai/gen/20261203-133021-95267a/thumb.jpg",
+        "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/42b02320a897446ddfd649d9f68313471a835b861228572697120/Image/2110669808/021796275822168b538a17431386f9d946dfdd644798a02320b24.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261203T053042Z&X-Tos-Expires=86400&X-Tos-Signature=8606fd281aa1d2fe9f69c91914d46fe449da334707a59ad5df67a581979f4e19&X-Tos-SignedHeaders=host",
+        "size": "2816x1584",
+        "output_format": "png"
+      },
+      "error": null
+    },
+    {
+      "id": "20261203-141406-d0833c",
+      "ts": "2026-12-03T14:14:06+08:00",
+      "ok": true,
+      "model": "doubao-seedream-5-5-flash",
+      "size": "2K",
+      "watermark": false,
+      "seed": null,
+      "prompt": "图1为起始帧，图2为终止帧，不同帧之间用白色方框隔开，人物边缘要有一圈黑色描边",
+      "note": "",
+      "refs": [
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 30198,
+          "width": 113,
+          "height": 163,
+          "frames": 1,
+          "name": "e6f8413e295e.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/e6f8413e295e.png"
+        },
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 32608,
+          "width": 120,
+          "height": 167,
+          "frames": 1,
+          "name": "b1ad7d396bb4.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/b1ad7d396bb4.png"
+        }
+      ],
+      "batch": "b-20261203-141406-bm27",
+      "variant": 2,
+      "usage": {
+        "input_images": 2,
+        "generated_images": 1,
+        "output_tokens": 16464,
+        "total_tokens": 16464
+      },
+      "elapsed_ms": 18811,
+      "fake": false,
+      "image": {
+        "path": "docs/refs/ai/gen/20261203-141406-d0833c/raw.png",
+        "thumb": "docs/refs/ai/gen/20261203-141406-d0833c/thumb.jpg",
+        "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/bdf7c20b96c6cfbcae930bbaa5f07c8abc8608938644872697120/Image/2110669808/0217962784468398068cba8c70f5aabb039eacbfc6c69b02c7fdb.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261203T061421Z&X-Tos-Expires=86400&X-Tos-Signature=c443529d8bf7cb0b6920dafb1ea4a7d88246a990dcfd9c229f14f8b48c358651&X-Tos-SignedHeaders=host",
+        "size": "3136x1344",
+        "output_format": "png"
+      },
+      "error": null
+    },
+    {
+      "id": "20261203-141406-fd6b9f",
+      "ts": "2026-12-03T14:14:06+08:00",
+      "ok": true,
+      "model": "doubao-seedream-5-5-flash",
+      "size": "2K",
+      "watermark": false,
+      "seed": null,
+      "prompt": "图1为起始帧，图2为终止帧，不同帧之间用白色方框隔开，人物边缘要有一圈黑色描边",
+      "note": "",
+      "refs": [
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 30198,
+          "width": 113,
+          "height": 163,
+          "frames": 1,
+          "name": "e6f8413e295e.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/e6f8413e295e.png"
+        },
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 32608,
+          "width": 120,
+          "height": 167,
+          "frames": 1,
+          "name": "b1ad7d396bb4.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/b1ad7d396bb4.png"
+        }
+      ],
+      "batch": "b-20261203-141406-bm27",
+      "variant": 1,
+      "usage": {
+        "input_images": 2,
+        "generated_images": 1,
+        "output_tokens": 16224,
+        "total_tokens": 16224
+      },
+      "elapsed_ms": 20039,
+      "fake": false,
+      "image": {
+        "path": "docs/refs/ai/gen/20261203-141406-fd6b9f/raw.png",
+        "thumb": "docs/refs/ai/gen/20261203-141406-fd6b9f/thumb.jpg",
+        "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/1b34999fc963237cd797c26f624fb326a650b8838644872697120/Image/2110669808/0217962784468388b056a623bf426f62c797dc732369cf99943b1.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261203T061423Z&X-Tos-Expires=86400&X-Tos-Signature=31e5e3d18a91b279860ee0615908b764805069a2ee2b974ec0afefd942bb43d7&X-Tos-SignedHeaders=host",
+        "size": "2496x1664",
+        "output_format": "png"
+      },
+      "error": null
+    },
+    {
+      "id": "20261203-141450-22b1df",
+      "ts": "2026-12-03T14:14:50+08:00",
+      "ok": true,
+      "model": "doubao-seedream-5-5-flash",
+      "size": "2K",
+      "watermark": false,
+      "seed": null,
+      "prompt": "图1为起始帧，图2为终止帧，给中间生成一些中间的衔接帧，不同帧之间用白色方框隔开，人物边缘要有一圈黑色描边",
+      "note": "",
+      "refs": [
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 30198,
+          "width": 113,
+          "height": 163,
+          "frames": 1,
+          "name": "e6f8413e295e.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/e6f8413e295e.png"
+        },
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 32608,
+          "width": 120,
+          "height": 167,
+          "frames": 1,
+          "name": "b1ad7d396bb4.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/b1ad7d396bb4.png"
+        }
+      ],
+      "batch": "b-20261203-141450-rszu",
+      "variant": 1,
+      "usage": {
+        "input_images": 2,
+        "generated_images": 1,
+        "output_tokens": 16428,
+        "total_tokens": 16428
+      },
+      "elapsed_ms": 20734,
+      "fake": false,
+      "image": {
+        "path": "docs/refs/ai/gen/20261203-141450-22b1df/raw.png",
+        "thumb": "docs/refs/ai/gen/20261203-141450-22b1df/thumb.jpg",
+        "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/600aba30c11b984836307d3b2f6a7da15b34bc048094872697120/Image/2110669808/021796278490840cb43b51ad7a6f2b3d703638489b11c03aba006.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261203T061505Z&X-Tos-Expires=86400&X-Tos-Signature=079c757d78cd5f1f8a9e3f34cadb3e1dee41244f8690bbc0e16109de0508b517&X-Tos-SignedHeaders=host",
+        "size": "2368x1776",
+        "output_format": "png"
+      },
+      "error": null
+    },
+    {
+      "id": "20261203-141450-99654b",
+      "ts": "2026-12-03T14:14:50+08:00",
+      "ok": true,
+      "model": "doubao-seedream-5-5-flash",
+      "size": "2K",
+      "watermark": false,
+      "seed": null,
+      "prompt": "图1为起始帧，图2为终止帧，给中间生成一些中间的衔接帧，不同帧之间用白色方框隔开，人物边缘要有一圈黑色描边",
+      "note": "",
+      "refs": [
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 30198,
+          "width": 113,
+          "height": 163,
+          "frames": 1,
+          "name": "e6f8413e295e.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/e6f8413e295e.png"
+        },
+        {
+          "mime": "image/png",
+          "format": "PNG",
+          "bytes": 32608,
+          "width": 120,
+          "height": 167,
+          "frames": 1,
+          "name": "b1ad7d396bb4.png",
+          "source": "path",
+          "path": "docs/refs/ai/gen/_uploads/b1ad7d396bb4.png"
+        }
+      ],
+      "batch": "b-20261203-141450-rszu",
+      "variant": 2,
+      "usage": {
+        "input_images": 2,
+        "generated_images": 1,
+        "output_tokens": 16224,
+        "total_tokens": 16224
+      },
+      "elapsed_ms": 25271,
+      "fake": false,
+      "image": {
+        "path": "docs/refs/ai/gen/20261203-141450-99654b/raw.png",
+        "thumb": "docs/refs/ai/gen/20261203-141450-99654b/thumb.jpg",
+        "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/c62e922140bf4cdfebbfacf6a1e996e97b07cf748094872697120/Image/2110669808/021796278490847fc70b79e699e1a6fcafbbefdc4fb041229e26c.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261203T061513Z&X-Tos-Expires=86400&X-Tos-Signature=a455fb9b90a6dfe8eae70d51558cdcf2769ddacb4e9f5429680cedc434abf717&X-Tos-SignedHeaders=host",
+        "size": "2496x1664",
+        "output_format": "png"
+      },
+      "error": null
+    }
+  ]
+}

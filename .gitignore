@@ -60,3 +60,8 @@ tools/.*.log
 .claude/
 .codebuddy/
 .zcode/
+
+# separate repo (art QA tooling) - has its own .git
+artqa/
+# ark-gen --fake output (synthetic test images, regenerable)
+docs/refs/ai/gen_fake/

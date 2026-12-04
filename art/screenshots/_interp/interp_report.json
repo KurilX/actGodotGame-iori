@@ -1,0 +1,86 @@
+{
+  "atk1": {
+    "plan": [
+      {
+        "from": 0,
+        "to": 1,
+        "iou": 0.144,
+        "method": "flow",
+        "inserted": 2
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "iou": 0.442,
+        "method": "dissolve",
+        "inserted": 1
+      }
+    ],
+    "frames_in": 3,
+    "frames_out": 6,
+    "gif": "art\\screenshots\\_interp\\interp_atk1.gif"
+  },
+  "atk2": {
+    "plan": [
+      {
+        "from": 0,
+        "to": 1,
+        "iou": 0.308,
+        "method": "dissolve",
+        "inserted": 1
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "iou": 0.31,
+        "method": "dissolve",
+        "inserted": 1
+      }
+    ],
+    "frames_in": 3,
+    "frames_out": 5,
+    "gif": "art\\screenshots\\_interp\\interp_atk2.gif"
+  },
+  "atk3": {
+    "plan": [
+      {
+        "from": 0,
+        "to": 1,
+        "iou": 0.29,
+        "method": "flow",
+        "inserted": 2
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "iou": 0.212,
+        "method": "flow",
+        "inserted": 2
+      }
+    ],
+    "frames_in": 3,
+    "frames_out": 7,
+    "gif": "art\\screenshots\\_interp\\interp_atk3.gif"
+  },
+  "atk4": {
+    "plan": [
+      {
+        "from": 0,
+        "to": 1,
+        "iou": 0.301,
+        "method": "dissolve",
+        "inserted": 1
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "iou": 0.306,
+        "method": "dissolve",
+        "inserted": 1
+      }
+    ],
+    "frames_in": 3,
+    "frames_out": 5,
+    "gif": "art\\screenshots\\_interp\\interp_atk4.gif"
+  }
+}

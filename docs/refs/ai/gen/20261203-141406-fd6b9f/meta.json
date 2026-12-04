@@ -1,0 +1,65 @@
+{
+  "id": "20261203-141406-fd6b9f",
+  "ts": "2026-12-03T14:14:06+08:00",
+  "ok": true,
+  "model": "doubao-seedream-5-5-flash",
+  "size": "2K",
+  "watermark": false,
+  "seed": null,
+  "prompt": "图1为起始帧，图2为终止帧，不同帧之间用白色方框隔开，人物边缘要有一圈黑色描边",
+  "note": "",
+  "refs": [
+    {
+      "mime": "image/png",
+      "format": "PNG",
+      "bytes": 30198,
+      "width": 113,
+      "height": 163,
+      "frames": 1,
+      "name": "e6f8413e295e.png",
+      "source": "path",
+      "path": "docs/refs/ai/gen/_uploads/e6f8413e295e.png"
+    },
+    {
+      "mime": "image/png",
+      "format": "PNG",
+      "bytes": 32608,
+      "width": 120,
+      "height": 167,
+      "frames": 1,
+      "name": "b1ad7d396bb4.png",
+      "source": "path",
+      "path": "docs/refs/ai/gen/_uploads/b1ad7d396bb4.png"
+    }
+  ],
+  "batch": "b-20261203-141406-bm27",
+  "variant": 1,
+  "usage": {
+    "input_images": 2,
+    "generated_images": 1,
+    "output_tokens": 16224,
+    "total_tokens": 16224
+  },
+  "elapsed_ms": 0,
+  "fake": false,
+  "image": {
+    "path": "docs/refs/ai/gen/20261203-141406-fd6b9f/raw.png",
+    "thumb": "docs/refs/ai/gen/20261203-141406-fd6b9f/thumb.jpg",
+    "remote_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedream-5-5/1b34999fc963237cd797c26f624fb326a650b8838644872697120/Image/2110669808/0217962784468388b056a623bf426f62c797dc732369cf99943b1.png?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=(credential removed)-beijing%2Ftos%2Frequest&X-Tos-Date=20261203T061423Z&X-Tos-Expires=86400&X-Tos-Signature=31e5e3d18a91b279860ee0615908b764805069a2ee2b974ec0afefd942bb43d7&X-Tos-SignedHeaders=host",
+    "size": "2496x1664",
+    "output_format": "png"
+  },
+  "error": null,
+  "request": {
+    "model": "doubao-seedream-5-5-flash",
+    "prompt": "图1为起始帧，图2为终止帧，不同帧之间用白色方框隔开，人物边缘要有一圈黑色描边",
+    "response_format": "url",
+    "size": "2K",
+    "watermark": false,
+    "stream": false,
+    "image": [
+      "<data-uri>",
+      "<data-uri>"
+    ]
+  }
+}

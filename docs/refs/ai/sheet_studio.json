@@ -1,0 +1,369 @@
+{
+  "version": 1,
+  "sheet": "docs/refs/ai/gen/20261202-171754-d6c27d/raw.png",
+  "id": "20261202-171754-d6c27d",
+  "fps": 12,
+  "target": {
+    "grid": 290,
+    "grid_h": 287,
+    "cx": 145,
+    "foot": 285,
+    "base_scale": 1,
+    "size_mode": "native",
+    "edge": "repaint2",
+    "downsample": "mode_q8",
+    "palette_k": 0
+  },
+  "groups": [
+    {
+      "name": "atk1",
+      "loop": true,
+      "frames": [
+        {
+          "rect": [
+            5,
+            84,
+            323,
+            356
+          ],
+          "srcIndex": 0,
+          "hold": 3,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            333,
+            84,
+            629,
+            356
+          ],
+          "srcIndex": 1,
+          "hold": 2,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            639,
+            84,
+            935,
+            356
+          ],
+          "srcIndex": 2,
+          "hold": 2,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            945,
+            84,
+            1242,
+            356
+          ],
+          "srcIndex": 3,
+          "hold": 2,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1252,
+            84,
+            1548,
+            356
+          ],
+          "srcIndex": 4,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1558,
+            84,
+            1854,
+            356
+          ],
+          "srcIndex": 5,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        }
+      ]
+    },
+    {
+      "name": "atk2",
+      "loop": true,
+      "frames": [
+        {
+          "rect": [
+            5,
+            497,
+            323,
+            770
+          ],
+          "srcIndex": 6,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            333,
+            497,
+            629,
+            770
+          ],
+          "srcIndex": 7,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            639,
+            497,
+            935,
+            770
+          ],
+          "srcIndex": 8,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            945,
+            497,
+            1242,
+            770
+          ],
+          "srcIndex": 9,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1252,
+            497,
+            1548,
+            770
+          ],
+          "srcIndex": 10,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        }
+      ]
+    },
+    {
+      "name": "atk3",
+      "loop": true,
+      "frames": [
+        {
+          "rect": [
+            5,
+            904,
+            323,
+            1179
+          ],
+          "srcIndex": 11,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            333,
+            904,
+            629,
+            1179
+          ],
+          "srcIndex": 12,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            639,
+            904,
+            935,
+            1179
+          ],
+          "srcIndex": 13,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            945,
+            904,
+            1242,
+            1179
+          ],
+          "srcIndex": 14,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1252,
+            904,
+            1548,
+            1179
+          ],
+          "srcIndex": 15,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1558,
+            904,
+            1854,
+            1179
+          ],
+          "srcIndex": 16,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1864,
+            904,
+            2160,
+            1179
+          ],
+          "srcIndex": 17,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        }
+      ]
+    },
+    {
+      "name": "atk4",
+      "loop": true,
+      "frames": [
+        {
+          "rect": [
+            5,
+            1313,
+            323,
+            1588
+          ],
+          "srcIndex": 18,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            333,
+            1313,
+            629,
+            1588
+          ],
+          "srcIndex": 19,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            639,
+            1313,
+            935,
+            1588
+          ],
+          "srcIndex": 20,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            945,
+            1313,
+            1242,
+            1588
+          ],
+          "srcIndex": 21,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1252,
+            1313,
+            1548,
+            1588
+          ],
+          "srcIndex": 22,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1558,
+            1313,
+            1854,
+            1588
+          ],
+          "srcIndex": 23,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        {
+          "rect": [
+            1864,
+            1313,
+            2160,
+            1588
+          ],
+          "srcIndex": 24,
+          "hold": 1,
+          "scale": 1,
+          "offsetX": 0,
+          "offsetY": 0
+        }
+      ]
+    }
+  ],
+  "savedAt": "2026-12-02T10:32:55.612Z"
+}

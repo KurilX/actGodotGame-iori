@@ -1,0 +1,122 @@
+{
+  "atk1": {
+    "fps": 12.0,
+    "speed": 12.0,
+    "loop": true,
+    "frames": [
+      {
+        "index": 0,
+        "file": "atk1_0.png",
+        "hold": 3,
+        "duration": 3.0,
+        "ms": 250.0
+      },
+      {
+        "index": 1,
+        "file": "atk1_1.png",
+        "hold": 1,
+        "duration": 1.0,
+        "ms": 83.3
+      },
+      {
+        "index": 2,
+        "file": "atk1_2.png",
+        "hold": 2,
+        "duration": 2.0,
+        "ms": 166.7
+      }
+    ],
+    "total_ticks": 6,
+    "total_ms": 500.0
+  },
+  "atk2": {
+    "fps": 12.0,
+    "speed": 12.0,
+    "loop": true,
+    "frames": [
+      {
+        "index": 0,
+        "file": "atk2_0.png",
+        "hold": 3,
+        "duration": 3.0,
+        "ms": 250.0
+      },
+      {
+        "index": 1,
+        "file": "atk2_1.png",
+        "hold": 1,
+        "duration": 1.0,
+        "ms": 83.3
+      },
+      {
+        "index": 2,
+        "file": "atk2_2.png",
+        "hold": 2,
+        "duration": 2.0,
+        "ms": 166.7
+      }
+    ],
+    "total_ticks": 6,
+    "total_ms": 500.0
+  },
+  "atk3": {
+    "fps": 12.0,
+    "speed": 12.0,
+    "loop": true,
+    "frames": [
+      {
+        "index": 0,
+        "file": "atk3_0.png",
+        "hold": 3,
+        "duration": 3.0,
+        "ms": 250.0
+      },
+      {
+        "index": 1,
+        "file": "atk3_1.png",
+        "hold": 1,
+        "duration": 1.0,
+        "ms": 83.3
+      },
+      {
+        "index": 2,
+        "file": "atk3_2.png",
+        "hold": 2,
+        "duration": 2.0,
+        "ms": 166.7
+      }
+    ],
+    "total_ticks": 6,
+    "total_ms": 500.0
+  },
+  "atk4": {
+    "fps": 12.0,
+    "speed": 12.0,
+    "loop": true,
+    "frames": [
+      {
+        "index": 0,
+        "file": "atk4_0.png",
+        "hold": 3,
+        "duration": 3.0,
+        "ms": 250.0
+      },
+      {
+        "index": 1,
+        "file": "atk4_1.png",
+        "hold": 1,
+        "duration": 1.0,
+        "ms": 83.3
+      },
+      {
+        "index": 2,
+        "file": "atk4_2.png",
+        "hold": 2,
+        "duration": 2.0,
+        "ms": 166.7
+      }
+    ],
+    "total_ticks": 6,
+    "total_ms": 500.0
+  }
+}

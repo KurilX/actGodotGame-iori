@@ -1,0 +1,176 @@
+{
+ "cellSize": [
+  32,
+  32
+ ],
+ "bandPx": 6,
+ "seed": 7,
+ "diagonals": {
+  "mask5": "connected",
+  "mask10": "connected"
+ },
+ "tiles": [
+  {
+   "mask": 0,
+   "rect": [
+    0,
+    0,
+    32,
+    32
+   ],
+   "bPixels": 0
+  },
+  {
+   "mask": 1,
+   "rect": [
+    32,
+    0,
+    32,
+    32
+   ],
+   "bPixels": 247
+  },
+  {
+   "mask": 2,
+   "rect": [
+    64,
+    0,
+    32,
+    32
+   ],
+   "bPixels": 233
+  },
+  {
+   "mask": 3,
+   "rect": [
+    96,
+    0,
+    32,
+    32
+   ],
+   "bPixels": 528
+  },
+  {
+   "mask": 4,
+   "rect": [
+    0,
+    32,
+    32,
+    32
+   ],
+   "bPixels": 218
+  },
+  {
+   "mask": 5,
+   "rect": [
+    32,
+    32,
+    32,
+    32
+   ],
+   "bPixels": 684
+  },
+  {
+   "mask": 6,
+   "rect": [
+    64,
+    32,
+    32,
+    32
+   ],
+   "bPixels": 538
+  },
+  {
+   "mask": 7,
+   "rect": [
+    96,
+    32,
+    32,
+    32
+   ],
+   "bPixels": 812
+  },
+  {
+   "mask": 8,
+   "rect": [
+    0,
+    64,
+    32,
+    32
+   ],
+   "bPixels": 255
+  },
+  {
+   "mask": 9,
+   "rect": [
+    32,
+    64,
+    32,
+    32
+   ],
+   "bPixels": 596
+  },
+  {
+   "mask": 10,
+   "rect": [
+    64,
+    64,
+    32,
+    32
+   ],
+   "bPixels": 681
+  },
+  {
+   "mask": 11,
+   "rect": [
+    96,
+    64,
+    32,
+    32
+   ],
+   "bPixels": 853
+  },
+  {
+   "mask": 12,
+   "rect": [
+    0,
+    96,
+    32,
+    32
+   ],
+   "bPixels": 509
+  },
+  {
+   "mask": 13,
+   "rect": [
+    32,
+    96,
+    32,
+    32
+   ],
+   "bPixels": 858
+  },
+  {
+   "mask": 14,
+   "rect": [
+    64,
+    96,
+    32,
+    32
+   ],
+   "bPixels": 821
+  },
+  {
+   "mask": 15,
+   "rect": [
+    96,
+    96,
+    32,
+    32
+   ],
+   "bPixels": 1024
+  }
+ ],
+ "cornerAgreement": true,
+ "method": "corner_template_v1"
+}

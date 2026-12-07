@@ -69,12 +69,32 @@ _rmbg_sess = None
 _rmbg_lock = threading.Lock()
 
 
+def _thread_count() -> int:
+    """推理线程数：按实际核数来，不要硬编码。
+
+    本机 12 核实测 12 线程最快；但部署到 2 核服务器后，硬编码 12 会让
+    onnxruntime 起 12 个线程抢 2 个核，上下文切换把单帧拖到 20 秒
+    （本机同等模型只要 3-4 秒）。取 min(核数, 12)，并允许环境变量覆盖。
+    """
+    import os
+
+    env = (os.environ.get("MATTE_THREADS") or "").strip()
+    if env.isdigit() and int(env) > 0:
+        return int(env)
+    try:
+        import os as _os
+        cores = len(_os.sched_getaffinity(0))  # Linux 下更准（尊重 cgroup 限制）
+    except (AttributeError, OSError):
+        cores = os.cpu_count() or 4
+    return max(1, min(cores, 12))
+
+
 def _make_session(path: Path):
     import onnxruntime as ort
 
     opts = ort.SessionOptions()
-    # 实测 12 线程最快（本机 12 核）；线程给少了会慢一倍以上
-    opts.intra_op_num_threads = 12
+    n = _thread_count()
+    opts.intra_op_num_threads = n
     opts.inter_op_num_threads = 1
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])

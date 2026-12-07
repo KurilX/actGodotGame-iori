@@ -39,20 +39,34 @@ if [ "$ONLY" != "--only-frontend" ]; then
   /usr/bin/python3.11 -V
 
   say "Python 依赖"
-  # K 帧 / 帧表工作台需要 Pillow + numpy + scipy（形态学操作）；
-  # 生图工作台纯标准库；imageio-ffmpeg 自带静态 ffmpeg 二进制。
+  # 依赖清单必须和代码里真实 import 的一致 —— 少一个就是一个功能静默失效：
+  #   pillow        切图/合图（sheet_cutter, video_matte）
+  #   numpy         像素运算（同上）
+  #   scipy         形态学操作（ndimage）
+  #   onnxruntime   ★模型推理。漏了它，抠图会退回泛洪、模型精修直接报
+  #                 "No module named 'onnxruntime'" —— 页面不崩，但精修永远失败。
+  #   imageio-ffmpeg 自带静态 ffmpeg 二进制，不用系统包
   /usr/bin/python3.11 -m pip install --quiet --upgrade pip
   /usr/bin/python3.11 -m pip install --quiet --root-user-action=ignore \
-    pillow numpy scipy imageio-ffmpeg
+    pillow numpy scipy onnxruntime imageio-ffmpeg
   /usr/bin/python3.11 - <<'PY'
 import PIL, numpy, scipy
 print(f"  pillow {PIL.__version__}  numpy {numpy.__version__}  scipy {scipy.__version__}")
+try:
+    import onnxruntime as ort
+    print(f"  onnxruntime {ort.__version__}  providers={ort.get_available_providers()}")
+except Exception as exc:
+    print(f"  onnxruntime MISSING: {exc}  -> 模型精修会失败！")
 try:
     import imageio_ffmpeg
     print(f"  ffmpeg  {imageio_ffmpeg.get_ffmpeg_exe()}")
 except Exception as exc:
     print(f"  ffmpeg  MISSING: {exc}")
 PY
+  # 缺 onnxruntime 就别装作装好了：装不上就让部署失败，别让线上默默不能用
+  /usr/bin/python3.11 -c "import onnxruntime" 2>/dev/null || {
+    warn "onnxruntime 安装失败，模型精修不可用（会有详细报错）"
+  }
   ok "deps ready"
 fi
 

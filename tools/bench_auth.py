@@ -183,6 +183,10 @@ def preflight(handler) -> bool:
     if echo:
         hdrs = {
             "Access-Control-Allow-Origin": origin,
+            # 前端用 credentials:'include'（为了让 /__auth 的 Set-Cookie 生效），
+            # 浏览器就要求响应里必须显式写 true，且 Allow-Origin 不能是 *。
+            # 我们回显的是精确 origin（上面已校验在允许列表里），所以是安全的。
+            "Access-Control-Allow-Credentials": "true",
             "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
             "Access-Control-Allow-Headers":
                 "Content-Type, X-Access-Key, X-Requested-With",

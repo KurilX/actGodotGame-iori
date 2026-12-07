@@ -181,7 +181,7 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const state = { benches: [], timer: null, busy: false };
+const state = { benches: [], timer: null, busy: false, hasFull: false };
 let toastTimer = null;
 
 function toast(msg, isErr) {
@@ -309,6 +309,9 @@ async function toggleBench(b, btn) {
 async function loadFast() {
   try {
     const d = await api('/api/benches?fast=1');
+    // 竞态：fast 请求有时比完整请求更晚返回，直接覆盖会把已经拿到的
+    // http/ms 冲掉（卡片延迟就空了）。已经有完整数据时直接丢弃这份。
+    if (state.hasFull && (state.benches || []).length) return;
     state.benches = d.benches;
     state.root = d.root;
     render();
@@ -320,6 +323,7 @@ async function loadAll() {
     const d = await api('/api/benches');
     state.benches = d.benches;
     state.root = d.root || state.root;
+    state.hasFull = true;
     render();
   } catch (e) {
     toast('读取工作台状态失败：' + e.message, true);

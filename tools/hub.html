@@ -89,9 +89,14 @@
   .card .tag { font-size:10.5px; color:var(--dim2); margin-top:-4px; }
   .card p { font-size:11.5px; color:var(--dim); line-height:1.65; min-height:38px; }
   .card .foot { display:flex; align-items:center; gap:8px; margin-top:auto;
-                padding-top:10px; border-top:1px solid var(--line); }
-  .card .foot .spacer { flex:1; }
-  .card .addr { font-size:10px; color:var(--dim2); font-family:var(--mono); }
+                padding-top:10px; border-top:1px solid var(--line); flex-wrap:nowrap; }
+  .card .foot .spacer { flex:1 1 0; min-width:0; }
+  .card .addr { font-size:10px; color:var(--dim2); font-family:var(--mono);
+                white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+                flex:0 1 auto; min-width:0; }
+  /* 状态文字与按钮都不许被挤换行 —— 之前地址太长把「在线」「打开」压成了竖排 */
+  .card .foot .stateTxt { white-space:nowrap; flex:0 0 auto; }
+  .card .foot button { white-space:nowrap; flex:0 0 auto; }
 
   /* 状态点 */
   .dot { width:7px; height:7px; border-radius:50%; flex:0 0 auto;
@@ -103,7 +108,7 @@
   .dot.loading { background:var(--dim2); animation:pulse 1s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { opacity:.3; } 50% { opacity:1; } }
 
-  .stateTxt { font-size:10.5px; font-family:var(--mono); }
+  .stateTxt { font-size:10.5px; font-family:var(--mono); white-space:nowrap; }
   .stateTxt.ok { color:var(--ok); }
   .stateTxt.down { color:var(--err); }
   .stateTxt.hang { color:var(--hang); }

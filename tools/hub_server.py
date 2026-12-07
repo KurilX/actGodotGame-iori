@@ -44,9 +44,11 @@ HEALTH_TIMEOUT = 2.5
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_auth  # noqa: E402
 
-# 默认不锁：本机跑导航页不需要输密钥。
-# 服务器部署时通过环境变量 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开。
+# hub 自己的鉴权：默认关（导航页不花钱，不需要密钥）。
+# 但健康检查要探「设了密钥的工作台」（生图），所以另存一份内部密钥，
+# 不管自己锁不锁都要能带上 —— 否则生图卡永远显示 403 异常。
 GUARD = bench_auth.from_env(required=False)
+INTERNAL_KEY = (os.environ.get("WORKBENCH_KEY") or "").strip()
 
 # 公网模式（服务器部署）：卡片链接走 nginx 的 /bench/<id>/ 子路径，
 # 而不是 127.0.0.1:端口 —— 后者在访问者浏览器里指向他自己的机器。
@@ -131,8 +133,10 @@ def health_check(b: dict) -> dict:
     """
     url = f"http://127.0.0.1:{b['port']}{b['health']}"
     headers = {}
-    if GUARD.key_locked:
-        headers[bench_auth.HEADER_NAME] = GUARD.key
+    # 用内部密钥探活：有些工作台（生图）是设了密钥的，
+    # hub 自己不需要密钥，但探它时必须带，否则永远 403 → 显示「异常」。
+    if INTERNAL_KEY:
+        headers[bench_auth.HEADER_NAME] = INTERNAL_KEY
     t0 = time.time()
     try:
         req = urllib.request.Request(url, headers=headers)
@@ -383,12 +387,14 @@ def _arg(name, default=None):
 
 
 def main():
-    global GUARD
+    global GUARD, INTERNAL_KEY
     port = int(_arg("--port", 8760))
     host = _arg("--host", "127.0.0.1")
     GUARD = bench_auth.from_env(_arg("--access-key", "") or "",
                                 [x for x in (_arg("--allow-ip", "") or "").split(",") if x],
                                 required=False)
+    INTERNAL_KEY = (os.environ.get("WORKBENCH_KEY")
+                    or _arg("--access-key", "") or "").strip()
     srv = create_server(port, host)
     print(f"workbench hub: http://{host}:{port}/", flush=True)
     print(f"root: {ROOT}", flush=True)

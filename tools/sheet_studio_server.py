@@ -39,7 +39,7 @@ EXPORT_ROOT = ROOT / "docs/refs/ai/sheet_frames"
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 
 # 访问门卫：本机默认全开；服务器上用 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开
-GUARD = bench_auth.from_env()
+GUARD = bench_auth.from_env(required=False)
 
 # 已分析过的规格表缓存：path -> analyze_sheet 结果
 _ANALYZE_CACHE: dict[str, dict] = {}
@@ -410,7 +410,8 @@ def main():
     host = sys.argv[sys.argv.index("--host") + 1] if "--host" in sys.argv else "127.0.0.1"
     key = sys.argv[sys.argv.index("--access-key") + 1] if "--access-key" in sys.argv else ""
     allow = sys.argv[sys.argv.index("--allow-ip") + 1] if "--allow-ip" in sys.argv else ""
-    GUARD = bench_auth.from_env(key, [x for x in allow.split(",") if x])
+    GUARD = bench_auth.from_env(key, [x for x in allow.split(",") if x],
+                                required=False)
     # Windows: HTTPServer 默认 SO_REUSEADDR，两个进程能绑同一个端口，
     # 请求随机分发 —— 必须关掉，端口被占就直接失败。
     ThreadingHTTPServer.allow_reuse_address = False

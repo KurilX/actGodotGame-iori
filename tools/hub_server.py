@@ -46,7 +46,7 @@ import bench_auth  # noqa: E402
 
 # 默认不锁：本机跑导航页不需要输密钥。
 # 服务器部署时通过环境变量 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开。
-GUARD = bench_auth.from_env()
+GUARD = bench_auth.from_env(required=False)
 
 # 公网模式（服务器部署）：卡片链接走 nginx 的 /bench/<id>/ 子路径，
 # 而不是 127.0.0.1:端口 —— 后者在访问者浏览器里指向他自己的机器。
@@ -173,9 +173,15 @@ def bench_status(b: dict, with_health=True) -> dict:
     item["accent"] = bool(b.get("accent"))
     # 页面上的跳转地址。
     #   · 本机跑：直连各端口 127.0.0.1:xxxx
-    #   · 服务器跑：各工作台挂在 nginx 的 /bench/<dir>/ 子路径下，
-    #     用相对路径最稳（不用猜域名，也不怕隧道域名变）。
-    item["url"] = (f"/bench/{b.get('dir') or b['id']}/" if PUBLIC_MODE
+    #   · 公网部署：用**相对路径** `<dir>/`
+    #
+    # 为什么必须相对而不是 "/bench/<dir>/"：
+    #   服务器站的导航页在 /bench/，相对 kframe/ 正好是 /bench/kframe/；
+    #   GitHub Pages 的导航页在 /<repo>/workbench/，相对 kframe/ 是
+    #   /<repo>/workbench/kframe/。同一个字符串两种部署都对。
+    #   早先写死 "/bench/<dir>/"，Pages 上会解析成 https://<user>.github.io/bench/…，
+    #   直接 404（"There isn't a GitHub Pages site here"）。
+    item["url"] = (f"{b.get('dir') or b['id']}/" if PUBLIC_MODE
                    else f"http://127.0.0.1:{b['port']}/")
     if with_health:
         item["health"] = health_check(b)
@@ -381,7 +387,8 @@ def main():
     port = int(_arg("--port", 8760))
     host = _arg("--host", "127.0.0.1")
     GUARD = bench_auth.from_env(_arg("--access-key", "") or "",
-                                [x for x in (_arg("--allow-ip", "") or "").split(",") if x])
+                                [x for x in (_arg("--allow-ip", "") or "").split(",") if x],
+                                required=False)
     srv = create_server(port, host)
     print(f"workbench hub: http://{host}:{port}/", flush=True)
     print(f"root: {ROOT}", flush=True)

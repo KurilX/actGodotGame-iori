@@ -134,14 +134,28 @@ class Guard:
         return True, "ok"
 
 
-def from_env(default_key: str = "", default_allow=None) -> Guard:
-    """从环境变量构造：WORKBENCH_KEY / WORKBENCH_ALLOW_IPS（逗号分隔）。"""
-    key = (os.environ.get("WORKBENCH_KEY") or default_key or "").strip()
-    raw = os.environ.get("WORKBENCH_ALLOW_IPS")
+def from_env(default_key: str = "", default_allow=None,
+             required: bool = True) -> Guard:
+    """从环境变量构造：WORKBENCH_KEY / WORKBENCH_ALLOW_IPS / WORKBENCH_AUTH。
+
+    required=False 的进程（不花钱的工作台）默认不启用鉴权，除非显式
+    WORKBENCH_AUTH=1 打开 —— 这样「只有生图需要密钥」是默认行为，
+    而不是靠记得去删配置。
+    """
+    raw = os.environ.get("WORKBENCH_AUTH")
     if raw is None:
+        enabled = required
+    else:
+        enabled = raw.strip().lower() not in ("", "0", "false", "no", "off")
+    if not enabled:
+        return Guard()
+
+    key = (os.environ.get("WORKBENCH_KEY") or default_key or "").strip()
+    allow_raw = os.environ.get("WORKBENCH_ALLOW_IPS")
+    if allow_raw is None:
         allow = list(default_allow or [])
     else:
-        allow = [x for x in raw.replace(";", ",").split(",") if x.strip()]
+        allow = [x for x in allow_raw.replace(";", ",").split(",") if x.strip()]
     return Guard(key=key, allow=allow)
 
 

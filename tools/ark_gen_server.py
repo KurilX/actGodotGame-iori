@@ -1164,7 +1164,7 @@ def promoted_assets():
 
 FAKE = False
 # 访问门卫：本机默认全开；服务器上用 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开
-GUARD = bench_auth.from_env()
+GUARD = bench_auth.from_env(required=True)
 
 
 def create_server(port=8791, host="127.0.0.1", fake=False):
@@ -1195,7 +1195,8 @@ def main():
     parser.add_argument("--allow-ip", default="")
     args = parser.parse_args()
     GUARD = bench_auth.from_env(args.access_key,
-                                [x for x in args.allow_ip.split(",") if x])
+                                [x for x in args.allow_ip.split(",") if x],
+                                required=True)
     srv = create_server(args.port, args.host, args.fake)
     port = srv.server_address[1]
     print(f"ark gen workbench: http://{args.host}:{port}/", flush=True)

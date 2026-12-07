@@ -55,7 +55,7 @@ EXPORT_ROOT = AI_DIR / "kframes"
 DRAFT_PATH = AI_DIR / "kframe_draft.json"
 
 # 访问门卫：本机默认全开；服务器上用 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开
-GUARD = bench_auth.from_env()
+GUARD = bench_auth.from_env(required=False)
 
 VIDEO_EXT = (".mp4", ".webm", ".mov", ".m4v")
 # 暂存区上限：一整个素材本来也就几十帧，给到 240 足够，防止误存满
@@ -1038,7 +1038,8 @@ def main():
         host = sys.argv[sys.argv.index("--host") + 1]
     key = sys.argv[sys.argv.index("--access-key") + 1] if "--access-key" in sys.argv else ""
     allow = sys.argv[sys.argv.index("--allow-ip") + 1] if "--allow-ip" in sys.argv else ""
-    GUARD = bench_auth.from_env(key, [x for x in allow.split(",") if x])
+    GUARD = bench_auth.from_env(key, [x for x in allow.split(",") if x],
+                                required=False)
     srv = create_server(port, host)
     print(f"video k-frame workbench: http://{host}:{port}/", flush=True)
     print(f"export dir: {EXPORT_ROOT}", flush=True)

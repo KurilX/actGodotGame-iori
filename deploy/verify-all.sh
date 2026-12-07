@@ -22,26 +22,27 @@ for u in /bench/health /bench/ /bench/kframe/ /bench/arkgen/ /bench/sheet/ /benc
 done
 
 echo
-echo "=== 3. 鉴权：无密钥应 403 ==="
-for u in /bench/api/benches /bench/kframe/api/config /bench/arkgen/api/config; do
-  chk "无key $u" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 http://127.0.0.1$u)" "403"
+echo "=== 3. 鉴权范围：只有生图要密钥，其余公开 ==="
+for u in /bench/api/benches /bench/kframe/api/config /bench/sheet/api/layout /bench/align/api/manifest; do
+  chk "无key(应公开) $u" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 http://127.0.0.1$u)" "200"
 done
+chk "无key(应拦) /bench/arkgen/api/config" \
+  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 http://127.0.0.1/bench/arkgen/api/config)" "403"
 
 echo
-echo "=== 4. 鉴权：错误密钥应 403 ==="
-chk "错key /bench/api/benches" \
-  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H 'X-Access-Key: wrong' http://127.0.0.1/bench/api/benches)" "403"
+echo "=== 4. 鉴权：生图错误密钥应 403 ==="
+chk "错key /bench/arkgen/api/config" \
+  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H 'X-Access-Key: wrong' http://127.0.0.1/bench/arkgen/api/config)" "403"
 
 echo
-echo "=== 5. 鉴权：正确密钥应 200 ==="
-for u in /bench/api/benches /bench/kframe/api/config /bench/arkgen/api/config /bench/sheet/api/layout /bench/align/api/manifest; do
-  chk "带key $u" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Access-Key: $K" http://127.0.0.1$u)" "200"
-done
+echo "=== 5. 鉴权：生图正确密钥应 200 ==="
+chk "带key /bench/arkgen/api/config" \
+  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Access-Key: $K" http://127.0.0.1/bench/arkgen/api/config)" "200"
 
 echo
-echo "=== 6. 白名单：伪造 XFF 到外部 IP 应 403 ==="
-chk "XFF=8.8.8.8 直连 8760" \
-  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H 'X-Forwarded-For: 8.8.8.8' -H "X-Access-Key: $K" http://127.0.0.1:8760/api/benches)" "403"
+echo "=== 6. 白名单：伪造 XFF 到外部 IP 访问生图应 403 ==="
+chk "XFF=8.8.8.8 直连 8791" \
+  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H 'X-Forwarded-For: 8.8.8.8' -H "X-Access-Key: $K" http://127.0.0.1:8791/api/config)" "403"
 
 echo
 echo "=== 7. 业务数据（用 python 解析 JSON，不用 grep 猜）==="

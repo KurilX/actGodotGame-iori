@@ -119,10 +119,15 @@ if [ "$ONLY" != "--only-frontend" ]; then
   # 先 stop，等端口真空出来，再 start。
   for name in "${!MAP[@]}"; do systemctl stop "actgame-bench@$name" 2>/dev/null || true; done
   sleep 2
-  for port in "${MAP[@]}"; do
-    p="${port##*:}"
-    pid=$(ss -lntp 2>/dev/null | grep -E ":$p " | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
-    [ -n "${pid:-}" ] && kill -9 "$pid" 2>/dev/null || true
+  # 注意：本脚本是 set -euo pipefail，而 `pid=$(... grep ... | cut ...)` 在没有
+  # 匹配时整条管道返回 1，会直接把脚本打挂（这次 deploy 就死在这里）。
+  # 所以 pid 提取必须自带兜底，不能靠外层 || true。
+  for spec in "${MAP[@]}"; do
+    p="${spec##*:}"
+    pid=$( (ss -lntp 2>/dev/null || true) | grep -E ":$p " | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)
+    if [ -n "${pid:-}" ]; then
+      kill -9 "$pid" 2>/dev/null || true
+    fi
   done
   sleep 1
   for name in "${!MAP[@]}"; do

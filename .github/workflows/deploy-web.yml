@@ -157,7 +157,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - id: deployment
+
+      # deploy-pages 偶尔在「抓 artifact 元数据」这一步栽跟头，报
+      # "Fetching artifact metadata failed / No artifacts named github-pages"，
+      # 但同一时刻 gh api 明明能看到 artifact —— 是 GitHub 侧的瞬时抖动，
+      # 重跑就过。重试三次，避免一次抖动让整条流水线变红。
+      - name: Deploy to Pages (attempt 1)
+        id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Deploy to Pages (attempt 2)
+        if: steps.deployment.outcome != 'success'
+        id: deployment2
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Deploy to Pages (attempt 3)
+        if: steps.deployment.outcome != 'success' && steps.deployment2.outcome != 'success'
+        id: deployment3
         uses: actions/deploy-pages@v4
 
   # ---------- 4. 部署工作台到服务器 ----------

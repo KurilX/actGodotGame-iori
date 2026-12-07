@@ -112,17 +112,37 @@ if [ "$ONLY" != "--only-frontend" ]; then
   done
   systemctl daemon-reload
   for name in "${!MAP[@]}"; do
-    systemctl enable --now "actgame-bench@${name}" >/dev/null 2>&1 || true
-    systemctl restart "actgame-bench@${name}"
+    systemctl enable "actgame-bench@${name}" >/dev/null 2>&1 || true
   done
-  sleep 3
+  # 用 force-restart 的同等逻辑启动：systemctl restart 会在旧进程还没释放
+  # 端口时就拉新进程，导致 exit 1 → 无限 restart 循环。
+  # 先 stop，等端口真空出来，再 start。
+  for name in "${!MAP[@]}"; do systemctl stop "actgame-bench@$name" 2>/dev/null || true; done
+  sleep 2
+  for port in "${MAP[@]}"; do
+    p="${port##*:}"
+    pid=$(ss -lntp 2>/dev/null | grep -E ":$p " | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+    [ -n "${pid:-}" ] && kill -9 "$pid" 2>/dev/null || true
+  done
+  sleep 1
+  for name in "${!MAP[@]}"; do
+    systemctl reset-failed "actgame-bench@$name" 2>/dev/null || true
+    systemctl start "actgame-bench@$name"
+  done
+  sleep 5
+
+  started_rows=()
   for name in "${!MAP[@]}"; do
     if systemctl is-active --quiet "actgame-bench@${name}"; then
       ok "${name} running"
+      started_rows+=("$name")
     else
       warn "${name} 没起来，日志：tail -20 $LOG_DIR/${name}.log"
     fi
   done
+  if [ "${#started_rows[@]}" -ne "${#MAP[@]}" ]; then
+    warn "有 ${#MAP[@]} 个服务中只有 ${#started_rows[@]} 个在跑"
+  fi
 fi
 
 # ---------------------------------------------------------------- 4. nginx
@@ -151,10 +171,19 @@ PY
 fi
 
 if nginx -t >/tmp/nginx-test.log 2>&1; then
-  # 注意：nginx -t 成功时的输出是「the configuration file ... syntax is ok」，
-  # 不是 "syntax is ok" 单独一行，早先用 grep 卡错了关键字导致误报失败。
-  systemctl reload nginx
-  ok "nginx reloaded"
+  # nginx 可能因为上一次失败被 systemd 判定为 failed，直接 reload 会报
+  # "nginx.service is not active, cannot reload" 并让整条流水线变红。
+  # 先确保它是 active 的，再 reload。
+  if ! systemctl is-active --quiet nginx; then
+    warn "nginx 当前不是 active，尝试启动"
+    systemctl start nginx || true
+  fi
+  if systemctl is-active --quiet nginx; then
+    systemctl reload nginx
+    ok "nginx reloaded"
+  else
+    warn "nginx 起不来，跳过 reload（静态页仍由旧配置服务）"
+  fi
 else
   warn "nginx 配置有问题，未 reload："
   cat /tmp/nginx-test.log

@@ -45,6 +45,9 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bench_auth  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 KEY_FILE = ROOT / "tools" / "ark_key.txt"
 API = "https://ark.cn-beijing.volces.com/api/plan/v3/images/generations"
@@ -832,7 +835,18 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(length)
 
     # ---- GET ----
+    def do_OPTIONS(self):  # noqa: N802
+        # 浏览器跨域预检（GitHub Pages 版页面要打到服务器）。gate 内部答 204。
+        if not bench_auth.gate(self, GUARD):
+            return
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
     def do_GET(self):  # noqa: N802
+        if not bench_auth.gate(self, GUARD):
+            return
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         query = parse_qs(parsed.query)
@@ -898,6 +912,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- POST ----
     def do_POST(self):  # noqa: N802
+        if not bench_auth.gate(self, GUARD):
+            return
         path = unquote(urlparse(self.path).path)
         if path == "/api/upload":
             # 前端直接把原图字节 POST 上来，避免 data URI 撑大 33% 再塞进 JSON
@@ -1147,6 +1163,8 @@ def promoted_assets():
 
 
 FAKE = False
+# 访问门卫：本机默认全开；服务器上用 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开
+GUARD = bench_auth.from_env()
 
 
 def create_server(port=8791, host="127.0.0.1", fake=False):
@@ -1168,17 +1186,24 @@ def create_server(port=8791, host="127.0.0.1", fake=False):
 
 
 def main():
+    global GUARD
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8791)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--fake", action="store_true")
+    parser.add_argument("--access-key", default="")
+    parser.add_argument("--allow-ip", default="")
     args = parser.parse_args()
+    GUARD = bench_auth.from_env(args.access_key,
+                                [x for x in args.allow_ip.split(",") if x])
     srv = create_server(args.port, args.host, args.fake)
     port = srv.server_address[1]
     print(f"ark gen workbench: http://{args.host}:{port}/", flush=True)
     print(f"output dir: {OUT}", flush=True)
     print(f"mode: {'FAKE（不调用 API）' if args.fake else 'LIVE（消耗 plan 额度）'}", flush=True)
     print(f"key: {'found' if read_key() else 'MISSING'}", flush=True)
+    print(f"access: ip={'locked' if GUARD.ip_locked else 'open'}"
+          f" | key={'required' if GUARD.key_locked else 'open'}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

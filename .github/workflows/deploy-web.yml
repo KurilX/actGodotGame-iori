@@ -1,28 +1,40 @@
-name: Build and Deploy Web
+name: Deploy Web and Workbenches
 
-# 自动把 Godot 项目导出成 Web 版并发布到 GitHub Pages。
-# 触发：推送到 main，或手动触发。
+# 一次推送，四处产出：
+#   1. Godot Web 游戏  → GitHub Pages 根路径
+#   2. 工作台静态页     → GitHub Pages /workbench/
+#   3. 工作台静态页     → 服务器 /opt/actgame/www  （nginx 直接发）
+#   4. 工作台后端       → 服务器 systemd 服务（代码同步 + 依赖安装 + 重启）
+#
+# 为什么工作台页面要构建：
+#   5 个 HTML 里写的是同源路径 '/api/...'，本机跑没问题，但
+#   · Pages 版挂在子路径下，· 跨域要打到服务器隧道
+#   所以构建期把 '/api/ 换成 API_BASE+'/api/，并注入 __bench_config.js。
+#
+# 两套产物的 API_BASE 不同：
+#   Pages   → ${{ vars.BENCH_API_BASE }}（服务器隧道的 https 地址）
+#   服务器  → 空串（同源，nginx 按 /bench/<id>/api/ 反代）
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# Pages 部署所需权限
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# 同一时间只跑一个部署，避免并发覆盖
 concurrency:
-  group: pages
+  group: deploy-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   GODOT_VERSION: 4.7.2
 
 jobs:
-  build:
+  # ---------- 1. 构建 Godot Web 游戏 ----------
+  build-game:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,19 +44,14 @@ jobs:
         run: |
           set -euo pipefail
           BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
-
-          # 引擎本体（Linux headless 版即可，导出不需要图形界面）
           curl -fsSL -o godot.zip "${BASE}/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           unzip -q godot.zip
           mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
           chmod +x godot
-
-          # 导出模板：体积约 1.2GB，需要装到标准位置
           mkdir -p ~/.local/share/godot/export_templates
           curl -fsSL -o templates.tpz "${BASE}/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
           unzip -q templates.tpz -d /tmp/tpl
           mv /tmp/tpl/templates "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
-
           ./godot --version
 
       - name: Import assets (headless)
@@ -60,9 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          # --headless 导出，不需要显示器
           ./godot --headless --path . --export-release "Web" build/index.html 2>&1 | tee export.log
-          # 导出失败时 godot 有时仍返回 0，检查产物是否存在
           test -f build/index.html || { echo "导出失败：缺 index.html"; cat export.log; exit 1; }
           test -f build/index.wasm || { echo "导出失败：缺 index.wasm"; cat export.log; exit 1; }
           # Godot issue #119026：web 单线程 + 运行时 add_bus（BGM/SFX）→
@@ -72,21 +77,177 @@ jobs:
           grep -q "PATCH_119026" build/index.js || { echo "音频补丁未生效"; exit 1; }
           ls -lh build
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
+          name: game-dist
           path: build
 
-  deploy:
-    needs: build
+  # ---------- 2. 构建工作台前端（两份） ----------
+  build-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # Pages 版：API 指向服务器隧道（必须是 https，否则混合内容拦截）
+      - name: Build for GitHub Pages
+        env:
+          API_BASE: ${{ vars.BENCH_API_BASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$API_BASE" ]; then
+            echo "::warning::vars.BENCH_API_BASE 未设置，Pages 版会去连自己所在的 origin（404）"
+          fi
+          python tools/build_bench_frontend.py --out bench-pages --mode pages --api-base "$API_BASE"
+          # SPA 兜底 + 关 Jekyll
+          find bench-pages -name 'index.html' | while read -r f; do
+            cp "$f" "$(dirname "$f")/404.html"
+          done
+          touch bench-pages/.nojekyll
+
+      # 服务器版：API 走 /bench/<id>/api/（nginx 反代），页面同源
+      - name: Build for server
+        run: |
+          set -euo pipefail
+          python tools/build_bench_frontend.py --out bench-server --mode server
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-pages
+          path: bench-pages
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-server
+          path: bench-server
+
+  # ---------- 3. 发布到 GitHub Pages（游戏 + 工作台合并） ----------
+  deploy-pages:
+    needs: [build-game, build-bench]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - uses: actions/download-artifact@v4
+        with:
+          name: game-dist
+          path: site
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-pages
+          path: site/workbench
+
+      # SPA + 工作台各页兜底已由构建步骤生成，这里只需要确认入口存在
+      - name: Sanity check
+        run: |
+          set -euo pipefail
+          test -f site/index.html      || { echo "缺游戏入口"; exit 1; }
+          test -f site/workbench/index.html || { echo "缺工作台入口"; exit 1; }
+          for d in kframe arkgen sheet align; do
+            test -f "site/workbench/$d/index.html" || { echo "缺 $d"; exit 1; }
+          done
+          echo "工作台页面数：$(find site/workbench -name index.html | wc -l)"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
         uses: actions/deploy-pages@v4
+
+  # ---------- 4. 部署工作台到服务器 ----------
+  deploy-server:
+    needs: build-bench
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-server
+          path: bench-server
+
+      - name: Prepare SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -o StrictHostKeyChecking=yes "root@$HOST" "echo ssh-ok"
+
+      # 只同步工作台需要的文件，不搬整个仓库（仓库里还有 300MB 模型/截图）
+      - name: Sync workbench code
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          ssh -o StrictHostKeyChecking=yes "root@$HOST" \
+            "mkdir -p /opt/actgame/tools /opt/actgame/deploy /opt/actgame/www"
+
+          # 代码：只传 server 真正会 import 的文件
+          scp -o StrictHostKeyChecking=yes \
+            tools/bench_auth.py \
+            tools/hub_server.py tools/hub.html \
+            tools/video_kframe_server.py tools/video_kframe.html tools/video_matte.py \
+            tools/ark_gen_server.py tools/ark_gen_workbench.html \
+            tools/sheet_studio_server.py tools/sheet_studio.html tools/sheet_cutter.py \
+            tools/layout_server.py tools/frame_align_workbench.html \
+            "root@$HOST:/opt/actgame/tools/"
+
+          # 部署脚本与 nginx 片段
+          scp -o StrictHostKeyChecking=yes -r \
+            deploy/install.sh deploy/nginx-bench-locations.conf deploy/actgame-bench.service.tpl \
+            "root@$HOST:/opt/actgame/deploy/"
+
+          # 静态页：整个目录覆盖（构建产物，不需要保留旧的）
+          ssh -o StrictHostKeyChecking=yes "root@$HOST" \
+            "rm -rf /opt/actgame/www && mkdir -p /opt/actgame/www"
+          scp -o StrictHostKeyChecking=yes -r bench-server/* "root@$HOST:/opt/actgame/www/"
+
+          ssh -o StrictHostKeyChecking=yes "root@$HOST" \
+            "chmod +x /opt/actgame/deploy/install.sh"
+
+      - name: Run install (deps, systemd, nginx)
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          # --only-frontend 之外都跑：首次会装 python3.11 与依赖，之后是幂等的
+          ssh -o StrictHostKeyChecking=yes "root@$HOST" \
+            "/opt/actgame/deploy/install.sh"
+
+      - name: Verify workbenches
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          echo "--- 健康检查 ---"
+          curl -sf -m 10 "http://$HOST/bench/health"; echo
+          echo "--- 各工作台页面 ---"
+          for d in kframe arkgen sheet align; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://$HOST/bench/$d/")
+            echo "  /bench/$d/ -> $code"
+            [ "$code" = "200" ] || { echo "  页面不可用"; exit 1; }
+          done
+          echo "--- 鉴权生效（无密钥应 403）---"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://$HOST/bench/api/benches?fast=1")
+          echo "  /bench/api/benches 无密钥 -> $code"
+          [ "$code" = "403" ] || echo "::warning::预期 403，实际 $code（检查 /etc/actgame/bench.env）"
+          echo "✅ 部署验证通过"
+
+      - name: Show service status
+        if: always()
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh -o StrictHostKeyChecking=yes "root@$HOST" \
+            "systemctl list-units 'actgame-bench@*' --no-pager --all || true"

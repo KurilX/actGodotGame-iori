@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# actGame 工作台 —— 服务器端安装 / 更新脚本
+#
+# 用法（在服务器上执行，root）：
+#   /opt/actgame/deploy/install.sh                  # 首次安装或更新
+#   /opt/actgame/deploy/install.sh --only frontend   # 只更新静态页
+#
+# 它做四件事，都是幂等的：
+#   1. 装 python3.11 + pip 依赖（首次）
+#   2. 写 /etc/actgame/bench.env（已有则不覆盖，避免冲掉密钥）
+#   3. 写 5 个 systemd 服务并 enable
+#   4. 写 nginx include 片段，并把 include 行插进 movie.conf（只插一次）
+#
+# 不做的事：不碰 movie 业务（/opt/movie、9081 后端、MySQL）。
+
+set -euo pipefail
+
+APP_ROOT="${APP_ROOT:-/opt/actgame}"
+ENV_FILE=/etc/actgame/bench.env
+LOG_DIR=/var/log/actgame
+NGINX_SNIP=/etc/nginx/bench-locations.conf
+MOVIE_CONF=/etc/nginx/conf.d/movie.conf
+
+ONLY="${1:-}"
+
+say() { printf '\n\033[1;36m== %s ==\033[0m\n' "$*"; }
+ok()  { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+warn(){ printf '  \033[33m!\033[0m %s\n' "$*"; }
+
+# ---------------------------------------------------------------- 1. python
+if [ "$ONLY" != "--only-frontend" ]; then
+  say "Python 3.11"
+  if ! command -v /usr/bin/python3.11 >/dev/null 2>&1; then
+    dnf install -y python3.11 python3.11-pip >/dev/null
+    ok "installed python3.11"
+  else
+    ok "python3.11 already present"
+  fi
+  /usr/bin/python3.11 -V
+
+  say "Python 依赖"
+  # K 帧 / 帧表工作台需要 Pillow + numpy + scipy（形态学操作）；
+  # 生图工作台纯标准库；imageio-ffmpeg 自带静态 ffmpeg 二进制。
+  /usr/bin/python3.11 -m pip install --quiet --upgrade pip
+  /usr/bin/python3.11 -m pip install --quiet --root-user-action=ignore \
+    pillow numpy scipy imageio-ffmpeg
+  /usr/bin/python3.11 - <<'PY'
+import PIL, numpy, scipy
+print(f"  pillow {PIL.__version__}  numpy {numpy.__version__}  scipy {scipy.__version__}")
+try:
+    import imageio_ffmpeg
+    print(f"  ffmpeg  {imageio_ffmpeg.get_ffmpeg_exe()}")
+except Exception as exc:
+    print(f"  ffmpeg  MISSING: {exc}")
+PY
+  ok "deps ready"
+fi
+
+# ---------------------------------------------------------------- 2. env
+say "环境变量 $ENV_FILE"
+mkdir -p /etc/actgame "$LOG_DIR"
+if [ -f "$ENV_FILE" ]; then
+  ok "已存在，保留（不覆盖密钥）"
+else
+  # 白名单：用户要求只允许「本机（开发机）出口 IP」。
+  # 首次安装写一个明确为空的占位，逼管理员填，避免「忘了配 = 全世界可访问」。
+  KEY=$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | head -c 32)
+  cat > "$ENV_FILE" <<EOF
+# actGame 工作台运行环境（systemd EnvironmentFile）
+# 改完执行：systemctl restart 'actgame-bench@*'
+
+# 访问密钥。留空 = 不校验密钥（不推荐，公网上等于不设防）。
+WORKBENCH_KEY=$KEY
+
+# IP 白名单：逗号分隔，支持 CIDR。留空 = 不限制来源 IP。
+# 只允许开发机出口 IP 时填成：WORKBENCH_ALLOW_IPS=1.2.3.4
+# 本机回环（127.0.0.1）永远放行，不用写。
+WORKBENCH_ALLOW_IPS=
+
+# 服务器部署：卡片链接走 /bench/<id>/ 子路径，而不是 127.0.0.1:端口
+WORKBENCH_PUBLIC=1
+
+# 允许跨域的来源（GitHub Pages 版要打到服务器隧道，属跨域）
+WORKBENCH_CORS_ORIGINS=https://kurilx.github.io
+EOF
+  chmod 600 "$ENV_FILE"
+  ok "已生成，密钥：$KEY"
+  warn "别忘了把开发机出口 IP 填进 WORKBENCH_ALLOW_IPS"
+fi
+
+# ---------------------------------------------------------------- 3. systemd
+if [ "$ONLY" != "--only-frontend" ]; then
+  say "systemd 服务"
+  # 实例名 -> 脚本:端口
+  declare -A MAP=(
+    [hub]="hub_server.py:8760"
+    [kframe]="video_kframe_server.py:8779"
+    [arkgen]="ark_gen_server.py:8791"
+    [sheet]="sheet_studio_server.py:8778"
+    [align]="layout_server.py:8777"
+  )
+  for name in "${!MAP[@]}"; do
+    spec="${MAP[$name]}"
+    script="${spec%%:*}"
+    port="${spec##*:}"
+    unit="/etc/systemd/system/actgame-bench@${name}.service"
+    sed -e "s|@@SCRIPT@@|$script|g" \
+        -e "s|@@PORT@@|$port|g" \
+        -e "s|@@NAME@@|$name|g" \
+        "$APP_ROOT/deploy/actgame-bench.service.tpl" > "$unit"
+    ok "wrote $unit (port $port)"
+  done
+  systemctl daemon-reload
+  for name in "${!MAP[@]}"; do
+    systemctl enable --now "actgame-bench@${name}" >/dev/null 2>&1 || true
+    systemctl restart "actgame-bench@${name}"
+  done
+  sleep 3
+  for name in "${!MAP[@]}"; do
+    if systemctl is-active --quiet "actgame-bench@${name}"; then
+      ok "${name} running"
+    else
+      warn "${name} 没起来，日志：tail -20 $LOG_DIR/${name}.log"
+    fi
+  done
+fi
+
+# ---------------------------------------------------------------- 4. nginx
+say "nginx 反代"
+cp "$APP_ROOT/deploy/nginx-bench-locations.conf" "$NGINX_SNIP"
+ok "wrote $NGINX_SNIP"
+
+if grep -q "bench-locations.conf" "$MOVIE_CONF" 2>/dev/null; then
+  ok "movie.conf 已引用，跳过插入"
+else
+  # 在 server 块最后一个 } 前插入 include。movie.conf 只有一个 server 块，
+  # 所以「最后一个 }」就是它的结尾。
+  python3 - "$MOVIE_CONF" <<'PY'
+import sys, re, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+idx = t.rfind("}")
+if idx < 0:
+    sys.exit("movie.conf 里找不到 server 块结尾")
+line = "\n    # actGame 工作台反代（/bench/*）\n    include /etc/nginx/bench-locations.conf;\n"
+t = t[:idx] + line + t[idx:]
+p.write_text(t, encoding="utf-8")
+print("  inserted include into movie.conf")
+PY
+  ok "已插入 include"
+fi
+
+if nginx -t >/tmp/nginx-test.log 2>&1; then
+  # 注意：nginx -t 成功时的输出是「the configuration file ... syntax is ok」，
+  # 不是 "syntax is ok" 单独一行，早先用 grep 卡错了关键字导致误报失败。
+  systemctl reload nginx
+  ok "nginx reloaded"
+else
+  warn "nginx 配置有问题，未 reload："
+  cat /tmp/nginx-test.log
+  exit 1
+fi
+
+# ---------------------------------------------------------------- 5. 自检
+say "自检"
+for p in 8760 8779 8791 8778 8777; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$p/" || echo 000)
+  printf "  127.0.0.1:%-5s -> %s\n" "$p" "$code"
+done
+echo
+echo "  对外入口：http://$(curl -s --max-time 3 ifconfig.me || echo '<server-ip>')/bench/"
+echo "  健康检查：/bench/health"

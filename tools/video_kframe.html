@@ -1043,7 +1043,7 @@ async function doExport() {
         ${r.missing.length ? `<div style="color:var(--warn)">${r.missing.length} 帧无效已跳过：${r.missing.join(', ')}</div>` : ''}
       </div>
       <div style="margin:11px 0 8px;background:var(--sunken);border:1px solid var(--line2);padding:8px">
-        <img src="/api/export-file?dir=${encodeURIComponent(r.out)}&name=preview.png"
+        <img src="${API_BASE}/api/export-file?dir=${encodeURIComponent(r.out)}&name=preview.png"
              style="max-width:100%;display:block;margin:0 auto;image-rendering:pixelated" alt="">
       </div>
       <pre>${esc(JSON.stringify({ out: r.out, frames: r.frames.slice(0, 6), source_frames: r.source_frames }, null, 2))}</pre>`;

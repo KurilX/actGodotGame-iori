@@ -21,9 +21,15 @@ from urllib.parse import unquote, urlparse
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import bench_auth  # noqa: E402
+
 FRAMES = ROOT / "art/characters/ori/frames"
 LAYOUT = ROOT / "docs/refs/ai/frame_layout.json"
 EDITOR = ROOT / "tools/frame_align_workbench.html"
+
+# 访问门卫：本机默认全开；服务器上用 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开
+GUARD = bench_auth.from_env()
 
 FRAME_RE = re.compile(r"^ori_([a-z0-9]+)_(\d+)\.png$")
 ANIM_ORDER = [
@@ -45,7 +51,18 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     # ---------- GET ----------
+    def do_OPTIONS(self):  # noqa: N802
+        # 浏览器跨域预检（GitHub Pages 版页面要打到服务器）。gate 内部答 204。
+        if not bench_auth.gate(self, GUARD):
+            return
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
     def do_GET(self):
+        if not bench_auth.gate(self, GUARD):
+            return
         path = unquote(urlparse(self.path).path)
         if path in ("/", "/index.html"):
             if not EDITOR.exists():
@@ -78,6 +95,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- POST ----------
     def do_POST(self):
+        if not bench_auth.gate(self, GUARD):
+            return
         path = unquote(urlparse(self.path).path)
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
@@ -121,15 +140,22 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global GUARD
     port = 8777
     if "--port" in sys.argv:
         port = int(sys.argv[sys.argv.index("--port") + 1])
+    host = sys.argv[sys.argv.index("--host") + 1] if "--host" in sys.argv else "127.0.0.1"
+    key = sys.argv[sys.argv.index("--access-key") + 1] if "--access-key" in sys.argv else ""
+    allow = sys.argv[sys.argv.index("--allow-ip") + 1] if "--allow-ip" in sys.argv else ""
+    GUARD = bench_auth.from_env(key, [x for x in allow.split(",") if x])
     # Windows: HTTPServer 默认 SO_REUSEADDR，两个进程能绑同一个端口，
     # 请求随机分发 —— 必须关掉，端口被占就直接失败。
     ThreadingHTTPServer.allow_reuse_address = False
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"layout workbench: http://127.0.0.1:{port}/", flush=True)
+    srv = ThreadingHTTPServer((host, port), Handler)
+    print(f"layout workbench: http://{host}:{port}/", flush=True)
     print(f"layout file: {LAYOUT}", flush=True)
+    print(f"access: ip={'locked' if GUARD.ip_locked else 'open'}"
+          f" | key={'required' if GUARD.key_locked else 'open'}", flush=True)
     srv.serve_forever()
 
 

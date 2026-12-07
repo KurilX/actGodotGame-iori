@@ -65,3 +65,10 @@ tools/.*.log
 artqa/
 # ark-gen --fake output (synthetic test images, regenerable)
 docs/refs/ai/gen_fake/
+
+# workbench frontend build outputs
+dist-bench/
+dist-server/
+dist-pages/
+bench-pages/
+bench-server/

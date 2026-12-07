@@ -41,10 +41,23 @@ PAGE = ROOT / "tools" / "hub.html"
 PYTHON = sys.executable
 HEALTH_TIMEOUT = 2.5
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bench_auth  # noqa: E402
+
+# 默认不锁：本机跑导航页不需要输密钥。
+# 服务器部署时通过环境变量 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开。
+GUARD = bench_auth.from_env()
+
+# 公网模式（服务器部署）：卡片链接走 nginx 的 /bench/<id>/ 子路径，
+# 而不是 127.0.0.1:端口 —— 后者在访问者浏览器里指向他自己的机器。
+PUBLIC_MODE = os.environ.get("WORKBENCH_PUBLIC") == "1"
+
 # 工作台登记表。加新工作台只改这里 —— 导航页、启动脚本、健康检查都读它。
+# dir: 前端产物目录名（= nginx 的 /bench/<dir>/ 路径段）；省略时用 id。
 BENCHES = [
     {
         "id": "video-kframe",
+        "dir": "kframe",
         "name": "视频 K 帧",
         "port": 8779,
         "script": "video_kframe_server.py",
@@ -55,6 +68,7 @@ BENCHES = [
     },
     {
         "id": "ark-gen",
+        "dir": "arkgen",
         "name": "Ark 生图",
         "port": 8791,
         "script": "ark_gen_server.py",
@@ -64,6 +78,7 @@ BENCHES = [
     },
     {
         "id": "sheet-studio",
+        "dir": "sheet",
         "name": "帧表切帧",
         "port": 8778,
         "script": "sheet_studio_server.py",
@@ -73,6 +88,7 @@ BENCHES = [
     },
     {
         "id": "frame-align",
+        "dir": "align",
         "name": "帧对齐",
         "port": 8777,
         "script": "layout_server.py",
@@ -104,11 +120,23 @@ def port_alive(port: int) -> bool:
 
 
 def health_check(b: dict) -> dict:
-    """真发一次 HTTP 请求 —— 端口开着但进程卡死也能发现。"""
+    """真发一次 HTTP 请求 —— 端口开着但进程卡死也能发现。
+
+    **必须直连 127.0.0.1 端口，并带上内部密钥**：
+      · 不能走 /bench/<id>/ 对外路径 —— 那条路要过 nginx + 鉴权，
+        hub 探自己没有密钥会稳定 403。
+      · 即使直连端口，服务端开启了鉴权时也要带 key，否则同样 403。
+        这里用 WORKBENCH_KEY（和外部访问同一把），命中后白名单里
+        的 127.0.0.1 永远放行。
+    """
     url = f"http://127.0.0.1:{b['port']}{b['health']}"
+    headers = {}
+    if GUARD.key_locked:
+        headers[bench_auth.HEADER_NAME] = GUARD.key
     t0 = time.time()
     try:
-        with urllib.request.urlopen(url, timeout=HEALTH_TIMEOUT) as r:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=HEALTH_TIMEOUT) as r:
             body = r.read()
             dt = (time.time() - t0) * 1000
             return {"state": "ok", "http": r.status, "ms": round(dt, 1),
@@ -143,7 +171,12 @@ def pid_of(port: int) -> int | None:
 def bench_status(b: dict, with_health=True) -> dict:
     item = {k: b[k] for k in ("id", "name", "port", "script", "tag", "desc")}
     item["accent"] = bool(b.get("accent"))
-    item["url"] = f"http://127.0.0.1:{b['port']}/"
+    # 页面上的跳转地址。
+    #   · 本机跑：直连各端口 127.0.0.1:xxxx
+    #   · 服务器跑：各工作台挂在 nginx 的 /bench/<dir>/ 子路径下，
+    #     用相对路径最稳（不用猜域名，也不怕隧道域名变）。
+    item["url"] = (f"/bench/{b.get('dir') or b['id']}/" if PUBLIC_MODE
+                   else f"http://127.0.0.1:{b['port']}/")
     if with_health:
         item["health"] = health_check(b)
     item["pid"] = pid_of(b["port"])
@@ -258,7 +291,18 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             return {}
 
+    def do_OPTIONS(self):  # noqa: N802
+        # 浏览器跨域预检。gate 内部已处理：放行头 + 204。
+        if not bench_auth.gate(self, GUARD):
+            return
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):  # noqa: N802
+        # CORS 预检 + 跨域放行头。OPTIONS 会被这里直接答掉（204），不进业务分支。
+        if not bench_auth.gate(self, GUARD):
+            return
         u = urlparse(unquote(self.path))
         path, q = u.path, parse_qs(u.query)
         if path in ("/", "/index.html"):
@@ -286,6 +330,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, b"not found")
 
     def do_POST(self):  # noqa: N802
+        if not bench_auth.gate(self, GUARD):
+            return
         path = unquote(urlparse(self.path).path)
         payload = self._body()
         target = (payload.get("id") or "").strip()
@@ -322,13 +368,25 @@ def create_server(port=8760, host="127.0.0.1"):
     return SilentBindServer((host, port), Handler)
 
 
+def _arg(name, default=None):
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        if i + 1 < len(sys.argv):
+            return sys.argv[i + 1]
+    return default
+
+
 def main():
-    port = 8760
-    if "--port" in sys.argv:
-        port = int(sys.argv[sys.argv.index("--port") + 1])
-    srv = create_server(port)
-    print(f"workbench hub: http://127.0.0.1:{port}/", flush=True)
+    global GUARD
+    port = int(_arg("--port", 8760))
+    host = _arg("--host", "127.0.0.1")
+    GUARD = bench_auth.from_env(_arg("--access-key", "") or "",
+                                [x for x in (_arg("--allow-ip", "") or "").split(",") if x])
+    srv = create_server(port, host)
+    print(f"workbench hub: http://{host}:{port}/", flush=True)
     print(f"root: {ROOT}", flush=True)
+    print(f"access: ip={'locked ' + str(', '.join(str(n) for n in GUARD.allow_nets)) if GUARD.ip_locked else 'open'}"
+          f" | key={'required' if GUARD.key_locked else 'open'}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -579,7 +579,7 @@
     <div class="sec grow" style="border-bottom:0">
       <div class="sec-hd">
         <h2>调用台账</h2>
-        <span class="aside"><span id="ledgerAside">0 条</span> · <a href="/api/ledger.csv">CSV</a></span>
+        <span class="aside"><span id="ledgerAside">0 条</span> · <a id="ledgerCsv" href="#">CSV</a></span>
       </div>
       <div id="ledger"><div class="empty">暂无记录</div></div>
     </div>
@@ -1484,6 +1484,10 @@ async function loadLedger() {
     $('#q' + id + 'Em').textContent = fmtEm(s[k]);
   }
   $('#ledgerAside').textContent = `${data.total_groups} 次生成 · ${data.total} 张`;
+  // CSV 下载链接不能写死在 HTML 属性里：构建期会把 '/api/' 换成 API_BASE+'/api/'，
+  // 但那在属性里不是 JS 表达式，会渲染成字面量。用 JS 赋值才正确。
+  const csv = $('#ledgerCsv');
+  if (csv) csv.href = '/api/ledger.csv';
   $('#quotaHint').textContent = `本月 ${s.month.tokens} tk`;
   renderHistory(data.prompts);
 

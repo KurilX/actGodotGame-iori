@@ -43,6 +43,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import video_matte  # noqa: E402
+import bench_auth  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -52,6 +53,9 @@ AI_DIR = ROOT / "docs" / "refs" / "ai"
 CACHE_ROOT = AI_DIR / "_kframe_cache"
 EXPORT_ROOT = AI_DIR / "kframes"
 DRAFT_PATH = AI_DIR / "kframe_draft.json"
+
+# 访问门卫：本机默认全开；服务器上用 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 打开
+GUARD = bench_auth.from_env()
 
 VIDEO_EXT = (".mp4", ".webm", ".mov", ".m4v")
 # 暂存区上限：一整个素材本来也就几十帧，给到 240 足够，防止误存满
@@ -816,7 +820,18 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(raw.decode("utf-8"))
 
     # ---------- GET ----------
+    def do_OPTIONS(self):  # noqa: N802
+        # 浏览器跨域预检（GitHub Pages 版页面要打到服务器）。gate 内部答 204。
+        if not bench_auth.gate(self, GUARD):
+            return
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
     def do_GET(self):  # noqa: N802
+        if not bench_auth.gate(self, GUARD):
+            return
         u = urlparse(unquote(self.path))
         path, q = u.path, parse_qs(u.query)
         try:
@@ -953,6 +968,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- POST ----------
     def do_POST(self):  # noqa: N802
+        if not bench_auth.gate(self, GUARD):
+            return
         path = unquote(urlparse(self.path).path)
         try:
             if path == "/api/draft":
@@ -1012,13 +1029,22 @@ def create_server(port=8779, host="127.0.0.1"):
 
 
 def main():
+    global GUARD
     port = 8779
     if "--port" in sys.argv:
         port = int(sys.argv[sys.argv.index("--port") + 1])
-    srv = create_server(port)
-    print(f"video k-frame workbench: http://127.0.0.1:{port}/", flush=True)
+    host = "127.0.0.1"
+    if "--host" in sys.argv:
+        host = sys.argv[sys.argv.index("--host") + 1]
+    key = sys.argv[sys.argv.index("--access-key") + 1] if "--access-key" in sys.argv else ""
+    allow = sys.argv[sys.argv.index("--allow-ip") + 1] if "--allow-ip" in sys.argv else ""
+    GUARD = bench_auth.from_env(key, [x for x in allow.split(",") if x])
+    srv = create_server(port, host)
+    print(f"video k-frame workbench: http://{host}:{port}/", flush=True)
     print(f"export dir: {EXPORT_ROOT}", flush=True)
     print(f"ffmpeg: {FFMPEG or 'MISSING (pip install imageio-ffmpeg)'}", flush=True)
+    print(f"access: ip={'locked' if GUARD.ip_locked else 'open'}"
+          f" | key={'required' if GUARD.key_locked else 'open'}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -207,10 +207,10 @@ function cardHtml(b, idx) {
   const st = h.state || 'loading';
   const isOk = st === 'ok';
   // fast 响应只有 {state}，没有 http/ms —— 直接拼 "HTTP undefined · undefinedms"
-  // 会很难看。有实测数据才展示延迟，否则只说「在线」。
+  // 会很难看。有实测数据才展示延迟；没有就留空，别和左边的「在线」重复。
   const hasProbe = h.http != null && h.ms != null;
   const detail = isOk
-    ? (hasProbe ? `HTTP ${h.http} · ${h.ms}ms` : '在线')
+    ? (hasProbe ? `HTTP ${h.http} · ${h.ms}ms` : '')
     : (h.error || STATE_TEXT[st]);
   return `<div class="card ${b.accent ? 'hero' : ''}" data-id="${b.id}" data-idx="${idx}">
     <div class="top">
@@ -224,7 +224,7 @@ function cardHtml(b, idx) {
     <p>${esc(b.desc)}</p>
     <div class="foot">
       <span class="stateTxt ${st}">${STATE_TEXT[st] || st}</span>
-      <span class="addr">${esc(detail)}</span>
+      <span class="addr">${detail ? esc(detail) : ''}</span>
       <span class="spacer"></span>
       <button class="sm" data-act="open" ${isOk ? '' : 'disabled'}>打开</button>
       <button class="sm ghost" data-act="toggle" data-ours="${b.ours ? '1' : ''}">

@@ -206,8 +206,11 @@ function cardHtml(b, idx) {
   const h = b.health || { state: 'loading' };
   const st = h.state || 'loading';
   const isOk = st === 'ok';
+  // fast 响应只有 {state}，没有 http/ms —— 直接拼 "HTTP undefined · undefinedms"
+  // 会很难看。有实测数据才展示延迟，否则只说「在线」。
+  const hasProbe = h.http != null && h.ms != null;
   const detail = isOk
-    ? `HTTP ${h.http} · ${h.ms}ms`
+    ? (hasProbe ? `HTTP ${h.http} · ${h.ms}ms` : '在线')
     : (h.error || STATE_TEXT[st]);
   return `<div class="card ${b.accent ? 'hero' : ''}" data-id="${b.id}" data-idx="${idx}">
     <div class="top">

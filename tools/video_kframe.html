@@ -1492,10 +1492,12 @@ async function queueModelJob(scope) {
 }
 
 let modelTimer = null;
+let modelFail = 0;
 async function pollModel() {
   clearTimeout(modelTimer);
   try {
     const r = await api('/api/model-status');
+    modelFail = 0;          // 成功一次就清空失败计数
     if (!r.running && !r.total) {
       $('#modelAside').textContent = '就绪';
       $('#modelBar').style.display = 'none';
@@ -1527,7 +1529,36 @@ async function pollModel() {
       showFrame(state.frame);
       loadRefineMarks();
     }
-  } catch (e) { /* 轮询失败不打扰用户 */ }
+  } catch (e) {
+    // 轮询失败**也要继续排**：以前这里直接吞掉异常，一次网络抖动
+    // （隧道 5xx / 网关超时 / 一次 401）就会让轮询永久停住，
+    // 进度条卡在「0/1 正在算 #N」，实际早就跑完了。
+    // 连续失败超过 15 次（约 30 秒）才放弃，避免对端挂了一直刷。
+    modelFail = (modelFail || 0) + 1;
+    if (modelFail <= 15) {
+      modelTimer = setTimeout(pollModel, 2000);
+    } else {
+      // 放弃前再问一次「最终结果」，别让页面停在错误的中间态：
+      // 队列可能早就跑完了，只是这几次状态查询都失败了。
+      modelFail = 0;
+      api('/api/model-status').then(r => {
+        if (r && !r.running && r.total) {
+          const pct = Math.round((r.done / r.total) * 100);
+          $('#modelFill').style.width = pct + '%';
+          $('#modelProg').textContent =
+            `${r.engine || state.opts.engine} · ${r.done}/${r.total}（${pct}%） · 已完成`;
+          $('#modelAside').textContent = '已完成';
+          loadRefineMarks();
+        } else {
+          $('#modelProg').textContent =
+            '进度查询中断（网络异常），精修可能仍在后台继续';
+        }
+      }).catch(() => {
+        $('#modelProg').textContent =
+          '进度查询中断（网络异常），精修可能仍在后台继续';
+      });
+    }
+  }
 }
 
 /* ---------------- 手动修补（PS 选区等价物） ----------------

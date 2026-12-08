@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import json
 import queue
 import re
@@ -1018,9 +1019,18 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class BenchServer(ThreadingHTTPServer):
-    # Windows: HTTPServer 默认 SO_REUSEADDR，两个进程能绑同一个端口，
-    # 请求随机分发 —— 必须关掉，端口被占就直接失败。
-    allow_reuse_address = False
+    # Windows 上必须关掉 SO_REUSEADDR：否则两个进程能绑同一端口，
+    # 请求随机分发，静默跑旧代码。
+    #
+    # **但 Linux 上恰恰相反**：Linux 的 SO_REUSEADDR 只允许绑
+    # TIME_WAIT 状态的端口，不会让两个活进程同时监听；它解决的是
+    # 「刚重启时旧连接还在 TIME_WAIT，新进程 bind 失败」。
+    # 关掉它反而让 systemd 重启时频繁撞上
+    # "Address already in use" 而无限 restart 循环（实测）。
+    # 所以按平台区分。
+    allow_reuse_address = (os.name != "nt")
+    # 端口独占：防止同一端口被两个进程同时监听（Linux 专属开关）
+    allow_reuse_port = False
 
 
 def create_server(port=8779, host="127.0.0.1"):

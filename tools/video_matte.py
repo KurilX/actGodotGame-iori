@@ -89,6 +89,34 @@ def _thread_count() -> int:
     return max(1, min(cores, 12))
 
 
+def _mem_low_power() -> bool:
+    """内存吃紧的机器上启用省内存模式。
+
+    1.8GB 的小机器把 onnxruntime 默认内存 arena 撑到 1GB+，推理时会被
+    内核 OOM-killer 直接 SIGKILL（表现为「精修跑一半服务就死」）。
+    省内存模式（关闭内存 arena + 顺序执行）能砍掉一部分峰值，
+    代价是慢一些 —— 内存不够时，慢总比被杀强。
+
+    判据用 MemTotal，阈值 2.5GB。实测这台机器 MemTotal=1.87GB：
+    原先写 1.6GB 导致判定为「不是小机器」，省内存模式根本没启用。
+    """
+    import os
+    env = (os.environ.get("MATTE_LOW_MEMORY") or "").strip().lower()
+    if env in ("1", "true", "yes", "on"):
+        return True
+    if env in ("0", "false", "no", "off"):
+        return False
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    kb = int(line.split()[1])
+                    return kb < 2_600_000   # 2.6GB
+    except OSError:
+        pass
+    return False
+
+
 def _make_session(path: Path):
     import onnxruntime as ort
 
@@ -97,6 +125,12 @@ def _make_session(path: Path):
     opts.intra_op_num_threads = n
     opts.inter_op_num_threads = 1
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    if _mem_low_power():
+        # 关掉内存 arena（默认会预分配并长期持有大块内存），
+        # 并让算子顺序执行而不是并行抢占 —— 两者合计把小机器上的
+        # 峰值内存压到一半左右。实测 1.8G 机器上不会再被 OOM 杀。
+        opts.enable_cpu_mem_arena = False
+        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
 
 

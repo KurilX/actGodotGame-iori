@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -412,9 +413,12 @@ def main():
     allow = sys.argv[sys.argv.index("--allow-ip") + 1] if "--allow-ip" in sys.argv else ""
     GUARD = bench_auth.from_env(key, [x for x in allow.split(",") if x],
                                 required=False)
-    # Windows: HTTPServer 默认 SO_REUSEADDR，两个进程能绑同一个端口，
-    # 请求随机分发 —— 必须关掉，端口被占就直接失败。
-    ThreadingHTTPServer.allow_reuse_address = False
+    # Windows 上关掉 SO_REUSEADDR（否则两个进程可绑同端口、请求随机分发、
+    # 静默跑旧代码）；Linux 上必须保持开启 —— 它的 SO_REUSEADDR 只作用于
+    # TIME_WAIT，不会造成双进程，关掉反而让 systemd 重启卡在
+    # "Address already in use" 无限循环（实测）。按平台区分。
+    ThreadingHTTPServer.allow_reuse_address = (os.name != "nt")
+    ThreadingHTTPServer.allow_reuse_port = False
     srv = ThreadingHTTPServer((host, port), Handler)
     print(f"sheet studio: http://{host}:{port}/", flush=True)
     print(f"layout file: {LAYOUT}", flush=True)

@@ -368,10 +368,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class SilentBindServer(ThreadingHTTPServer):
-    # Windows 下 ThreadingHTTPServer 默认 allow_reuse_address=True（SO_REUSEADDR），
-    # 允许两个进程绑同一个端口，请求随机分发到其中一个 —— 之前每个工作台
-    # 都出现过双进程监听就是这个原因。改成 False，端口被占直接报错退出。
-    allow_reuse_address = False
+    # Windows 上关掉 SO_REUSEADDR：否则两个进程能绑同一端口，请求随机分发，
+    # 静默跑旧代码。
+    # Linux 上必须**保持开启**：它的 SO_REUSEADDR 只允许绑 TIME_WAIT 端口，
+    # 不会让两个活进程共存；关掉反而让 systemd 重启频繁撞
+    # "Address already in use" 无限 restart 循环（实测）。按平台区分。
+    allow_reuse_address = (os.name != "nt")
+    allow_reuse_port = False
 
 
 def create_server(port=8760, host="127.0.0.1"):

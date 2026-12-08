@@ -1493,11 +1493,32 @@ async function queueModelJob(scope) {
 
 let modelTimer = null;
 let modelFail = 0;
+// 带超时的状态查询：quick tunnel 在源站 CPU 吃满时会**挂住**请求
+// （既不返回也不报错）。光靠 catch 排下一次没用 —— 因为根本没抛异常。
+// 用 AbortController 在 10 秒后主动打断，让它走失败分支重排。
+async function apiWithTimeout(path, ms = 10000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await api(path, { signal: ctl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 async function pollModel() {
   clearTimeout(modelTimer);
   try {
-    const r = await api('/api/model-status');
+    const r = await apiWithTimeout('/api/model-status', 10000);
     modelFail = 0;          // 成功一次就清空失败计数
+    // 网关错误（nginx 502 / Cloudflare 错误页）如果恰好是 JSON，
+    // api() 不会 throw —— 它只在 res.ok 为假且没有 error 字段时抛。
+    // 于是这里会拿到 {error: '...'} 这种东西，被下面「没有任务」的分支
+    // 当成正常空闲，进度条永久停在最后一次成功时的样子。
+    // 判据：必须带 ok:true 或 total 字段，才算真的状态响应。
+    if (!r || (r.ok !== true && r.total == null)) {
+      throw new Error('状态响应无效');
+    }
     if (!r.running && !r.total) {
       $('#modelAside').textContent = '就绪';
       $('#modelBar').style.display = 'none';
@@ -1516,11 +1537,18 @@ async function pollModel() {
       : '';
     $('#modelProg').textContent =
       `${jobEngine} · ${r.done}/${r.total}（${pct}%）${
-        r.current ? ` · 正在算 #${r.current}` : ''}${r.running ? eta : ' · 已完成'}${
+        r.current ? ` · 正在算 #${r.current}` : ''}${
+        (r.running || r.done < r.total) ? eta : ' · 已完成'}${
         mismatched ? ` · 当前选的是 ${cur}，切回 ${jobEngine} 才看得到这批` : ''}`;
-    $('#modelAside').textContent = r.running ? `${pct}%` : '已完成';
+    $('#modelAside').textContent =
+      (r.running || r.done < r.total) ? `${pct}%` : '已完成';
     if (r.error) $('#modelProg').textContent += ` · ${r.error}`;
-    if (r.running) {
+    // 「跑完了」的判据必须是 done 追平 total，不能只看 running=false。
+    // 实测会拿到 {running:false, done:0, total:1} 这种中间态（队列刚建、
+    // worker 还没开始记数，或隧道返回了半截状态），以前一律当完成，
+    // 于是进度条停在 0/1 永远不动。真完成 = 不跑了 且 算完了。
+    const finished = !r.running && (r.done >= r.total || r.error);
+    if (!finished) {
       modelTimer = setTimeout(pollModel, 2000);
     } else {
       toast(`精修跑完了（${jobEngine} ${r.done} 帧）`);
@@ -1533,10 +1561,21 @@ async function pollModel() {
     // 轮询失败**也要继续排**：以前这里直接吞掉异常，一次网络抖动
     // （隧道 5xx / 网关超时 / 一次 401）就会让轮询永久停住，
     // 进度条卡在「0/1 正在算 #N」，实际早就跑完了。
-    // 连续失败超过 15 次（约 30 秒）才放弃，避免对端挂了一直刷。
+    //
+    // 快速隧道偶发 502/连接重置，按 1.2 秒间隔重试，最多 120 次（约 2.5 分钟），
+    // 足以覆盖推理期间的任何抖动。超过才认为是真断了。
     modelFail = (modelFail || 0) + 1;
-    if (modelFail <= 15) {
-      modelTimer = setTimeout(pollModel, 2000);
+    if (modelFail <= 120) {
+      modelTimer = setTimeout(pollModel, 1200);
+      // 只在失败超过 3 次时才提示，避免偶发抖动就闪字
+      if (modelFail > 3 && modelFail % 5 === 0) {
+        const cur = $('#modelProg').textContent;
+        if (!cur.includes('重试')) {
+          $('#modelProg').dataset.orig = cur;
+          $('#modelProg').textContent =
+            `${cur} · 连接抖动，重试中（第 ${modelFail} 次）`;
+        }
+      }
     } else {
       // 放弃前再问一次「最终结果」，别让页面停在错误的中间态：
       // 队列可能早就跑完了，只是这几次状态查询都失败了。

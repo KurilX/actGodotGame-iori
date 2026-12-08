@@ -1179,9 +1179,12 @@ def create_server(port=8791, host="127.0.0.1", fake=False):
     ALLOWED_ROOTS = [OUT, ROOT / "docs" / "refs" / "ai",
                      ROOT / "art" / "characters" / "ori" / "frames"]
     OUT.mkdir(parents=True, exist_ok=True)
-    # Windows: HTTPServer 默认 SO_REUSEADDR，两个进程能绑同一个端口，
-    # 请求随机分发 —— 必须关掉，端口被占就直接失败。
-    ThreadingHTTPServer.allow_reuse_address = False
+    # Windows 上关掉 SO_REUSEADDR（否则两个进程可绑同端口、请求随机分发、
+    # 静默跑旧代码）；Linux 上必须保持开启 —— 它的 SO_REUSEADDR 只作用于
+    # TIME_WAIT，不会造成双进程，关掉反而让 systemd 重启卡在
+    # "Address already in use" 无限循环（实测）。按平台区分。
+    ThreadingHTTPServer.allow_reuse_address = (os.name != "nt")
+    ThreadingHTTPServer.allow_reuse_port = False
     return ThreadingHTTPServer((host, port), Handler)
 
 

@@ -22,22 +22,26 @@ for u in /bench/health /bench/ /bench/kframe/ /bench/arkgen/ /bench/sheet/ /benc
 done
 
 echo
-echo "=== 3. 鉴权范围：只有生图要密钥，其余公开 ==="
+echo "=== 3. 鉴权范围：配了密钥，所有 /api/* 无 key 都应 403（页面公开）==="
 for u in /bench/api/benches /bench/kframe/api/config /bench/sheet/api/layout /bench/align/api/manifest; do
-  chk "无key(应公开) $u" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 http://127.0.0.1$u)" "200"
+  chk "无key(应拦) $u" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 http://127.0.0.1$u)" "403"
 done
 chk "无key(应拦) /bench/arkgen/api/config" \
   "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 http://127.0.0.1/bench/arkgen/api/config)" "403"
 
 echo
-echo "=== 4. 鉴权：生图错误密钥应 403 ==="
-chk "错key /bench/arkgen/api/config" \
-  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H 'X-Access-Key: wrong' http://127.0.0.1/bench/arkgen/api/config)" "403"
+echo "=== 4. 鉴权：错误密钥应 403 ==="
+for u in /bench/api/benches /bench/kframe/api/config /bench/arkgen/api/config; do
+  chk "错key $u" \
+    "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H 'X-Access-Key: wrong' http://127.0.0.1$u)" "403"
+done
 
 echo
-echo "=== 5. 鉴权：生图正确密钥应 200 ==="
-chk "带key /bench/arkgen/api/config" \
-  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Access-Key: $K" http://127.0.0.1/bench/arkgen/api/config)" "200"
+echo "=== 5. 鉴权：正确密钥应 200 ==="
+for u in /bench/api/benches /bench/kframe/api/config /bench/arkgen/api/config; do
+  chk "带key $u" \
+    "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Access-Key: $K" http://127.0.0.1$u)" "200"
+done
 
 echo
 echo "=== 6. 白名单：伪造 XFF 到外部 IP 访问生图应 403 ==="

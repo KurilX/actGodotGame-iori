@@ -846,7 +846,10 @@ function kb(n) {
   n = n || 0;
   return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB';
 }
-function assetUrl(p) { return '/api/asset?path=' + encodeURIComponent(p); }
+function assetUrl(p) {
+  // authUrl：<img> 带不了 X-Access-Key 头，锁开启时补 ?key=（本机没锁原样返回）
+  return authUrl('/api/asset?path=' + encodeURIComponent(p));
+}
 
 function batchCount() { return parseInt($('#count').value, 10) || 1; }
 /* 「参考」开关一直是「当前左侧列表里有没有这张」，不做第二份状态，避免两边不同步 */
@@ -1487,7 +1490,7 @@ async function loadLedger() {
   // CSV 下载链接不能写死在 HTML 属性里：构建期会把 '/api/' 换成 API_BASE+'/api/'，
   // 但那在属性里不是 JS 表达式，会渲染成字面量。用 JS 赋值才正确。
   const csv = $('#ledgerCsv');
-  if (csv) csv.href = '/api/ledger.csv';
+  if (csv) csv.href = authUrl('/api/ledger.csv');   // <a> 下载带不了头，走 ?key=
   $('#quotaHint').textContent = `本月 ${s.month.tokens} tk`;
   renderHistory(data.prompts);
 
@@ -1600,7 +1603,7 @@ $('#applyHistory').onclick = () => {
 /* 回看时的参考图：优先用服务端判定过的 url（能判断文件还在不在），没有就按 path 拼 */
 function refThumbUrl(r) {
   if (r && r.url) return r.url;
-  if (r && r.path) return '/api/thumb?path=' + encodeURIComponent(r.path);
+  if (r && r.path) return authUrl('/api/thumb?path=' + encodeURIComponent(r.path));
   return '';
 }
 function refFullUrl(r) {

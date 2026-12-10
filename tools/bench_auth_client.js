@@ -62,6 +62,14 @@
     };
   }
 
+  // ---- 给 <img>/<video>/sendBeacon 等「带不了请求头」的 URL 补 ?key= ----
+  // 服务器端 key_from_request 本来就认 ?key= 查询参数（应急通道）。
+  function authUrl(u) {
+    var k = getKey();
+    if (!k || !u || u.indexOf('key=') >= 0) return u;
+    return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(k);
+  }
+
   // ---- 解锁浮层 ----
   var overlay = null;
 
@@ -159,6 +167,7 @@
 
   window.__benchAuth = {
     getKey: getKey, setKey: setKey, show: showUnlock, hide: hide,
+    authUrl: authUrl,
     reset: function () { setKey(''); window.location.reload(); }
   };
 })();

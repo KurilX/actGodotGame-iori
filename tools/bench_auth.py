@@ -138,24 +138,27 @@ def from_env(default_key: str = "", default_allow=None,
              required: bool = True) -> Guard:
     """从环境变量构造：WORKBENCH_KEY / WORKBENCH_ALLOW_IPS / WORKBENCH_AUTH。
 
-    required=False 的进程（不花钱的工作台）默认不启用鉴权，除非显式
-    WORKBENCH_AUTH=1 打开 —— 这样「只有生图需要密钥」是默认行为，
-    而不是靠记得去删配置。
+    规则：**配了钥匙或白名单就上锁**，对所有工作台一视同仁。
+      · hub 有 /api/start、/api/stop（起停进程），kframe 有 /api/export（写盘）
+        和 /api/model-job（烧 CPU），都是钱包级接口，不是「只是导航」。
+      · WORKBENCH_AUTH=0 显式全开（本机调试逃生门）；=1 显式上锁。
+      · 什么都不配（本机开发）= 全开，本地不用输密钥。
+
+    required 保留给调用方表达「这台原则上要锁」，但生效与否仍取决于
+    是否配了凭据 —— 没有凭据时 Guard 是空的，锁不住任何东西。
     """
     raw = os.environ.get("WORKBENCH_AUTH")
-    if raw is None:
-        enabled = required
-    else:
-        enabled = raw.strip().lower() not in ("", "0", "false", "no", "off")
-    if not enabled:
-        return Guard()
-
+    if raw is not None and raw.strip().lower() in ("", "0", "false", "no", "off"):
+        return Guard()          # 显式全开
     key = (os.environ.get("WORKBENCH_KEY") or default_key or "").strip()
     allow_raw = os.environ.get("WORKBENCH_ALLOW_IPS")
     if allow_raw is None:
         allow = list(default_allow or [])
     else:
         allow = [x for x in allow_raw.replace(";", ",").split(",") if x.strip()]
+    if not key and not allow:
+        # 没配任何凭据：本机开发，全开（WORKBENCH_AUTH=1 也锁不出东西来）
+        return Guard()
     return Guard(key=key, allow=allow)
 
 

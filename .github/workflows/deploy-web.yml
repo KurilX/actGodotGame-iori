@@ -256,10 +256,13 @@ jobs:
             echo "  /bench/$d/ -> $code"
             [ "$code" = "200" ] || { echo "  页面不可用"; exit 1; }
           done
-          echo "--- 鉴权生效（无密钥应 403）---"
+          echo "--- 鉴权生效（无密钥应 403；配了 WORKBENCH_KEY 就全锁 /api/*）---"
           code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://$HOST/bench/api/benches?fast=1")
           echo "  /bench/api/benches 无密钥 -> $code"
-          [ "$code" = "403" ] || echo "::warning::预期 403，实际 $code（检查 /etc/actgame/bench.env）"
+          [ "$code" = "403" ] || {
+            echo "::error::预期 403，实际 $code —— 服务器没装门卫，/api/* 裸奔了（检查 /etc/actgame/bench.env 的 WORKBENCH_KEY）"
+            exit 1
+          }
           echo "✅ 部署验证通过"
 
       - name: Show service status

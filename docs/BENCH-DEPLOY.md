@@ -20,12 +20,15 @@
 
 | 变量 | 作用 |
 |---|---|
-| `WORKBENCH_KEY` | 访问密钥，请求头 `X-Access-Key` 或 `/__auth?key=` 换 cookie |
+| `WORKBENCH_KEY` | 访问密钥，请求头 `X-Access-Key`；`<img>`/`<video>` 等带不了头的请求走 `?key=` 查询参数 |
 | `WORKBENCH_ALLOW_IPS` | IP 白名单，逗号分隔支持 CIDR；**当前只放行开发机出口 IP** |
 | `WORKBENCH_CORS_ORIGINS` | 允许跨域的来源（Pages 站要打到服务器） |
 
-**只挡 `/api/*`，静态页面放行。** 这样被挡的人看到的是一个能输入密钥的页面，
-而不是一屏 403 白页。`127.0.0.1` 永远放行，服务器自己探活不会自锁。
+**配了 `WORKBENCH_KEY` 或 `WORKBENCH_ALLOW_IPS` 就锁全部 `/api/*`**（五个工作台
+一视同仁——hub 有 `/api/start`/`/api/stop` 起停进程，kframe 有 `/api/export` 写盘
+和 `/api/model-job` 烧 CPU，都是钱包级接口）。静态页面仍然放行：被挡的人看到的
+是一个能输入密钥的页面，而不是一屏 403 白页。`127.0.0.1` 永远放行，服务器自己
+探活不会自锁；什么都不配（本机开发）= 全开。`WORKBENCH_AUTH=0` 是显式逃生门。
 
 改完配置执行：
 

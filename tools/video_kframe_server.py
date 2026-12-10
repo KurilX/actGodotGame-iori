@@ -802,13 +802,17 @@ def _ensure_sheet_studio() -> dict:
     hub 不在就自己起一个裸进程兜底。返回 {"started": bool, "reason": str}。"""
     if _port_alive(SHEET_PORT):
         return {"started": False, "reason": "already running"}
-    # 1) hub 代管启动（hub 挂了不挡路）
+    # 1) hub 代管启动（hub 挂了不挡路）。hub 的 /api/* 也装了门卫，
+    #    服务器上配了 WORKBENCH_KEY 时要带上密钥（本机没锁也无害）。
     try:
         import urllib.request
+        hub_key = (os.environ.get("WORKBENCH_KEY") or "").strip()
         req = urllib.request.Request(
             HUB_URL + "api/start",
             data=json.dumps({"id": "sheet-studio"}).encode("utf-8"),
-            headers={"Content-Type": "application/json"}, method="POST")
+            headers={"Content-Type": "application/json",
+                     **({"X-Access-Key": hub_key} if hub_key else {})},
+            method="POST")
         with urllib.request.urlopen(req, timeout=5) as r:
             data = json.loads(r.read().decode("utf-8"))
         if data.get("ok"):

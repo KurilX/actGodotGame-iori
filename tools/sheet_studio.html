@@ -567,7 +567,7 @@ async function loadFrame(f) {
     gfoot: t.foot,
   });
   const img = new Image();
-  img.src = '/api/frame?' + q.toString();
+  img.src = authUrl('/api/frame?' + q.toString());   // <img> 带不了头，走 ?key=
   await img.decode();
   frameCache.set(key, img);
   return img;
@@ -912,17 +912,23 @@ function loadImportPanel() {
   }
   host.innerHTML = bundles.map(s => {
     const i = state.sheets.indexOf(s);
-    // 缩略图地址不能写死在 HTML 属性里：构建期把 "/api/ 替换成 API_BASE+"/api/，
-    // 在属性里那是字面量文本（图会裂）。用 data-src + JS 赋值，同 kframe 的做法。
+    // 缩略图地址不能写成 HTML 属性：构建期正则连模板串属性里的 "/api/
+    // 也会抠成 API_BASE+"/api/（字面量垃圾，图必裂，踩过两次了）。
+    // 属性里只放 data-path，src 留到下面 JS 里拼。
     return `<div class="import-row" data-i="${i}" title="${s.path}">
-      <img data-src="/api/thumb?path=${encodeURIComponent(s.path)}" alt="">
+      <img alt="">
       <div style="flex:1">
         <b>${s.id}</b> <span style="color:var(--dim)">· ${s.group} · ${s.frames} 帧 · ${s.mtime}</span>
       </div>
       <button class="primary" data-load="${i}">载入</button>
     </div>`;
   }).join('');
-  host.querySelectorAll('img[data-src]').forEach(im => { im.src = im.dataset.src; });
+  host.querySelectorAll('.import-row').forEach(row => {
+    const im = row.querySelector('img');
+    // authUrl：锁开启时给 <img> 补 ?key=（它带不了 X-Access-Key 头）
+    im.src = authUrl('/api/thumb?path=' +
+      encodeURIComponent(state.sheets[+row.dataset.i]?.path || ''));
+  });
   host.querySelectorAll('[data-load]').forEach(b => {
     b.onclick = e => {
       e.stopPropagation();

@@ -784,6 +784,72 @@ def clear_draft() -> dict:
     return {"ok": True, "cleared": True}
 
 
+# ---------------------------------------------------------------- 联动
+SHEET_PORT = 8778
+SHEET_URL = f"http://127.0.0.1:{SHEET_PORT}/"
+HUB_URL = "http://127.0.0.1:8760/"
+
+
+def _port_alive(port: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.6)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _ensure_sheet_studio() -> dict:
+    """帧表工作台（8778）没在跑就拉起它。先走 hub 的 /api/start（带进程管理），
+    hub 不在就自己起一个裸进程兜底。返回 {"started": bool, "reason": str}。"""
+    if _port_alive(SHEET_PORT):
+        return {"started": False, "reason": "already running"}
+    # 1) hub 代管启动（hub 挂了不挡路）
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            HUB_URL + "api/start",
+            data=json.dumps({"id": "sheet-studio"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=5) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        if data.get("ok"):
+            for _ in range(20):          # 最多等 10 秒起来
+                if _port_alive(SHEET_PORT):
+                    return {"started": True, "reason": "hub started"}
+                time.sleep(0.5)
+    except Exception:  # noqa: BLE001 - hub 不在就自己起
+        pass
+    # 2) 兜底：直接起（和 hub 的 start_one 同一套命令行）
+    script = ROOT / "tools" / "sheet_studio_server.py"
+    if not script.is_file():
+        return {"started": False, "reason": f"找不到 {script.name}"}
+    log = ROOT / "tools" / ".sheet-studio.log"
+    flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0
+    with open(log, "ab") as logf:
+        subprocess.Popen([sys.executable, "-X", "utf8", str(script),
+                          "--port", str(SHEET_PORT)],
+                         cwd=str(ROOT), stdout=logf, stderr=subprocess.STDOUT,
+                         creationflags=flags, close_fds=True)
+    for _ in range(20):
+        if _port_alive(SHEET_PORT):
+            return {"started": True, "reason": "spawned"}
+        time.sleep(0.5)
+    return {"started": False, "reason": "启动超时，去 hub 手动开"}
+
+
+def send_to_sheet(out: str) -> dict:
+    """把一个导出目录交给帧表工作台导入。只收 kframes/ 和 sheet_frames/ 下的目录。"""
+    p = (ROOT / out).resolve()
+    allowed = [(ROOT / "docs/refs/ai/kframes").resolve(),
+               (ROOT / "docs/refs/ai/sheet_frames").resolve()]
+    if not any(str(p).startswith(str(a)) for a in allowed):
+        raise ValueError("只能导入 kframes/ 或 sheet_frames/ 下的导出目录")
+    if not p.is_dir():
+        raise ValueError(f"导出目录不存在：{out}")
+    ensure = _ensure_sheet_studio()
+    url = SHEET_URL + "?import=" + quote(rel(p))
+    return {"ok": True, "url": url, "sheet": rel(p), **ensure}
+
+
 # ---------------------------------------------------------------- HTTP
 
 class Handler(BaseHTTPRequestHandler):
@@ -979,6 +1045,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, clear_draft())
             if path == "/api/export":
                 return self._json(200, {"ok": True, **export_keep(self._body())})
+            if path == "/api/send-to-sheet":
+                # 导出完「导入帧表工作台」：确认目录在 kframes/ 下、
+                # 8778 没开就拉起，然后把带 ?import= 的地址给前端去打开。
+                body = self._body()
+                return self._json(200, send_to_sheet(body.get("out") or ""))
             if path == "/api/strip":
                 body = self._body()
                 p = resolve_video((body.get("video") or "").strip())

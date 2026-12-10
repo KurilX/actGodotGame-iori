@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -47,11 +48,43 @@ _ANALYZE_CACHE: dict[str, dict] = {}
 # 抠图缓存：(path, rect) -> cut_cell 结果。没有它每次 /api/frame 都要重抠，很慢。
 _CUT_CACHE: dict[tuple, dict | None] = {}
 
+# 单飞锁：同一张表的 analyze 只让一个线程真跑，其余线程等它的结果。
+# 为什么必须有：analyze_sheet 是 2~3 秒的纯 CPU 活（load_rgb + detect_grid + 逐格抠图），
+# 而 ThreadingHTTPServer 是「每个连接一个线程」。页面一打开就并发打 25 个 /api/frame，
+# 每个 handler 都先调 analyze()，缓存还是冷的時候 25 个线程各跑一遍 analyze_sheet
+# （实测：25 个并发 35 秒、烧掉 182 秒 CPU，GIL 被打满，页面就一直停在「分析中…」）。
+# 有了这把锁，冷启动也只会跑一遍，其余线程直接复用结果。
+_ANALYZE_LOCKS: dict[str, threading.Lock] = {}
+_ANALYZE_LOCKS_GUARD = threading.Lock()
 
-def get_cut(path: Path, rect: list[int]) -> dict | None:
-    key = (str(path.resolve()), tuple(int(v) for v in rect))
+
+def _lock_for(key: str) -> threading.Lock:
+    """取某个 path 的 analyze 锁（懒创建；字典本身用一把小锁保护）。"""
+    with _ANALYZE_LOCKS_GUARD:
+        lk = _ANALYZE_LOCKS.get(key)
+        if lk is None:
+            lk = threading.Lock()
+            _ANALYZE_LOCKS[key] = lk
+        return lk
+
+
+def _cut_cache_key(path: Path, frame: dict) -> tuple:
+    """抠图缓存的键：bundle 按文件名，规格表按 rect。"""
+    if sheet_cutter.is_bundle(path):
+        return (str(path.resolve()), "file:" + str(frame.get("file") or ""))
+    return (str(path.resolve()), tuple(int(v) for v in frame.get("rect") or []))
+
+
+def get_cut(path: Path, frame: dict) -> dict | None:
+    """取一帧抠图。bundle 直接读 RGBA 文件（不能再走背景泛洪），规格表按 rect 抠。"""
+    key = _cut_cache_key(path, frame)
     if key not in _CUT_CACHE:
-        _CUT_CACHE[key] = sheet_cutter.cut_cell(sheet_cutter.load_rgb(path), list(rect))
+        if sheet_cutter.is_bundle(path):
+            _CUT_CACHE[key] = sheet_cutter.load_frame_cut(path, frame.get("file") or "")
+        else:
+            _CUT_CACHE[key] = sheet_cutter.cut_cell(
+                sheet_cutter.load_rgb(path),
+                [int(v) for v in frame.get("rect") or []])
     return _CUT_CACHE[key]
 
 
@@ -64,18 +97,21 @@ def get_palette(path: Path, frames: list[dict], k: int):
         return None
     key = (str(path.resolve()), k)
     if key not in _PALETTE_CACHE:
-        cuts = [get_cut(path, f["rect"])["rgba"] for f in frames
-                if get_cut(path, f["rect"]) is not None]
+        cuts = []
+        for f in frames:
+            got = get_cut(path, f)
+            if got is not None:
+                cuts.append(got["rgba"])
         _PALETTE_CACHE[key] = sheet_cutter.build_palette(cuts, k)
     return _PALETTE_CACHE[key]
 
 
-def render_frame(path: Path, rect: list[int], base: float, scale: float,
+def render_frame(path: Path, frame: dict, base: float, scale: float,
                  ox: int, oy: int, edge: str, downsample: str,
                  palette=None, grid: int = 80, grid_h: int | None = None,
                  cx: int = 40, foot: int = 78) -> bytes | None:
     """按导出用的同一个 compose_frame 渲染单帧 —— 保证「预览 = 导出」。"""
-    got = get_cut(path, rect)
+    got = get_cut(path, frame)
     if got is None:
         return None
     img = sheet_cutter.compose_frame(got["rgba"], base * scale, ox, oy,
@@ -93,12 +129,16 @@ def rel(path: Path) -> str:
 
 
 def resolve_image(raw: str) -> Path:
-    """只接受仓库内的图片路径，拒绝越界。"""
+    """只接受仓库内的图片/帧序列目录，拒绝越界。"""
     if not raw:
         raise ValueError("缺少 path")
     p = (ROOT / raw).resolve()
     if not str(p).startswith(str(ROOT.resolve())):
         raise ValueError("路径越界")
+    if p.is_dir():
+        if not sheet_cutter.is_bundle(p):
+            raise ValueError("不是帧序列目录（缺 durations.json 或 frames/*.png）")
+        return p
     if p.suffix.lower() not in IMAGE_EXT:
         raise ValueError("不是图片")
     if not p.exists():
@@ -118,11 +158,21 @@ def sheet_thumb(path: Path) -> str | None:
     return rel(t) if t.exists() else None
 
 
+def bundle_preview(p: Path) -> Path | None:
+    """帧序列目录里挑一张能看的图：preview.png / _contact.png / 首帧。"""
+    for name in ("preview.png", "_contact.png"):
+        cand = p / name
+        if cand.is_file():
+            return cand
+    frames = sheet_cutter.bundle_frames(p)
+    return frames[0] if frames else None
+
+
 def list_sheets() -> list[dict]:
     out = []
     seen = set()
 
-    def add(p: Path, group: str):
+    def add(p: Path, group: str, kind: str = "sheet"):
         key = str(p.resolve())
         if key in seen:
             return
@@ -131,16 +181,31 @@ def list_sheets() -> list[dict]:
             stat = p.stat()
         except OSError:
             return
-        out.append({
+        item = {
             "path": rel(p),
             "id": sheet_id(p),
             "name": p.name,
             "group": group,
-            "kb": round(stat.st_size / 1024, 1),
+            "kind": kind,
             "mtime": __import__("datetime").datetime.fromtimestamp(
                 stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
             "thumb": sheet_thumb(p),
-        })
+        }
+        if kind == "bundle":
+            # 目录没意义算 st_size，报帧数更有用；时间取目录 mtime
+            item["frames"] = len(sheet_cutter.bundle_order(p))
+        else:
+            item["kb"] = round(stat.st_size / 1024, 1)
+        out.append(item)
+
+    # 帧序列目录：K 帧工作台的导出 + 本台自己的导出（回炉改对位/时长用）
+    for root, group in ((ROOT / "docs/refs/ai/kframes", "K帧导出"),
+                        (ROOT / "docs/refs/ai/sheet_frames", "本台导出")):
+        if not root.exists():
+            continue
+        for d in sorted(root.glob("*"), reverse=True):
+            if d.is_dir() and sheet_cutter.is_bundle(d):
+                add(d, group, kind="bundle")
 
     gen = ROOT / "docs/refs/ai/gen"
     if gen.exists():
@@ -163,23 +228,37 @@ def list_sheets() -> list[dict]:
 
 def analyze(path: Path) -> dict:
     key = str(path.resolve())
+    mtime = path.stat().st_mtime
     cached = _ANALYZE_CACHE.get(key)
-    if cached and cached["_mtime"] == path.stat().st_mtime:
+    if cached and cached["_mtime"] == mtime:
         return cached
-    res = sheet_cutter.analyze_sheet(path)
+    # 冷缓存：同一条 path 只让一个线程真跑 analyze_sheet，其余在这里排队等结果。
+    # 不加锁的话页面刚打开时并发 25 个 /api/frame 会各跑一遍（实测 35 秒 / 182 秒 CPU）。
+    with _lock_for(key):
+        cached = _ANALYZE_CACHE.get(key)          # 等锁期间别人可能已经算完了
+        if cached and cached["_mtime"] == mtime:
+            return cached
+        return _analyze_uncached(path, key, mtime)
+
+
+def _analyze_uncached(path: Path, key: str, mtime: float) -> dict:
+    if sheet_cutter.is_bundle(path):
+        res = sheet_cutter.analyze_bundle(path)
+    else:
+        res = sheet_cutter.analyze_sheet(path)
     base_scale = sheet_cutter.suggest_scale(res["frames"])
     canvas = sheet_cutter.suggest_canvas(res["frames"], 1.0)
     public_frames = []
     for f in res["frames"]:
         # 顺手把抠图结果塞进缓存：analyze 反正已经抠过一遍了，
         # 不存的话 /api/frame 会再抠一次（12 格 × 每次几百毫秒）。
-        _CUT_CACHE[(key, tuple(int(v) for v in f["rect"]))] = {
+        _CUT_CACHE[_cut_cache_key(path, f)] = {
             "rgba": f["_rgba"], "bbox": f["bbox"],
             "w": f["cutw"], "h": f["cuth"], "area": f["area"],
         }
         public_frames.append({k: v for k, v in f.items() if not k.startswith("_")})
     payload = {
-        "_mtime": path.stat().st_mtime,
+        "_mtime": mtime,
         "sheet": rel(path),
         "id": sheet_id(path),
         "size": res["size"],
@@ -189,7 +268,10 @@ def analyze(path: Path) -> dict:
         "base_scale": base_scale,
         # 原分辨率下按这批内容算出来的画布（动画帧测试默认用它）
         "canvas": canvas,
+        "kind": res.get("kind", "sheet"),
     }
+    if "fps" in res:
+        payload["fps"] = res["fps"]
     _ANALYZE_CACHE[key] = payload
     return payload
 
@@ -209,15 +291,20 @@ def default_layout(payload: dict) -> dict:
             f = by_index.get(idx)
             if not f:
                 continue
-            frames.append({
+            item = {
                 "rect": f["rect"],
-                "hold": 1,
+                # bundle 的每帧停留时长来自 durations.json，规格表默认 1
+                "hold": max(1, int(f.get("hold", 1))),
                 "scale": 1.0,
                 "offsetX": 0,
                 "offsetY": 0,
                 "srcIndex": idx,
-            })
-        groups.append({"name": g["name"], "loop": False, "frames": frames})
+            }
+            if f.get("file"):
+                item["file"] = f["file"]        # bundle 导出要按文件名找帧
+            frames.append(item)
+        groups.append({"name": g["name"], "loop": bool(g.get("loop", False)),
+                       "frames": frames})
 
     # 原分辨率下按内容算画布
     canvas = sheet_cutter.suggest_canvas(payload["frames"], 1.0)
@@ -225,7 +312,7 @@ def default_layout(payload: dict) -> dict:
         "version": 1,
         "sheet": payload["sheet"],
         "id": payload["id"],
-        "fps": 12,
+        "fps": float(payload.get("fps") or 12),
         "target": {"grid": canvas["grid_w"], "grid_h": canvas["grid_h"],
                    "cx": canvas["cx"], "foot": canvas["foot"],
                    "base_scale": 1.0,
@@ -305,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
                 if frame is None:
                     self._send(404, b"no such frame")
                     return
-                got = get_cut(p, frame["rect"])
+                got = get_cut(p, frame)
                 if got is None:
                     self._send(500, b"cut failed")
                     return
@@ -336,7 +423,7 @@ class Handler(BaseHTTPRequestHandler):
                 gcx = int(q.get("gcx", [str(gw // 2)])[0])
                 gfoot = int(q.get("gfoot", [str(gh - 2)])[0])
                 palette = get_palette(p, data["frames"], pk) if pk > 0 else None
-                png = render_frame(p, frame["rect"], base, scale, ox, oy,
+                png = render_frame(p, frame, base, scale, ox, oy,
                                    edge, down, palette,
                                    grid=gw, grid_h=gh, cx=gcx, foot=gfoot)
                 if png is None:
@@ -346,13 +433,25 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/raw":
                 p = resolve_image(q.get("path", [""])[0])
+                if p.is_dir():
+                    use = bundle_preview(p)
+                    if use is None:
+                        self._send(404, b"empty bundle")
+                        return
+                    p = use
                 ctype = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
                 self._send(200, p.read_bytes(), ctype)
                 return
             if path == "/api/thumb":
                 p = resolve_image(q.get("path", [""])[0])
-                t = p.parent / "thumb.jpg"
-                use = t if t.exists() else p
+                if p.is_dir():
+                    use = bundle_preview(p)
+                    if use is None:
+                        self._send(404, b"empty bundle")
+                        return
+                else:
+                    t = p.parent / "thumb.jpg"
+                    use = t if t.exists() else p
                 ctype = "image/png" if use.suffix.lower() == ".png" else "image/jpeg"
                 self._send(200, use.read_bytes(), ctype)
                 return

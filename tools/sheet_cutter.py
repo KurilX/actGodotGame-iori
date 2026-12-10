@@ -922,6 +922,180 @@ def bbox_report(img: Image.Image) -> dict:
 
 
 # --------------------------------------------------------------------------
+# 帧序列目录（bundle）：K 帧工作台的导出 / 本台自己的导出
+#   kframes/<id>/frames/*.png + durations.json（+ meta.json + preview.png）
+#   sheet_frames/<id>/*.png   + durations.json（+ _contact.png）
+# 都是「已经抠好的一叠帧」——当输入用时直接读 RGBA，不能再走 cut_cell 的
+# 背景泛洪（那是在抠白底规格表，对透明帧是二次破坏）。
+# --------------------------------------------------------------------------
+BUNDLE_MAX = 400
+
+
+def is_bundle(path: str | Path) -> bool:
+    """帧序列目录判定：有 durations.json（清单在前），或有 frames/ 子目录。
+
+    ⚠️ 不能只看「目录里有 PNG」：kframes/_ui/ 是 UI 截图堆放处，不是帧序列。
+    """
+    p = Path(path)
+    if not p.is_dir():
+        return False
+    if bundle_manifest(p) is not None:
+        return True
+    fr = p / "frames"
+    return fr.is_dir() and any(fr.glob("*.png"))
+
+
+def bundle_manifest(bundle: str | Path) -> dict | None:
+    f = Path(bundle) / "durations.json"
+    if not f.is_file():
+        return None
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - 坏清单就当没有，走兜底
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def bundle_frames(bundle: str | Path) -> list[Path]:
+    """目录里的帧 PNG（不含 _ 前缀的衍生物，如 _contact.png）。
+
+    K 帧导出在 frames/ 子目录；本台导出（sheet_frames/<id>/）在根目录。
+    """
+    b = Path(bundle)
+    fr = b / "frames"
+    if fr.is_dir():
+        return sorted(p for p in fr.glob("*.png") if not p.name.startswith("_"))
+    return sorted(p for p in b.glob("*.png")
+                  if not p.name.startswith("_") and p.name != "preview.png")
+
+
+def bundle_file_path(bundle: str | Path, name: str) -> Path | None:
+    """durations.json 里的 file → 实际路径（K 帧导出在 frames/ 子目录，本台导出在根）。"""
+    if not name or Path(name).name != name:
+        return None
+    b = Path(bundle)
+    for cand in (b / "frames" / name, b / name):
+        if cand.is_file() and cand.suffix.lower() == ".png":
+            return cand
+    return None
+
+
+def load_frame_cut(bundle: str | Path, file: str) -> dict | None:
+    """读一帧已抠好的 RGBA，裁到内容 bbox —— 和 cut_cell 的返回同构。
+
+    裁 bbox 是必须的：compose_frame 按「底边中心」锚定，不裁的话锚点会
+    落在整幅画布底边，角色在帧里的位置全乱。alpha>8 避开羽化边缘的浮尘。
+    """
+    fp = bundle_file_path(bundle, file)
+    if fp is None:
+        return None
+    img = Image.open(fp).convert("RGBA")
+    a = np.array(img)[..., 3]
+    ys, xs = np.where(a > 8)
+    if len(ys) == 0:
+        return None
+    x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+    return {
+        "rgba": img.crop((x0, y0, x1 + 1, y1 + 1)),
+        "bbox": [x0, y0, x1, y1],
+        "w": x1 - x0 + 1,
+        "h": y1 - y0 + 1,
+        "area": int((a > 8).sum()),
+    }
+
+
+def bundle_order(bundle: str | Path) -> list[tuple[str, str, int]]:
+    """(组名, 文件名, hold) 的展开顺序 = 动画播放顺序。
+
+    清单（durations.json）是权威；没有清单就退化成
+    「frames/*.png 或根下 PNG 排序、一组、hold=1」。只列真实存在的文件，
+    analyze_bundle / render_layout 都用它对齐 srcIndex → 文件。
+    """
+    b = Path(bundle)
+    manifest = bundle_manifest(b)
+    order: list[tuple[str, str, int]] = []
+    if manifest:
+        for gname, g in manifest.items():
+            if not isinstance(g, dict):
+                continue
+            for item in (g.get("frames") or []):
+                fname = str((item or {}).get("file") or "")
+                if not fname:
+                    continue
+                if bundle_file_path(b, fname) is None:
+                    continue
+                order.append((str(gname), fname,
+                              max(1, int((item or {}).get("hold") or 1))))
+    if not order:
+        for p in bundle_frames(b):
+            order.append((b.name, p.name, 1))
+    return order
+
+
+def analyze_bundle(path: str | Path) -> dict:
+    """帧序列目录 → 和 analyze_sheet 同构的结果（kind="bundle"）。
+
+    清单（durations.json）是权威：帧顺序、每帧 hold、组名、loop、fps 都从它来。
+    """
+    b = Path(path)
+    manifest = bundle_manifest(b)
+    loops: dict[str, bool] = {}
+    fps = 12.0
+    if manifest:
+        for gname, g in manifest.items():
+            if not isinstance(g, dict):
+                continue
+            loops[str(gname)] = bool(g.get("loop", False))
+            if g.get("fps"):
+                fps = float(g["fps"])
+    order = bundle_order(b)
+    if not order:
+        gname = b.name
+        loops[gname] = True
+
+    frames: list[dict] = []
+    cells_by_group: dict[str, list[int]] = {}
+    group_names: list[str] = []
+    for gname, fname, hold in order:
+        if len(frames) >= BUNDLE_MAX:
+            break
+        cut = load_frame_cut(b, fname)
+        if cut is None:
+            continue
+        if gname not in cells_by_group:
+            cells_by_group[gname] = []
+            group_names.append(gname)
+        i = len(frames)
+        cells_by_group[gname].append(i)
+        frames.append({
+            "index": i,
+            "row": 0,
+            "col": i,
+            "group": len(group_names) - 1,
+            "rect": [cut["bbox"][0], cut["bbox"][1], cut["bbox"][2], cut["bbox"][3]],
+            "bbox": cut["bbox"],
+            "cutw": cut["w"],
+            "cuth": cut["h"],
+            "area": cut["area"],
+            "hold": hold,
+            "file": fname,
+            "_rgba": cut["rgba"],
+        })
+    maxw = max((f["cutw"] for f in frames), default=1)
+    maxh = max((f["cuth"] for f in frames), default=1)
+    return {
+        "kind": "bundle",
+        "size": [int(maxw), int(maxh)],
+        "grid": {"rows": 1, "cols": max(1, len(frames)), "cells": [],
+                 "style": "frame-bundle"},
+        "groups": [{"name": g, "cells": cells_by_group[g],
+                    "loop": loops.get(g, True)} for g in group_names],
+        "frames": frames,
+        "fps": fps,
+    }
+
+
+# --------------------------------------------------------------------------
 # 布局 → 游戏帧
 # --------------------------------------------------------------------------
 def build_durations(layout: dict) -> dict:
@@ -957,10 +1131,17 @@ def render_layout(layout: dict, sheet_path: str | Path, out_dir: str | Path,
 
     画布尺寸来自 target.grid / target.grid_h；动画帧测试用大画布，
     接游戏用 80×80。
+
+    sheet_path 可以是**帧序列目录**（K 帧导出 / 本台导出）：那种输入已经是
+    抠好的 RGBA 帧，直接按 file 载入，不再走 cut_cell 的背景泛洪 ——
+    对透明帧再抠一次是二次破坏。
     """
     sheet_path = Path(sheet_path)
     out_dir = Path(out_dir)
-    rgb = load_rgb(sheet_path)
+    is_bun = is_bundle(sheet_path)
+    rgb = None if is_bun else load_rgb(sheet_path)
+    # bundle：srcIndex -> 文件名（layout 里带 file 就直接用 file，兜底才查表）
+    bun_order = bundle_order(sheet_path) if is_bun else []
     target = layout.get("target") or {}
     base = float(target.get("base_scale") or 1.0)
     grid = int(target.get("grid") or FRAME_GRID)
@@ -978,16 +1159,32 @@ def render_layout(layout: dict, sheet_path: str | Path, out_dir: str | Path,
               "palette_k": pal_k, "groups": {}, "frames": []}
     contact_imgs: list[tuple[str, Image.Image]] = []
 
+    def cut_of(f: dict) -> dict | None:
+        """一帧的抠图：bundle 直接读 RGBA 文件，规格表按 rect 抠。"""
+        if is_bun:
+            fname = f.get("file")
+            if not fname:
+                si = int(f.get("srcIndex", -1))
+                if 0 <= si < len(bun_order):
+                    fname = bun_order[si][1]
+            if not fname:
+                return None
+            ck = ("file", fname)
+            if ck not in cut_cache:
+                cut_cache[ck] = load_frame_cut(sheet_path, fname)
+            return cut_cache[ck]
+        rect = tuple(int(v) for v in f.get("rect") or [])
+        if len(rect) != 4:
+            return None
+        if rect not in cut_cache:
+            cut_cache[rect] = cut_cell(rgb, list(rect))
+        return cut_cache[rect]
+
     # 先抠一遍全部格子，才能算出「同批共享」的调色板
     all_cuts: list[Image.Image] = []
     for g in layout.get("groups", []):
         for f in g.get("frames", []):
-            rect = tuple(int(v) for v in f.get("rect") or [])
-            if len(rect) != 4:
-                continue
-            if rect not in cut_cache:
-                cut_cache[rect] = cut_cell(rgb, list(rect))
-            got = cut_cache[rect]
+            got = cut_of(f)
             if got is not None:
                 all_cuts.append(got["rgba"])
     palette = build_palette(all_cuts, pal_k) if pal_k > 0 else None
@@ -996,17 +1193,10 @@ def render_layout(layout: dict, sheet_path: str | Path, out_dir: str | Path,
         gname = g.get("name") or "anim"
         ginfo = {"frames": [], "total_ticks": 0}
         for i, f in enumerate(g.get("frames", [])):
-            rect = tuple(int(v) for v in f.get("rect") or [])
-            if len(rect) != 4:
-                result["frames"].append({"group": gname, "index": i,
-                                         "error": "rect 缺失"})
-                continue
-            if rect not in cut_cache:
-                cut_cache[rect] = cut_cell(rgb, list(rect))
-            got = cut_cache[rect]
+            got = cut_of(f)
             if got is None:
                 result["frames"].append({"group": gname, "index": i,
-                                         "error": "抠图失败（rect 内没有前景）"})
+                                         "error": "取帧失败（rect 内没有前景 / 帧文件缺失）"})
                 continue
             scale = base * float(f.get("scale", 1.0))
             ox = int(f.get("offsetX", 0))

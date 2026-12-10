@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh">
 <head>
 <meta charset="utf-8">
@@ -45,8 +45,13 @@
   .row:last-child { margin-bottom:0; }
   .val { color:var(--acc); font-variant-numeric:tabular-nums; min-width:44px; display:inline-block; }
 
-  #strip { display:flex; gap:6px; flex-wrap:wrap; }
-  .thumb { position:relative; width:86px; background:#0e0c16; border:1px solid var(--line);
+  .import-row { display:flex; gap:10px; align-items:center; padding:6px 8px;
+                border:1px solid var(--line); margin-bottom:6px; cursor:pointer; }
+  .import-row:hover { border-color:var(--acc); }
+  .import-row img { width:64px; height:44px; object-fit:contain; background:#0e0c16;
+                    image-rendering:pixelated; }
+
+  #strip { display:flex; gap:6px; flex-wrap:wrap; }  .thumb { position:relative; width:86px; background:#0e0c16; border:1px solid var(--line);
            cursor:pointer; overflow:hidden; }
   .thumb canvas { width:100%; display:block; image-rendering:pixelated; }
   .thumb.sel { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
@@ -97,11 +102,19 @@
 <div class="bar">
   <label>规格表 <select id="sheetSel" style="min-width:340px"></select></label>
   <button class="primary" id="analyzeBtn">自动切帧</button>
+  <button class="ghost" id="importBtn" title="从 K 帧工作台的导出 / 本台的导出里挑一叠帧进来">导入帧序列…</button>
   <label>画布缩放
     <input type="range" id="zoom" min="3" max="10" value="6" style="width:80px">
     <span class="val" id="zoomVal">6x</span>
   </label>
   <span id="analyzeState" style="color:var(--dim); font-size:11.5px;"></span>
+</div>
+
+<!-- 导入帧序列面板 -->
+<div id="importPanel" class="card" style="display:none; margin-bottom:10px;">
+  <h2>导入帧序列 <span style="color:var(--dim); font-size:11.5px">（K 帧工作台的导出 / 本台的导出；点一条载入）</span>
+    <button class="ghost" id="importClose" style="float:right; padding:2px 10px;">收起</button></h2>
+  <div id="importList" style="color:var(--dim);">扫描中…</div>
 </div>
 
 <div id="stageWrap">
@@ -266,43 +279,76 @@ function toast(msg, ms = 2200) {
 async function boot() {
   const { sheets } = await (await fetch('/api/sheets')).json();
   state.sheets = sheets;
-  const sel = $('#sheetSel');
-  sel.innerHTML = sheets.map((s, i) =>
-    `<option value="${i}">${s.id} · ${s.group} · ${s.kb}KB · ${s.mtime}</option>`).join('');
+  fillSheetSel(sheets);
   // 默认选素材库里那张四连击规格表
   const prefer = sheets.findIndex(s => s.id === '20261201-170411-437871');
-  sel.value = prefer >= 0 ? prefer : 0;
-  state.sheetPath = sheets[+sel.value].path;
+  $('#sheetSel').value = prefer >= 0 ? prefer : 0;
+
+  // ?import=<相对路径>：K 帧工作台导出后跳过来，直接选中那个帧序列
+  const want = new URLSearchParams(location.search).get('import');
+  let pick = -1;
+  if (want) {
+    pick = sheets.findIndex(s => s.path === want);
+    if (pick < 0) toast('没找到要导入的帧序列：' + want, 4000);
+  }
+  if (pick >= 0) $('#sheetSel').value = pick;
+  state.sheetPath = sheets[+$('#sheetSel').value]?.path;
 
   const layout = await (await fetch('/api/layout')).json().catch(() => ({}));
-  if (layout && layout.sheet && sheets.some(s => s.path === layout.sheet)) {
+  if (pick < 0 && layout && layout.sheet && sheets.some(s => s.path === layout.sheet)) {
     const i = sheets.findIndex(s => s.path === layout.sheet);
-    sel.value = i;
+    $('#sheetSel').value = i;
     state.sheetPath = layout.sheet;
     await analyze(layout, true);
   } else {
-    state.sheetPath = sheets[+sel.value]?.path;
+    state.sheetPath = sheets[+$('#sheetSel').value]?.path;
     await analyze(null, false);
   }
   applyZoom();
 }
 
+/* 下拉分组：规格表一栏、帧序列（导入）一栏 —— 导入的东西一眼能找到 */
+function fillSheetSel(sheets) {
+  const sel = $('#sheetSel');
+  const label = s => {
+    const tail = s.kind === 'bundle'
+      ? `${s.frames} 帧 · ${s.mtime}`
+      : `${s.kb}KB · ${s.mtime}`;
+    return `${s.id} · ${s.group} · ${tail}`;
+  };
+  const sheetsIdx = [], bundleIdx = [];
+  sheets.forEach((s, i) => (s.kind === 'bundle' ? bundleIdx : sheetsIdx).push(i));
+  const opt = (i) => `<option value="${i}">${label(sheets[i])}</option>`;
+  sel.innerHTML =
+    (sheetsIdx.length ? `<optgroup label="规格表">${sheetsIdx.map(opt).join('')}</optgroup>` : '') +
+    (bundleIdx.length ? `<optgroup label="帧序列（导入，可再调对位/时长）">${bundleIdx.map(opt).join('')}</optgroup>` : '') ||
+    '<option value="">（没有可用素材）</option>';
+}
+
+/* 竞态守卫：切表/点「自动切帧」会叠着发请求，慢的那个后回来会把新结果盖掉，
+   还会把「分析中…」写成上一个表的信息。只认最后一次调用。 */
+let analyzeSeq = 0;
+
 async function analyze(existingLayout = null, keepLayout = false) {
   const path = state.sheetPath;
   if (!path) { toast('先选一张规格表'); return; }
+  const seq = ++analyzeSeq;
   $('#analyzeState').textContent = '分析中…';
   $('#analyzeBtn').disabled = true;
   try {
     const data = await (await fetch('/api/analyze?path=' + encodeURIComponent(path))).json();
+    if (seq !== analyzeSeq) return;              // 已有更新的一次分析，这次作废
     if (data.error) throw new Error(data.error);
     state.data = data;
     state.layout = keepLayout && existingLayout && existingLayout.groups
       ? mergeLayout(existingLayout, data)
       : defaultLayout(data);
+    $('#fps').value = state.layout.fps || 12;   // 帧序列导入带原 fps，要进输入框
     state.groupIdx = 0;
     state.frameIdx = 0;
     invalidateFrames();
     await preloadFrames();
+    if (seq !== analyzeSeq) return;             // 预加载期间又切表了，别再覆盖
     buildGroups();
     buildStrip();
     selectFrame(0);
@@ -310,15 +356,19 @@ async function analyze(existingLayout = null, keepLayout = false) {
     syncSizeUI();
     const cw = state.layout.target.grid, ch = state.layout.target.grid_h;
     const sc = state.layout.target.base_scale;
+    const gridDesc = data.kind === 'bundle'
+      ? `帧序列 ${data.frames.length} 帧`
+      : `${data.grid.rows} 行 × ${data.grid.cols} 列 · ${data.frames.length} 格`;
     $('#analyzeState').textContent =
-      `${data.grid.rows} 行 × ${data.grid.cols} 列 · ${data.frames.length} 格 · ${data.groups.length} 组 · ` +
+      `${gridDesc} · ${data.groups.length} 组 · ` +
       `画布 ${cw}×${ch} @ ${sc === 1 ? '原分辨率' : '×' + sc}`;
     toast(`已切出 ${data.frames.length} 帧 / ${data.groups.length} 组（${cw}×${ch}）`);
   } catch (err) {
+    if (seq !== analyzeSeq) return;             // 旧请求的失败不该覆盖新状态
     $('#analyzeState').textContent = '失败：' + err.message;
     toast('切帧失败：' + err.message, 4000);
   } finally {
-    $('#analyzeBtn').disabled = false;
+    if (seq === analyzeSeq) $('#analyzeBtn').disabled = false;
   }
 }
 
@@ -333,16 +383,24 @@ function defaultLayout(data) {
     version: 1,
     sheet: data.sheet,
     id: data.id,
-    fps: 12,
+    // 帧序列导入时 fps 来自 durations.json；规格表默认 12
+    fps: data.fps || 12,
     target: { grid: gw, grid_h: gh, cx: gcx, foot: gfoot, base_scale: 1,
               size_mode: sizeMode(),
               edge: edgeMode(), downsample: downMode(), palette_k: paletteK() },
     groups: data.groups.map(g => ({
-      name: g.name, loop: true,
-      frames: g.cells.filter(i => byIdx.has(i)).map(i => ({
-        rect: byIdx.get(i).rect, srcIndex: i,
-        hold: 1, scale: 1, offsetX: 0, offsetY: 0,
-      })),
+      name: g.name, loop: g.loop !== undefined ? !!g.loop : true,
+      frames: g.cells.filter(i => byIdx.has(i)).map(i => {
+        const src = byIdx.get(i);
+        const fr = {
+          rect: src.rect, srcIndex: i,
+          // 导入的帧序列带原 hold（durations.json），规格表默认 1
+          hold: Math.max(1, +(src.hold) || 1),
+          scale: 1, offsetX: 0, offsetY: 0,
+        };
+        if (src.file) fr.file = src.file;   // bundle 导出按文件名找帧
+        return fr;
+      }),
     })),
   };
 }
@@ -829,6 +887,64 @@ $('#sizeSel').onchange = async () => {
   toast('输出规格 → ' + $('#sizeSel').selectedOptions[0].textContent);
 };
 $('#analyzeBtn').onclick = () => { if (state.layout) saveLayout(true); analyze(null, false); };
+
+/* 两个工作台互链：本机是 127.0.0.1:8778/8779 各占一个端口；部署版是同域相邻
+   子路径（nginx 的 /bench/<id>/ 和 Pages 的 /workbench/<id>/ 都成立）。
+   ⚠️ 构建期会把「127.0.0.1:端口」字面量整个抠掉（见 build_bench_frontend 的
+   LOCALHOST_RE），所以本机地址必须拼着写，不能整串出现。 */
+function benchUrl(id) {
+  const local = /^127\.0\.0\.1$|^localhost$/.test(location.hostname);
+  const ports = { kframe: '8779', sheet: '8778' };
+  return local ? 'http://127.0.0.1:' + ports[id] + '/' : '../' + id + '/';
+}
+
+/* ---------------- 导入帧序列 ---------------- */
+function loadImportPanel() {
+  const host = $('#importList');
+  const bundles = state.sheets.filter(s => s.kind === 'bundle');
+  if (!bundles.length) {
+    host.innerHTML = '还没有可导入的帧序列。' +
+      '去 <a id="goKframe" target="_blank" style="color:var(--acc)">K 帧工作台</a> ' +
+      '导出一批帧，或在本台导出一次，都会出现在这里。';
+    const a = $('#goKframe');
+    if (a) a.href = benchUrl('kframe');   // JS 赋值：构建期不抠、部署版自动换子路径
+    return;
+  }
+  host.innerHTML = bundles.map(s => {
+    const i = state.sheets.indexOf(s);
+    // 缩略图地址不能写死在 HTML 属性里：构建期把 "/api/ 替换成 API_BASE+"/api/，
+    // 在属性里那是字面量文本（图会裂）。用 data-src + JS 赋值，同 kframe 的做法。
+    return `<div class="import-row" data-i="${i}" title="${s.path}">
+      <img data-src="/api/thumb?path=${encodeURIComponent(s.path)}" alt="">
+      <div style="flex:1">
+        <b>${s.id}</b> <span style="color:var(--dim)">· ${s.group} · ${s.frames} 帧 · ${s.mtime}</span>
+      </div>
+      <button class="primary" data-load="${i}">载入</button>
+    </div>`;
+  }).join('');
+  host.querySelectorAll('img[data-src]').forEach(im => { im.src = im.dataset.src; });
+  host.querySelectorAll('[data-load]').forEach(b => {
+    b.onclick = e => {
+      e.stopPropagation();
+      pickSheet(+b.dataset.load);
+      $('#importPanel').style.display = 'none';
+    };
+  });
+}
+
+function pickSheet(i) {
+  $('#sheetSel').value = i;
+  state.sheetPath = state.sheets[i]?.path;
+  analyze(null, false);
+}
+
+$('#importBtn').onclick = () => {
+  const p = $('#importPanel');
+  const open = p.style.display === 'none';
+  p.style.display = open ? '' : 'none';
+  if (open) loadImportPanel();
+};
+$('#importClose').onclick = () => { $('#importPanel').style.display = 'none'; };
 $('#sheetSel').onchange = () => {
   state.sheetPath = state.sheets[+$('#sheetSel').value].path;
   state.data = null;

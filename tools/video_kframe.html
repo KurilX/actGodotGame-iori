@@ -505,6 +505,19 @@
 </div>
 
 <!-- 导出结果 -->
+<div class="modal" id="askModal" style="z-index:61">
+  <div class="sheet" style="max-width:460px">
+    <div class="hd"><b>导入帧表工作台？</b><button class="sm ghost" data-close>关闭</button></div>
+    <div class="bd">
+      <div id="askBody" class="hint" style="line-height:1.9; margin-bottom:14px"></div>
+      <div style="display:flex; gap:8px;">
+        <button class="primary" id="askYes">导入并打开</button>
+        <button class="ghost" id="askNo">不用了</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="outModal">
   <div class="sheet">
     <div class="hd"><b id="outTitle">导出完成</b><button class="sm ghost" data-close>关闭</button></div>
@@ -967,34 +980,82 @@ function deleteCurrent() {
   toast(`已移出第 ${n} 帧`);
 }
 
-/* ---------------- 草稿 ---------------- */
+/* ---------------- 草稿 ----------------
+   两份草稿：localStorage（同步、立刻写）和服务端 kframe_draft.json（防清缓存）。
+   两边都要带 saved_at，启动时**按时间取新的那份**。
+
+   以前是「服务端优先」，结果出现这个坑：按空格加了一帧、500ms 防抖还没到就关掉
+   页面（或直接刷新），localStorage 已经是新的、服务端还是旧的；下次打开按
+   「服务端优先」恢复，就把刚存的帧丢掉 —— 表现出来就是「暂存区每次打开都重置」。
+   现在改成谁新用谁，并且页面卸载时用 sendBeacon 补一次服务端写入。
+*/
 let draftTimer = null;
-function saveDraftSoon() {
-  clearTimeout(draftTimer);
-  draftTimer = setTimeout(saveDraftNow, 500);
-  // localStorage：立刻写，浏览器崩溃也不丢
-  try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draftPayload()));
-  } catch {}
-}
+let draftDirty = false;       // 有没有还没写到服务端的改动
+
 function draftPayload() {
   return {
     video: state.video || '', opts: state.opts, name: state.expName,
     group: state.expGroup, fps: state.expFps, loop: state.expLoop,
     keep: state.keep,
     edits: state.edits,          // 手动修补笔画也进草稿，关掉页面不丢
+    saved_at: new Date().toISOString(),
   };
 }
+
+function saveDraftLocal() {
+  // localStorage：同步写，浏览器崩溃也不丢
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draftPayload()));
+    return true;
+  } catch { return false; }
+}
+
+function saveDraftSoon() {
+  clearTimeout(draftTimer);
+  draftDirty = true;
+  draftTimer = setTimeout(() => saveDraftNow(), 500);
+  saveDraftLocal();
+}
+
 async function saveDraftNow(quiet) {
   try {
     const r = await api('/api/draft', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(draftPayload()),
     });
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draftPayload()));
+    draftDirty = false;
+    saveDraftLocal();
     $('#draftAside').textContent = `${r.keep} 帧 · ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`;
     if (!quiet) toast('草稿已保存');
   } catch (e) { if (!quiet) toast(e.message, true); }
+}
+
+/* 页面要关了：服务端那份可能还停在 500ms 防抖之前，补一刀。
+   fetch 在 unload 阶段会被浏览器掐掉，sendBeacon 才会真的发出去。 */
+function flushDraftOnUnload() {
+  saveDraftLocal();
+  if (!draftDirty && !state.keep.length) return;
+  try {
+    const blob = new Blob([JSON.stringify(draftPayload())],
+                          { type: 'application/json' });
+    navigator.sendBeacon('/api/draft', blob);
+    draftDirty = false;
+  } catch { /* 发不出去就只能靠 localStorage 了 */ }
+}
+
+function draftTime(d) {
+  // 服务端存的是本地时区带偏移（+08:00），localStorage 存的是 UTC。
+  // Date.parse 两种都吃得下；解析不出来就当 0（最旧）。
+  if (!d || !d.saved_at) return 0;
+  const t = Date.parse(d.saved_at);
+  return Number.isFinite(t) ? t : 0;
+}
+
+function pickNewestDraft(serverDraft, localDraft) {
+  const s = serverDraft && serverDraft.keep ? serverDraft : null;
+  const l = localDraft && localDraft.keep ? localDraft : null;
+  if (s && l) return draftTime(l) > draftTime(s) ? l : s;
+  return s || l;
 }
 
 function applyDraft(d) {
@@ -1043,12 +1104,23 @@ async function doExport() {
         ${r.missing.length ? `<div style="color:var(--warn)">${r.missing.length} 帧无效已跳过：${r.missing.join(', ')}</div>` : ''}
       </div>
       <div style="margin:11px 0 8px;background:var(--sunken);border:1px solid var(--line2);padding:8px">
-        <img src="${API_BASE}/api/export-file?dir=${encodeURIComponent(r.out)}&name=preview.png"
+        <img id="outPreview" data-out="${esc(r.out)}"
              style="max-width:100%;display:block;margin:0 auto;image-rendering:pixelated" alt="">
       </div>
       <pre>${esc(JSON.stringify({ out: r.out, frames: r.frames.slice(0, 6), source_frames: r.source_frames }, null, 2))}</pre>`;
+    // 导出预览图不能把地址写死在 HTML 属性里：构建期只会把
+    // **JS 字符串字面量**里 `'/api/` 改写成 `API_BASE+'/api/`，
+    // 属性里写 ${API_BASE} 在本机直接跑源码时是未定义的（会报
+    // "API_BASE is not defined"）。所以这里用 JS 赋值，和
+    // ark_gen 的 CSV 链接同一个做法。
+    const pv = $('#outPreview');
+    if (pv) {
+      pv.src = '/api/export-file?dir=' + encodeURIComponent(pv.dataset.out) +
+               '&name=preview.png';
+    }
     $('#outModal').classList.add('on');
     toast(`已导出 ${r.frames.length} 帧 → ${r.out}`);
+    askImportSheet(r.out, r.frames.length);
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -1060,6 +1132,41 @@ async function doExport() {
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* 两个工作台互链：本机是 127.0.0.1:8778/8779 各占一个端口；部署版是同域相邻
+   子路径（nginx 的 /bench/<id>/ 和 Pages 的 /workbench/<id>/ 都成立）。
+   ⚠️ 构建期会把「127.0.0.1:端口」字面量整个抠掉（build_bench_frontend 的
+   LOCALHOST_RE），所以本机地址必须拼着写，不能整串出现。 */
+function benchUrl(id) {
+  const local = /^127\.0\.0\.1$|^localhost$/.test(location.hostname);
+  const ports = { kframe: '8779', sheet: '8778' };
+  return local ? 'http://127.0.0.1:' + ports[id] + '/' : '../' + id + '/';
+}
+
+/* ---------------- 导出后：要不要顺手丢进帧表工作台 ---------------- */
+function askImportSheet(out, n) {
+  $('#askBody').innerHTML =
+    `这批 <b>${n}</b> 帧要不要导入 <b>帧表工作台</b>？导入后可以接着调对位 / 帧时长 / 播放。<br>
+     <span class="mono" style="color:var(--dim)">${esc(out)}</span>`;
+  $('#askModal').classList.add('on');
+  $('#askYes').onclick = async () => {
+    $('#askModal').classList.remove('on');
+    try {
+      const r = await api('/api/send-to-sheet', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ out }),
+      });
+      if (!r.ok) throw new Error(r.error || '导入失败');
+      if (r.started) toast('帧表工作台没开，已拉起，稍等…');
+      // 地址由前端按部署形态拼：服务端只负责校验目录 + 保证 8778 活着
+      window.open(benchUrl('sheet') + '?import=' + encodeURIComponent(r.sheet), '_blank');
+      toast('已发给帧表工作台');
+    } catch (e) {
+      toast('导入失败：' + e.message, true);
+    }
+  };
+  $('#askNo').onclick = () => { $('#askModal').classList.remove('on'); };
 }
 
 /* ---------------- 连贯预览 ---------------- */
@@ -1294,14 +1401,16 @@ async function boot() {
   syncEngineHint();
   renderVideos();
 
-  // 草稿：服务端优先，没有就用 localStorage
-  let draft = cfg.draft && cfg.draft.keep ? cfg.draft : null;
-  if (!draft) {
-    try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch {}
-  }
+  // 草稿：服务端和 localStorage 各存一份，**取时间更新的那份**。
+  // 以前是「服务端优先」，加完帧马上关页面会丢掉刚存的内容（服务端还停
+  // 在 500ms 防抖之前），表现出来就是「暂存区每次打开都重置」。
+  let local = null;
+  try { local = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch {}
+  const draft = pickNewestDraft(cfg.draft, local);
   if (draft) {
     applyDraft(draft);
-    $('#draftAside').textContent = `${state.keep.length} 帧 · 已恢复`;
+    const src = draft === local ? '本地缓存' : '服务端草稿';
+    $('#draftAside').textContent = `${state.keep.length} 帧 · 已恢复（${src}）`;
   } else {
     $('#draftAside').textContent = '暂无草稿';
   }
@@ -1407,7 +1516,7 @@ $('#expName').oninput = e => { state.expName = e.target.value; };
 $('#expGroup').oninput = e => { state.expGroup = e.target.value; };
 $('#expFps').oninput = e => { state.expFps = +e.target.value; };
 $('#expLoop').onchange = e => { state.expLoop = e.target.checked; };
-$('#openSheet').onclick = () => window.open('http://127.0.0.1:8778/', '_blank');
+$('#openSheet').onclick = () => window.open(benchUrl('sheet'), '_blank');
 $('#modelAll').onclick = () => queueModelJob('all');
 $('#modelKeep').onclick = () => queueModelJob('keep');
 $('#copyOut').onclick = async () => {
@@ -1426,7 +1535,12 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(() => { if (state.checker) drawChecker(); }, 120);
 });
 window.addEventListener('beforeunload', () => {
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draftPayload())); } catch {}
+  saveDraftLocal();
+  flushDraftOnUnload();
+});
+// 页面进后台（手机切走 / 关标签）也补写一次，别等 beforeunload
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushDraftOnUnload();
 });
 
 function refreshFrames() {

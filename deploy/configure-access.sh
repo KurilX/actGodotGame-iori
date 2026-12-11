@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # 写入生产环境的白名单与密钥（在服务器上执行）
 #
+# ⚠️ 本脚本**整体重写** bench.env 的白名单（替换而不是追加），并重启全部服务。
+#    日常「加一个 IP」请用 ensure-allow-ip.sh（合并式，不碰其他配置）：
+#        bash /opt/actgame/deploy/ensure-allow-ip.sh 1.2.3.4
+#    只有想一次性换掉整个白名单时才用本脚本。
+#
 # 用法：
 #   configure-access.sh '<开发机出口IP>' ['<可选的自定义密钥>']
 #
 # 不传密钥则保留 bench.env 里现有的那个。
+# 白名单只对 arkgen（烧钱的生图台）生效，其余四台不设门。
 set -euo pipefail
 
 ENV_FILE=/etc/actgame/bench.env

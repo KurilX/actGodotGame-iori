@@ -223,7 +223,8 @@ jobs:
 
           # 部署脚本与 nginx 片段
           scp -o StrictHostKeyChecking=yes -r \
-            deploy/install.sh deploy/nginx-bench-locations.conf deploy/actgame-bench.service.tpl \
+            deploy/install.sh deploy/ensure-allow-ip.sh deploy/nginx-bench-locations.conf \
+            deploy/actgame-bench.service.tpl \
             "root@$HOST:/opt/actgame/deploy/"
 
           # 静态页：整个目录覆盖（构建产物，不需要保留旧的）
@@ -232,7 +233,7 @@ jobs:
           scp -o StrictHostKeyChecking=yes -r bench-server/* "root@$HOST:/opt/actgame/www/"
 
           ssh -o StrictHostKeyChecking=yes "root@$HOST" \
-            "chmod +x /opt/actgame/deploy/install.sh"
+            "chmod +x /opt/actgame/deploy/install.sh /opt/actgame/deploy/ensure-allow-ip.sh"
 
       - name: Run install (deps, systemd, nginx)
         env:
@@ -242,6 +243,16 @@ jobs:
           # --only-frontend 之外都跑：首次会装 python3.11 与依赖，之后是幂等的
           ssh -o StrictHostKeyChecking=yes "root@$HOST" \
             "/opt/actgame/deploy/install.sh"
+
+      - name: Ensure allow-listed IPs
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          # 白名单只影响 arkgen。合并式写入：不覆盖已在文件里的 IP，
+          # 也绝不碰 WORKBENCH_KEY。要加新 IP 就在这里追加。
+          ssh -o StrictHostKeyChecking=yes "root@$HOST" \
+            "/opt/actgame/deploy/ensure-allow-ip.sh 120.229.67.113"
 
       - name: Verify workbenches
         env:
@@ -256,13 +267,21 @@ jobs:
             echo "  /bench/$d/ -> $code"
             [ "$code" = "200" ] || { echo "  页面不可用"; exit 1; }
           done
-          echo "--- 鉴权生效（无密钥应 403；配了 WORKBENCH_KEY 就全锁 /api/*）---"
-          code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://$HOST/bench/api/benches?fast=1")
-          echo "  /bench/api/benches 无密钥 -> $code"
+          echo "--- 鉴权范围（只有生图台要密钥；其余四台公开）---"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://$HOST/bench/arkgen/api/config")
+          echo "  /bench/arkgen/api/config 无密钥 -> $code"
           [ "$code" = "403" ] || {
-            echo "::error::预期 403，实际 $code —— 服务器没装门卫，/api/* 裸奔了（检查 /etc/actgame/bench.env 的 WORKBENCH_KEY）"
+            echo "::error::预期 403，实际 $code —— 生图台没装门卫，plan 额度裸奔了（检查 /etc/actgame/bench.env 的 WORKBENCH_KEY）"
             exit 1
           }
+          for u in /bench/api/benches /bench/kframe/api/config /bench/sheet/api/layout /bench/align/api/manifest; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://$HOST$u")
+            echo "  $u 无密钥 -> $code"
+            [ "$code" = "200" ] || {
+              echo "::error::$u 应公开可访问（200），实际 $code —— 不烧钱的工作台被误锁了，会在浏览器里弹密钥框"
+              exit 1
+            }
+          done
           echo "✅ 部署验证通过"
 
       - name: Show service status

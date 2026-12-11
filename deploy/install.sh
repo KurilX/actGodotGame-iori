@@ -87,9 +87,9 @@ else
 WORKBENCH_KEY=$KEY
 
 # IP 白名单：逗号分隔，支持 CIDR。留空 = 不限制来源 IP。
-# 只允许开发机出口 IP 时填成：WORKBENCH_ALLOW_IPS=1.2.3.4
-# 本机回环（127.0.0.1）永远放行，不用写。
-WORKBENCH_ALLOW_IPS=
+# 只对「烧钱的工作台」（arkgen 生图）生效，其余四台不设门。
+# 当前开发机出口 IP：120.229.67.113（换网络后跑 configure-access.sh 更新）
+WORKBENCH_ALLOW_IPS=120.229.67.113
 
 # 服务器部署：卡片链接走 /bench/<id>/ 子路径，而不是 127.0.0.1:端口
 WORKBENCH_PUBLIC=1

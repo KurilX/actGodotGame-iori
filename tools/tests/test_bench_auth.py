@@ -111,21 +111,36 @@ class TestFromEnv:
         for name in ("WORKBENCH_KEY", "WORKBENCH_ALLOW_IPS", "WORKBENCH_AUTH"):
             monkeypatch.delenv(name, raising=False)
 
-    def test_key_configured_locks_even_required_false(self):
-        """CI 的病根：以前 required=False + 没设 WORKBENCH_AUTH → 空 Guard。"""
-        monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setenv("WORKBENCH_KEY", "s3cret")
-        g = bench_auth.from_env(required=False)
+    def test_required_true_locks_with_key(self):
+        """arkgen 走这条：required=True 读到密钥就上锁。"""
+        mp = pytest.MonkeyPatch()
+        mp.setenv("WORKBENCH_KEY", "s3cret")
+        g = bench_auth.from_env(required=True)
         assert g.enabled and g.key_locked
         ok, _ = g.check(FakeHandler())
         assert not ok
-        monkeypatch.undo()
+        mp.undo()
 
-    def test_allow_list_locks_even_required_false(self):
+    def test_required_true_locks_with_allow_list(self):
         mp = pytest.MonkeyPatch()
         mp.setenv("WORKBENCH_ALLOW_IPS", "203.0.113.0/24")
-        g = bench_auth.from_env(required=False)
+        g = bench_auth.from_env(required=True)
         assert g.enabled and g.ip_locked
+        mp.undo()
+
+    def test_required_false_ignores_credentials(self):
+        """用户 2026-12-11 拍板：hub/kframe/sheet/align 不烧钱，不设门。
+
+        即使 bench.env 里配了 WORKBENCH_KEY，required=False 的进程也不读，
+        一律空 Guard —— 否则每打开一个工作台都弹密钥框。
+        """
+        mp = pytest.MonkeyPatch()
+        mp.setenv("WORKBENCH_KEY", "s3cret")
+        mp.setenv("WORKBENCH_ALLOW_IPS", "203.0.113.0/24")
+        g = bench_auth.from_env(required=False)
+        assert not g.enabled
+        ok, why = g.check(FakeHandler())
+        assert ok and why == "open"
         mp.undo()
 
     def test_nothing_configured_is_open(self):
@@ -137,6 +152,7 @@ class TestFromEnv:
         mp.setenv("WORKBENCH_KEY", "s3cret")
         mp.setenv("WORKBENCH_AUTH", "0")
         assert not bench_auth.from_env(required=True).enabled
+        assert not bench_auth.from_env(required=False).enabled
         mp.undo()
 
     def test_auth_0_with_no_credentials_still_open(self):
@@ -145,7 +161,8 @@ class TestFromEnv:
         assert not bench_auth.from_env(required=True).enabled
         mp.undo()
 
-    def test_auth_1_with_key_locks(self):
+    def test_auth_1_overrides_required_false(self):
+        """显式 WORKBENCH_AUTH=1 可以把不需要门的台也锁上（应急用）。"""
         mp = pytest.MonkeyPatch()
         mp.setenv("WORKBENCH_KEY", "s3cret")
         mp.setenv("WORKBENCH_AUTH", "1")
@@ -160,13 +177,17 @@ class TestFromEnv:
         mp.undo()
 
     def test_default_key_fallback(self):
-        g = bench_auth.from_env(default_key="fallback", required=False)
+        g = bench_auth.from_env(default_key="fallback", required=True)
         assert g.enabled and g.key == "fallback"
+
+    def test_default_key_not_used_when_not_required(self):
+        g = bench_auth.from_env(default_key="fallback", required=False)
+        assert not g.enabled
 
     def test_allow_list_semicolon_and_spaces(self):
         mp = pytest.MonkeyPatch()
         mp.setenv("WORKBENCH_ALLOW_IPS", "10.0.0.1; 10.0.0.2,10.0.0.3")
-        g = bench_auth.from_env(required=False)
+        g = bench_auth.from_env(required=True)
         assert len(g.allow_nets) == 3
         mp.undo()
 

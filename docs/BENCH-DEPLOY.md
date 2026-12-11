@@ -13,22 +13,27 @@
 
 ## 访问控制（重要）
 
-生图工作台会花真实 plan 额度，K 帧工作台会跑几毛钱 CPU 分钟的模型。
-放到公网上必须设门，否则等于把钱包挂在门口。
+**只有生图工作台（arkgen）要门，其余四台公开。** 生图台会花真实 plan 额度，
+所以给它配密钥 + IP 白名单；hub / K 帧 / 帧表 / 帧对齐不烧钱，锁了只会让人
+每打开一次就弹密钥框，所以它们一律不设门。
 
-三道防线，配置在服务器 `/etc/actgame/bench.env`：
+配置在服务器 `/etc/actgame/bench.env`：
 
 | 变量 | 作用 |
 |---|---|
 | `WORKBENCH_KEY` | 访问密钥，请求头 `X-Access-Key`；`<img>`/`<video>` 等带不了头的请求走 `?key=` 查询参数 |
-| `WORKBENCH_ALLOW_IPS` | IP 白名单，逗号分隔支持 CIDR；**当前只放行开发机出口 IP** |
+| `WORKBENCH_ALLOW_IPS` | IP 白名单，逗号分隔支持 CIDR；**当前放行 120.229.67.113（开发机出口 IP）** |
 | `WORKBENCH_CORS_ORIGINS` | 允许跨域的来源（Pages 站要打到服务器） |
 
-**配了 `WORKBENCH_KEY` 或 `WORKBENCH_ALLOW_IPS` 就锁全部 `/api/*`**（五个工作台
-一视同仁——hub 有 `/api/start`/`/api/stop` 起停进程，kframe 有 `/api/export` 写盘
-和 `/api/model-job` 烧 CPU，都是钱包级接口）。静态页面仍然放行：被挡的人看到的
-是一个能输入密钥的页面，而不是一屏 403 白页。`127.0.0.1` 永远放行，服务器自己
-探活不会自锁；什么都不配（本机开发）= 全开。`WORKBENCH_AUTH=0` 是显式逃生门。
+实现层面：`bench_auth.from_env(required=...)` 只有 `required=True` 的进程
+（仅 arkgen）才读这两个变量；其余四个传 `required=False`，无论 `bench.env`
+里配了什么都是空 Guard 全开。静态页面永远放行（`gate()` 只挡 `/api/*`），
+`127.0.0.1` 永远放行，服务器自己探活不会自锁。
+
+> ⚠️ 已知代价（用户 2026-12-11 明确接受）：其余四台对本机之外完全无门——
+> 任何人知道 `8.134.99.108` 就能起停工作台、触发导出写盘、拿 `/api/model-job`
+> 跑模型烧 CPU。它们不烧钱，所以不设防。
+> 万一要临时收紧：`WORKBENCH_AUTH=1` 可强制让 `required=False` 的台也上锁。
 
 改完配置执行：
 
@@ -36,15 +41,17 @@
 bash /opt/actgame/deploy/force-restart.sh
 ```
 
-前端解锁：访问任意工作台会弹浮层要密钥，填对一次存进浏览器 `localStorage`，
+前端解锁：生图台会弹浮层要密钥，填对一次存进浏览器 `localStorage`，
 之后自动带上。`Ctrl+Shift+K` 可换密钥。
 
-> 白名单里**只有开发机出口 IP**。换网络（换城市 / 换 WiFi / 运营商重拨）后
-> 需要更新：
+> 白名单**只影响生图台**。换网络（换城市 / 换 WiFi / 运营商重拨）后
+> 生图台会 403，需要更新白名单：
 > ```bash
-> bash /opt/actgame/deploy/configure-access.sh '<新IP>'
+> bash /opt/actgame/deploy/ensure-allow-ip.sh '<新IP>'
 > ```
-> 当前白名单 IP 在服务器上查：`grep ALLOW_IPS /etc/actgame/bench.env`
+> CI 每次部署都会调用 `ensure-allow-ip.sh 120.229.67.113`（合并式写入，
+> 不覆盖已有 IP，也不碰密钥）。当前白名单在服务器上查：
+> `grep ALLOW_IPS /etc/actgame/bench.env`
 
 ## 服务器结构
 

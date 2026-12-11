@@ -575,9 +575,8 @@ function frameUrl(i, thumb) {
   if (!state.video) return '';
   // 手动修补笔画要一起带上：后端按帧号过滤，只应用属于这一帧的
   const edits = (state.edits || []).filter(e => e.frame === i);
-  // authUrl（__bench_auth.js 注入）：<img>/<video> 带不了 X-Access-Key 头，
-  // 锁开启时靠 ?key= 查询参数放行（本机没锁时原样返回）
-  return authUrl('/api/' + (thumb ? 'thumb' : 'frame') + '?' + qs({
+  // 本台不设门（只有 arkgen 烧钱要密钥），媒体 URL 不需要带 key
+  return '/api/' + (thumb ? 'thumb' : 'frame') + '?' + qs({
     path: state.video, i, ...state.opts,
     edits: edits.length ? JSON.stringify(edits) : '',
   });
@@ -586,12 +585,12 @@ function frameUrl(i, thumb) {
 function thumbUrl(i) {
   if (!state.video) return '';
   const edits = (state.edits || []).filter(e => e.frame === i);
-  return authUrl('/api/thumb?' + qs({ path: state.video, i, ...state.opts,
-    edits: edits.length ? JSON.stringify(edits) : '' }));
+  return '/api/thumb?' + qs({ path: state.video, i, ...state.opts,
+    edits: edits.length ? JSON.stringify(edits) : '' });
 }
 function srcUrl(i, thumb) {
   if (!state.video) return '';
-  return authUrl('/api/source?' + qs({ path: state.video, i, thumb: thumb ? 1 : 0 }));
+  return '/api/source?' + qs({ path: state.video, i, thumb: thumb ? 1 : 0 });
 }
 
 /* ---------------- 棋盘底 ---------------- */
@@ -643,7 +642,7 @@ async function loadVideo(path) {
     $('#seek').value = 1;
     $('#srcLbl').textContent = `${info.size ? info.size.w + '×' + info.size.h : ''} ${info.fps}fps`;
     const v = $('#vid');
-    v.src = authUrl('/api/video?' + qs({ path }));
+    v.src = '/api/video?' + qs({ path });
     v.playbackRate = state.rate;      // 换视频也要保留当前速度
     $('#srcPh').style.display = 'none';
     if (!state.expName) {
@@ -1040,8 +1039,8 @@ function flushDraftOnUnload() {
   try {
     const blob = new Blob([JSON.stringify(draftPayload())],
                           { type: 'application/json' });
-    // sendBeacon 带不了 X-Access-Key 头，密钥放 ?key= 查询参数里
-    navigator.sendBeacon(authUrl('/api/draft'), blob);
+    // sendBeacon 带不了头；本台不设门，直接打同源路径
+    navigator.sendBeacon('/api/draft', blob);
     draftDirty = false;
   } catch { /* 发不出去就只能靠 localStorage 了 */ }
 }
@@ -1118,8 +1117,8 @@ async function doExport() {
     // ark_gen 的 CSV 链接同一个做法。
     const pv = $('#outPreview');
     if (pv) {
-      pv.src = authUrl('/api/export-file?dir=' + encodeURIComponent(pv.dataset.out) +
-                '&name=preview.png');
+      pv.src = '/api/export-file?dir=' + encodeURIComponent(pv.dataset.out) +
+                '&name=preview.png';
     }
     $('#outModal').classList.add('on');
     toast(`已导出 ${r.frames.length} 帧 → ${r.out}`);

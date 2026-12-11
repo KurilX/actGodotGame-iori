@@ -567,7 +567,7 @@ async function loadFrame(f) {
     gfoot: t.foot,
   });
   const img = new Image();
-  img.src = authUrl('/api/frame?' + q.toString());   // <img> 带不了头，走 ?key=
+  img.src = '/api/frame?' + q.toString();   // 本台不设门，同源直连
   await img.decode();
   frameCache.set(key, img);
   return img;
@@ -925,9 +925,8 @@ function loadImportPanel() {
   }).join('');
   host.querySelectorAll('.import-row').forEach(row => {
     const im = row.querySelector('img');
-    // authUrl：锁开启时给 <img> 补 ?key=（它带不了 X-Access-Key 头）
-    im.src = authUrl('/api/thumb?path=' +
-      encodeURIComponent(state.sheets[+row.dataset.i]?.path || ''));
+    im.src = '/api/thumb?path=' +
+      encodeURIComponent(state.sheets[+row.dataset.i]?.path || '');
   });
   host.querySelectorAll('[data-load]').forEach(b => {
     b.onclick = e => {

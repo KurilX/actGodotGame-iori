@@ -138,18 +138,28 @@ def from_env(default_key: str = "", default_allow=None,
              required: bool = True) -> Guard:
     """从环境变量构造：WORKBENCH_KEY / WORKBENCH_ALLOW_IPS / WORKBENCH_AUTH。
 
-    规则：**配了钥匙或白名单就上锁**，对所有工作台一视同仁。
-      · hub 有 /api/start、/api/stop（起停进程），kframe 有 /api/export（写盘）
-        和 /api/model-job（烧 CPU），都是钱包级接口，不是「只是导航」。
-      · WORKBENCH_AUTH=0 显式全开（本机调试逃生门）；=1 显式上锁。
-      · 什么都不配（本机开发）= 全开，本地不用输密钥。
+    策略（2026-12-11 用户拍板）：**只有花钱包的台要门**。
 
-    required 保留给调用方表达「这台原则上要锁」，但生效与否仍取决于
-    是否配了凭据 —— 没有凭据时 Guard 是空的，锁不住任何东西。
+      · arkgen（火山方舟生图，花真实 plan 额度）→ required=True，读
+        WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 上锁；
+      · hub / kframe / sheet / align → required=False，**不看**这两个变量，
+        一律空 Guard 全开。它们不烧钱，锁了只会让鱼片每次打开都弹框。
+
+    其余变量语义不变：
+      · WORKBENCH_AUTH=0 显式全开（本机调试逃生门）；=1 强制上锁
+        （即使 required=False，只要配了凭据也锁）。
+      · 没配任何凭据时锁不出东西，返回空 Guard。
     """
     raw = os.environ.get("WORKBENCH_AUTH")
-    if raw is not None and raw.strip().lower() in ("", "0", "false", "no", "off"):
-        return Guard()          # 显式全开
+    auth_on = None
+    if raw is not None:
+        auth_on = raw.strip().lower() not in ("", "0", "false", "no", "off")
+        if not auth_on:
+            return Guard()      # 显式全开
+    # 没显式要求上锁、且这台本来就不需要门 → 全开
+    if auth_on is not True and not required:
+        return Guard()
+
     key = (os.environ.get("WORKBENCH_KEY") or default_key or "").strip()
     allow_raw = os.environ.get("WORKBENCH_ALLOW_IPS")
     if allow_raw is None:
@@ -157,7 +167,9 @@ def from_env(default_key: str = "", default_allow=None,
     else:
         allow = [x for x in allow_raw.replace(";", ",").split(",") if x.strip()]
     if not key and not allow:
-        # 没配任何凭据：本机开发，全开（WORKBENCH_AUTH=1 也锁不出东西来）
+        # 没配任何凭据：锁不出东西来，只能全开（打日志胜过假安全）
+        print("[auth] 要求上锁但没有 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS，"
+              "本次不设防", flush=True)
         return Guard()
     return Guard(key=key, allow=allow)
 

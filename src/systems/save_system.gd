@@ -153,6 +153,9 @@ func _checksum(d: Dictionary) -> String:
 		sorted.append(str(s))
 	sorted.sort()
 	parts.append(",".join(sorted))
+	if d.has("thread"):
+		for key in ["zone","room","wins","trials","visited"]:
+			parts.append(str(int(d.thread.get(key,0))))
 	var raw := "|".join(parts)
 	# 简易 FNV-1a 32 位
 	var h := 2166136261
@@ -172,6 +175,19 @@ func get_data() -> Dictionary:
 	return _data.duplicate(true)
 
 
+func _well_formed(d: Dictionary) -> bool:
+	if not d.get("skills",[]) is Array: return false
+	for key in ["version","hearts","max_hearts"]:
+		if d.has(key) and typeof(d[key]) not in [TYPE_FLOAT,TYPE_INT]: return false
+	if not d.has("thread"): return true
+	if not d.thread is Dictionary: return false
+	var ranges := {"zone":11,"room":3,"wins":4095,"trials":4095,"visited":4095}
+	for key in ranges:
+		var v: Variant = d.thread.get(key)
+		if typeof(v) not in [TYPE_FLOAT,TYPE_INT]: return false
+		if v<0 or v>ranges[key] or v!=int(v): return false
+	return true
+
 func _refresh_state() -> void:
 	var raw := _storage_get()
 	if raw.strip_edges() == "":
@@ -179,7 +195,7 @@ func _refresh_state() -> void:
 		_data = {}
 		return
 	var parsed = JSON.parse_string(raw)
-	if not (parsed is Dictionary):
+	if not (parsed is Dictionary) or not _well_formed(parsed):
 		printerr("存档解析失败，视为无存档")
 		_has_save = false
 		_data = {}
@@ -274,7 +290,7 @@ func import_payload(text: String) -> bool:
 		json_text = str(r.get("text", ""))
 
 	var parsed = JSON.parse_string(json_text)
-	if not (parsed is Dictionary):
+	if not (parsed is Dictionary) or not _well_formed(parsed):
 		loaded.emit(false, "存档内容不是有效的 JSON 对象")
 		return false
 	if int(parsed.get("version", 0)) != SAVE_VERSION:

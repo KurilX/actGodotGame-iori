@@ -21,9 +21,13 @@
 extends Node
 
 const SFX := {
-    "swing_light": "res://assets/audio/sfx/sfx_swing_light.wav",
-    "swing_heavy": "res://assets/audio/sfx/sfx_swing_heavy.wav",
-    "dash": "res://assets/audio/sfx/sfx_dash.wav",
+    "needle": "res://assets/audio/thread/needle.wav",
+    "hammer": "res://assets/audio/thread/hammer.wav",
+    "fracture": "res://assets/audio/thread/fracture.wav",
+    "foot": "res://assets/audio/thread/foot.wav",
+    "swing_light": "res://assets/audio/thread/silk_light.wav",
+    "swing_heavy": "res://assets/audio/thread/silk_heavy.wav",
+    "dash": "res://assets/audio/thread/silk_dash.wav",
     "hurt_player": "res://assets/audio/sfx/sfx_hurt_player.wav",
     "enemy_hurt": "res://assets/audio/sfx/sfx_enemy_hurt.wav",
     "enemy_die": "res://assets/audio/sfx/sfx_enemy_die.wav",
@@ -46,6 +50,7 @@ var _sfx_streams := {}
 var _bgm_streams := {}
 var _current_zone := ""
 var _fade_tween: Tween
+var _outgoing: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -67,6 +72,9 @@ func _ready() -> void:
 	_bgm_player.name = "Bgm"
 	_bgm_player.bus = "BGM"
 	add_child(_bgm_player)
+	_outgoing = AudioStreamPlayer.new()
+	_outgoing.bus = "BGM"
+	add_child(_outgoing)
 
 	for i in SFX_POOL:
 		var p := AudioStreamPlayer.new()
@@ -89,12 +97,14 @@ func _ready() -> void:
 
 
 func play_sfx(key: String, volume_db: float = 0.0) -> void:
+	# Leave enough headroom for a simultaneous slash, impact and enemy sound.
+	volume_db += float({"pickup":-12,"parry":-9,"hurt_player":-10,"enemy_die":-13,"fracture":-4,"hammer":-2,"needle":-2}.get(key,-1))
 	if not _sfx_streams.has(key):
 		return
-	print("audio: play_sfx ", key)
 	# 找一个空闲播放器（最久没在响的也行，简化为第一个 !playing）
 	for p in _sfx_players:
 		if not p.playing:
+			p.pitch_scale = randf_range(0.965,1.045) if key in ["needle","hammer","foot","swing_light"] else 1.0
 			p.stream = _sfx_streams[key]
 			p.volume_db = volume_db
 			p.play()
@@ -108,25 +118,48 @@ func play_sfx(key: String, volume_db: float = 0.0) -> void:
 func set_zone(zone: String) -> void:
 	if zone == _current_zone:
 		return
-	_current_zone = zone
-	if not _bgm_streams.has(zone):
+	var stream: AudioStream = _bgm_streams.get(zone)
+	if zone == "menu" or zone.begins_with("land") or zone.begins_with("duel"):
+		var path := "res://assets/audio/thread/%s.ogg" % ("title" if zone == "menu" else zone)
+		if ResourceLoader.exists(path):
+			stream = load(path)
+			stream.loop = true
+	if stream == null:
 		return
-	var stream: AudioStream = _bgm_streams[zone]
-
-	# 交叉淡入淡出：旧的淡出后切流播放，新的淡入
+	_current_zone = zone
 	if _fade_tween and _fade_tween.is_valid():
 		_fade_tween.kill()
-	_fade_tween = create_tween()
-	if _bgm_player.playing:
-		_fade_tween.tween_property(_bgm_player, "volume_db", -40.0, FADE * 0.5)
-	_fade_tween.tween_callback(func() -> void:
-		_bgm_player.stream = stream
-		_bgm_player.volume_db = -40.0
-		_bgm_player.play())
-	_fade_tween.tween_property(_bgm_player, "volume_db", 0.0, FADE)
+	var spare := _outgoing
+	_outgoing = _bgm_player
+	_bgm_player = spare
+	_bgm_player.stop()
+	_bgm_player.stream = stream
+	_bgm_player.volume_db = -38.0
+	_bgm_player.play()
+	_fade_tween = create_tween().set_parallel()
+	_fade_tween.tween_property(_outgoing, "volume_db", -44.0, FADE)
+	_fade_tween.tween_property(_bgm_player, "volume_db", -7.0, FADE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_fade_tween.chain().tween_callback(_outgoing.stop)
 
+func set_story_playback(on: bool) -> void:
+	# Only the music follows the storyboard. Gameplay SFX stay paused with the room.
+	var mode := Node.PROCESS_MODE_ALWAYS if on else Node.PROCESS_MODE_INHERIT
+	_bgm_player.process_mode = mode
+	_outgoing.process_mode = mode
+	if _fade_tween and _fade_tween.is_valid():
+		_fade_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS if on else Tween.TWEEN_PAUSE_BOUND)
 
 func stop_bgm() -> void:
 	_current_zone = ""
-	if _bgm_player.playing:
-		_bgm_player.stop()
+	if _fade_tween: _fade_tween.kill()
+	_bgm_player.stop()
+	_outgoing.stop()
+
+
+func shutdown() -> void:
+	stop_bgm()
+	for p in _sfx_players:
+		p.stop()
+		p.stream = null
+	_bgm_player.stream = null
+	_outgoing.stream = null

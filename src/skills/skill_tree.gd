@@ -58,8 +58,9 @@ const SKILLS := {
 	},
 	"mend_veil": {
 		"name": "补幕",
-		"desc": "（未实装）把破口缝合成屏障。",
+		"desc": "重轻重命中回复一颗心，冷却八秒。",
 		"requires": ["pierce_weave"],
+		"from_boss": true,
 		"always": false,
 		"combo": [],
 		"pos": Vector2(0.5, 0.86),

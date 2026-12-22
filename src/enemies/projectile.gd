@@ -153,6 +153,7 @@ func _on_body_entered(body: Node2D) -> void:
 
 
 func _handle_hit(target: Node) -> void:
+	if is_queued_for_deletion(): return
 	if _reflected:
 		# 弹反后只伤敌人
 		if target.is_in_group("enemy") and target.has_method("take_hit"):
@@ -174,6 +175,9 @@ func _handle_hit(target: Node) -> void:
 			if player != null and player.has_method("try_parry_incoming"):
 				if player.call("try_parry_incoming", self):
 					return          # 已被弹反，弹幕不再消失
+		if target.has_method("try_perfect_dodge") and target.try_perfect_dodge():
+			queue_free()
+			return
 		target.take_damage(damage, global_position.x)
 		hit_player.emit()
 		queue_free()

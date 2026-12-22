@@ -382,10 +382,10 @@ func _set_attack_box(on: bool) -> void:
 	var area := get_node_or_null("AttackBox")
 	if area == null:
 		return
-	area.monitoring = on
+	area.set_deferred("monitoring",on)
 	var cs := area.get_node_or_null("CollisionShape2D")
 	if cs:
-		cs.disabled = not on
+		cs.set_deferred("disabled",not on)
 		# **判定框必须跟着 facing 翻转**。
 		# 早期写死 offset 正数，敌人朝左攻击时判定框仍然伸向右侧，
 		# 结果永远打不中玩家（实测 overlaps 恒为 0）。

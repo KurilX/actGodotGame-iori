@@ -36,11 +36,15 @@ const C_DIM := Color(0.45, 0.50, 0.62)
 const C_ACCENT := Color("#FFC46B")
 const C_EDGE := Color("#B9F2FF")
 
-const BTN_W := 220.0
-const BTN_H := 34.0
-const BTN_GAP := 10.0
+const BTN_W := 150.0
+const BTN_H := 25.0
+const BTN_GAP := 4.0
 
+const Book := preload("res://src/campaign/book.gd")
+const COVER := preload("res://art/thread/title.png")
 var _save: Node = null
+var confirm := ""
+var confirm_time := 0.0
 var _selected := 0
 var _items: Array[Dictionary] = []
 var _t := 0.0
@@ -102,19 +106,8 @@ func _toggle_import_box() -> void:
 func _layout_import_box() -> void:
 	if _import_box == null:
 		return
-	var vs := get_viewport_rect().size
-	var rs := _secondary_rects(vs)
-	var bw: float = rs["copy"].size.x * 3.0 + 16.0
-	var bx := (vs.x - bw) * 0.5
-	# 放在**标题和按钮组之间**的空档里。
-	# 曾经试过"存档槽上方"，但那里正好是「设置」按钮的位置，
-	# 会把它压住（实测）。标题在 y≈0.17H、按钮组从 y≈0.36H 开始，
-	# 中间那段是空的。
-	# 按钮组下移了 26px，所以这里放在原按钮组顶部再往上一点
-	var total_h: float = 3.0 * (34.0 + 10.0) - 10.0
-	var by: float = vs.y * 0.50 - total_h * 0.5 - 16.0
-	_import_box.position = Vector2(bx, by)
-	_import_box.size = Vector2(bw, 24.0)
+	_import_box.position = Vector2(30,202)
+	_import_box.size = Vector2(420,24)
 
 
 func _submit_import() -> void:
@@ -127,7 +120,7 @@ func _submit_import() -> void:
 
 func set_import_result(ok: bool, msg: String) -> void:
 	_set_import_msg(msg, ok)
-	if ok:
+	if ok and _import_open:
 		_toggle_import_box()
 
 
@@ -148,6 +141,7 @@ func _input(event: InputEvent) -> void:
 
 func bind_save(save: Node) -> void:
 	_save = save
+	_selected = 1 if _save.has_save() else 0
 	_rebuild()
 
 
@@ -171,6 +165,9 @@ func _rebuild() -> void:
 
 
 func refresh() -> void:
+	if is_visible_in_tree():
+		_selected = 1 if _save.has_save() else 0
+		confirm = ""
 	_rebuild()
 
 
@@ -183,7 +180,10 @@ func _notification(what: int) -> void:
 # ─────────────── 输入 ───────────────
 
 func _process(delta: float) -> void:
+	if not visible: return
 	_t += delta
+	confirm_time = maxf(0,confirm_time-delta)
+	if confirm_time<=0: confirm = ""
 	for k in _flash.keys():
 		_flash[k] -= delta
 		if _flash[k] <= 0.0:
@@ -196,9 +196,15 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or _import_open or get_node("../../SettingsLayer/SettingsPanel").visible:
 		return
-
+	if event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_DPAD_UP: _move(-1)
+			JOY_BUTTON_DPAD_DOWN: _move(1)
+			JOY_BUTTON_A: _activate(_selected)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_UP, KEY_W:
@@ -236,7 +242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_import_box()
 				get_viewport().set_input_as_handled()
 			elif hb == "clear":
-				clear_save.emit()
+				_request_clear()
 				get_viewport().set_input_as_handled()
 
 	# 触屏：移动端的 tap 会转成 mouse 事件，上面已经覆盖；
@@ -264,6 +270,10 @@ func _activate(idx: int) -> void:
 	_flash[_items[idx]["key"]] = 0.35
 	match _items[idx]["key"]:
 		"new":
+			if _save.has_save() and confirm!="new":
+				confirm = "new"
+				confirm_time = 4
+				return
 			start_new_game.emit()
 		"continue":
 			continue_game.emit()
@@ -273,14 +283,16 @@ func _activate(idx: int) -> void:
 
 # ─────────────── 布局与命中 ───────────────
 
-func _btn_rect(i: int, vs: Vector2) -> Rect2:
-	var total := _items.size() * (BTN_H + BTN_GAP) - BTN_GAP
-	# 导入框打开时整体下移，给它腾出空间 —— 菜单本身很紧凑，
-	# 没有天然的空档可以放输入框（试过几个位置都会压住按钮）。
-	var shift: float = 26.0 if _import_open else 0.0
-	var y0 := vs.y * 0.50 - total * 0.5 + shift
-	var x := (vs.x - BTN_W) * 0.5
-	return Rect2(x, y0 + i * (BTN_H + BTN_GAP), BTN_W, BTN_H)
+func _request_clear() -> void:
+	if not _save.has_save(): return
+	if confirm=="clear":
+		clear_save.emit()
+	else:
+		confirm = "clear"
+		confirm_time = 4
+
+func _btn_rect(i: int, _vs: Vector2) -> Rect2:
+	return Rect2(27,109+i*(BTN_H+BTN_GAP),BTN_W,BTN_H)
 
 
 func _hit_button(pos: Vector2) -> int:
@@ -292,12 +304,11 @@ func _hit_button(pos: Vector2) -> int:
 
 
 func _secondary_rects(vs: Vector2) -> Dictionary:
-	var w := 62.0
-	var h := 20.0
-	var gap := 8.0
-	var total := w * 3 + gap * 2
-	var x0 := (vs.x - total) * 0.5
-	var y := vs.y - 54.0
+	var w := 48.0
+	var h := 19.0
+	var gap := 3.0
+	var x0 := 27.0
+	var y := vs.y - 38.0
 	return {
 		"copy": Rect2(x0, y, w, h),
 		"import": Rect2(x0 + w + gap, y, w, h),
@@ -315,157 +326,56 @@ func _hit_secondary(pos: Vector2) -> String:
 
 # ─────────────── 绘制 ───────────────
 
+func _text(t: String,x: float,y: float,w: float,px: int,col: Color) -> void:
+	draw_string(GameFont.get_font(),Vector2(x,y),t,HORIZONTAL_ALIGNMENT_CENTER,w,px,col)
+
 func _draw() -> void:
 	var vs := get_viewport_rect().size
-
-	# 背景
-	draw_rect(Rect2(Vector2.ZERO, vs), C_BG)
-
-	# 背景网格（和技能树同一套视觉语言）
-	var gs := 24.0
-	var grid := Color(0.10, 0.13, 0.22, 0.45)
-	for x in range(0, int(vs.x), int(gs)):
-		draw_line(Vector2(x, 0), Vector2(x, vs.y), grid, 1.0)
-	for y in range(0, int(vs.y), int(gs)):
-		draw_line(Vector2(0, y), Vector2(vs.x, y), grid, 1.0)
-
-	var font := GameFont.get_font()
-
-	# ── 标题 ──
-	var title := "缀"
-	var tsz := 42
-	var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, tsz).x
-	var tx := (vs.x - tw) * 0.5
-	var ty := vs.y * (0.12 if _import_open else 0.17)
-	# 标题光晕：几圈同色描边
-	for off in [Vector2(-2, 0), Vector2(2, 0), Vector2(0, -2), Vector2(0, 2),
-				Vector2(-2, -2), Vector2(2, 2), Vector2(-2, 2), Vector2(2, -2)]:
-		draw_string(font, Vector2(tx, ty) + off, title,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, tsz,
-					Color(C_SUB.r, C_SUB.g, C_SUB.b, 0.45))
-	draw_string(font, Vector2(tx, ty), title,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, tsz, C_TITLE)
-
-	# 副标题。导入框打开时不画 —— 垂直空间不够，它会和输入框重叠。
-	if not _import_open:
-		var sub := "ORI  ·  瓷面守夜人"
-		var ssz := 10
-		var sw := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, ssz).x
-		draw_string(font, Vector2((vs.x - sw) * 0.5, ty + 16), sub,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, ssz,
-					Color(C_SUB.r, C_SUB.g, C_SUB.b, 0.85))
-
-	# ── 按钮 ──
+	draw_texture_rect(COVER,Rect2(Vector2.ZERO,vs),false)
+	for i in 62:
+		var u := fposmod(i*197.3+sin(i+_t*0.48)*13,480)
+		var v := fposmod(i*41.13-_t*(2+i%6),270)
+		draw_rect(Rect2(roundf(u),roundf(v),1+i%2,1),Color(1,0.89,0.66,0.42+0.36*sin(i+_t)))
+	for i in 54:
+		draw_rect(Rect2(i*4,0,4,270),Color(0.025,0.04,0.13,0.82*clampf((54-i)/21.0,0,1)))
+	_text("缀",27,67,150,49,Color("#fff3db"))
+	for side in [-1,1]:
+		var p := Vector2(102+side*35,48)
+		draw_line(p,p+Vector2(30*side,0),Color("#bf9469"),1)
+		draw_circle(p,2,C_ACCENT)
+	_text("十 二 道 天 痕",27,87,150,12,Color("#ffd897"))
 	for i in _items.size():
-		_draw_button(font, i, vs)
-
-	# ── 存档槽操作 ──
-	_draw_secondary(font, vs)
-
-	# ── 底部提示 ──
-	var hint := "↑↓ 选择   Enter 确认   E 复制存档码   I 导入"
-	var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-	draw_string(font, Vector2((vs.x - hw) * 0.5, vs.y - 12), hint,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 9,
-				Color(C_DIM.r, C_DIM.g, C_DIM.b, 0.75))
-
-
-func _draw_button(font: Font, i: int, vs: Vector2) -> void:
-	var r := _btn_rect(i, vs)
-	var item: Dictionary = _items[i]
-	var enabled: bool = item.get("enabled", true)
-	var is_sel: bool = (i == _selected)
-	var is_hov: bool = (i == _hover)
-
-	var bg := Color(0.10, 0.13, 0.22, 0.9)
-	var edge := C_DIM
-	var txt := C_DIM
-
-	if not enabled:
-		bg = Color(0.07, 0.08, 0.14, 0.9)
-		edge = Color(0.22, 0.25, 0.34, 0.7)
-		txt = Color(0.35, 0.39, 0.50)
-	elif is_sel or is_hov:
-		bg = Color(0.16, 0.26, 0.32, 0.95)
-		edge = C_EDGE
-		txt = C_TEXT
-
-	# 选中时左右各一道竖线（像素风不用发光模糊）
-	draw_rect(r, bg)
-	draw_rect(r, edge, false, 1.5)
-
-	if is_sel and enabled:
-		# 左侧指示三角
-		var cx := r.position.x - 12
-		var cy := r.position.y + r.size.y * 0.5
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(cx, cy - 5), Vector2(cx + 7, cy), Vector2(cx, cy + 5),
-		]), C_ACCENT)
-		# 顶部一条高光线
-		draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 1.5),
-				  Color(C_EDGE.r, C_EDGE.g, C_EDGE.b, 0.75))
-
-	# 点击闪烁
-	var fl: float = _flash.get(item["key"], 0.0)
-	if fl > 0.0:
-		draw_rect(r, Color(1, 1, 1, 0.22 * (fl / 0.35)))
-
-	# 主文字
-	var label: String = item["label"]
-	var lsz := 13
-	var lw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, lsz).x
-	draw_string(font, Vector2(r.position.x + (r.size.x - lw) * 0.5,
-							  r.position.y + 15), label,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, lsz, txt)
-
-	# 副文字（存档摘要）
-	var sub: String = item.get("sub", "")
-	if sub != "":
-		var ssz2 := 8
-		var sw2 := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, ssz2).x
-		var scol := Color(C_SUB.r, C_SUB.g, C_SUB.b, 0.85) if enabled \
-			else Color(0.32, 0.36, 0.46)
-		draw_string(font, Vector2(r.position.x + (r.size.x - sw2) * 0.5,
-								  r.position.y + 27), sub,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, ssz2, scol)
-
-
-func _draw_secondary(font: Font, vs: Vector2) -> void:
+		var rect := _btn_rect(i,vs)
+		var selected := i==(_hover if _hover>=0 else _selected)
+		var enabled: bool = _items[i].get("enabled",true)
+		var col := Color("#ffe0a3") if selected else Color("#cfdef3") if enabled else Color("#687490")
+		if selected:
+			draw_rect(rect,Color(0.27,0.34,0.54,0.5))
+			for j in [rect.position.y,rect.end.y]:
+				draw_line(Vector2(rect.position.x,j),Vector2(rect.end.x,j),Color("#927c70"))
+			var c := Vector2(47+roundf(sin(_t*4)*2),rect.get_center().y)
+			draw_polyline(PackedVector2Array([c+Vector2(-4,0),c+Vector2(0,-4),c+Vector2(4,0),c+Vector2(0,4),c+Vector2(-4,0)]),col,1)
+		var label: String = ["开始旅程","继续旅程","设    置"][i]
+		_text(label,27,rect.position.y+17,150,13,col)
+	if _save and _save.has_save():
+		var d: Dictionary = _save.get_data()
+		var rec: Dictionary = d.get("thread",{})
+		var zone := clampi(int(rec.get("zone",0)),0,11)
+		_text("%02d   %s    /    绣片 %d"%[zone+1,Book.zone(zone).name,Book.count(int(rec.get("trials",0)))],25,211,154,10,Color("#abcbdc"))
+	else:
+		_text("拾起针，沿着红线走。",26,211,152,10,Color("#abcbdc"))
 	var rs := _secondary_rects(vs)
-	var has: bool = _save != null and _save.has_save()
-
-	# 标题
-	var lbl := "存档槽"
-	var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
-	draw_string(font, Vector2((vs.x - lw) * 0.5, rs["import"].position.y - 5),
-				lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8,
-				Color(C_DIM.r, C_DIM.g, C_DIM.b, 0.8))
-
-	# 三个按钮：复制存档码 / 导入 / 清除
-	# "导入"始终可用（没档的人也可能想导入别人的档）
-	var labels := {"copy": "复制存档码", "import": "导入", "clear": "清除"}
-	for k in ["copy", "import", "clear"]:
-		var r: Rect2 = rs[k]
-		var enabled := has if k != "import" else true
-		var edge := Color(0.28, 0.34, 0.46) if enabled else Color(0.18, 0.21, 0.28)
-		var txt := Color(C_TEXT.r, C_TEXT.g, C_TEXT.b, 0.85) if enabled \
-			else Color(0.30, 0.34, 0.44)
-		draw_rect(r, Color(0.09, 0.11, 0.18, 0.9))
-		draw_rect(r, edge, false, 1.0)
-		var t: String = labels[k]
-		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-		draw_string(font, Vector2(r.position.x + (r.size.x - tw) * 0.5,
-								  r.position.y + 14), t,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 9, txt)
-
-	# 导入框 + 结果消息
+	for key in rs:
+		var rect: Rect2 = rs[key]
+		var col := C_ACCENT if rect.has_point(get_local_mouse_position()) else Color("#adbcd9")
+		draw_rect(rect,Color("#132039"))
+		_text({"copy":"复制","import":"导入","clear":"清除"}[key],rect.position.x,rect.position.y+13,rect.size.x,10,col)
 	if _import_open:
-		_layout_import_box()
-
-	if _import_msg != "":
-		var mc := C_ACCENT if _import_ok else Color("#FF7A9C")
-		var mw := font.get_string_size(_import_msg, HORIZONTAL_ALIGNMENT_LEFT,
-									   -1, 9).x
-		var my: float = rs["copy"].position.y - (32.0 if _import_open else 6.0)
-		draw_string(font, Vector2((vs.x - mw) * 0.5, my), _import_msg,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 9, mc)
+		draw_rect(Rect2(19,174,442,84),C_BG)
+		_text("粘贴存档码    /    回车导入    Esc 关闭",20,194,440,11,C_EDGE)
+	if _import_msg!="" or confirm!="":
+		var line := _import_msg
+		if confirm!="": line = "再次选择「%s」会清除当前进度"%("开始旅程" if confirm=="new" else "清除")
+		var y := 232 if _import_open else 208
+		draw_rect(Rect2(18,y,444,19),C_BG)
+		_text(line,18,y+14,444,11,C_ACCENT)

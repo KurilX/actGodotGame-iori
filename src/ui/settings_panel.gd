@@ -32,6 +32,7 @@ var _hover := -1
 var _t := 0.0
 var _msg := ""
 var _msg_timer := 0.0
+var _clear_pending := false
 
 
 func _ready() -> void:
@@ -57,6 +58,7 @@ func _build_rows() -> void:
 
 
 func open() -> void:
+	_clear_pending = false
 	visible = true
 	set_process(true)
 	_t = 0.0
@@ -158,6 +160,11 @@ func _activate(idx: int) -> void:
 		"copy":
 			copy_code.emit()
 		"clear":
+			if not _clear_pending or _msg_timer<=0:
+				_clear_pending = true
+				set_message("再次确认将清除当前存档")
+				return
+			_clear_pending = false
 			clear_save.emit()
 			set_message("存档已清除")
 		"menu":

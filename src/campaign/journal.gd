@@ -246,6 +246,9 @@ func _select(action: String) -> void:
 		"shake":
 			game.shake_on = not game.shake_on
 			stage.eye.allow_shake = game.shake_on
+		"light":
+			game.chapter_light_grade = (game.chapter_light_grade+1)%3
+			stage.lighting.set_grade(game.chapter_light_grade)
 		"sound":
 			var id := AudioServer.get_bus_index("BGM")
 			AudioServer.set_bus_mute(id,not AudioServer.is_bus_mute(id))
@@ -400,8 +403,9 @@ func _route() -> void:
 	if not Village.by_zone(region).is_empty():
 		_button(Rect2(29,181,126,23),"访村  ·  "+str(Village.by_zone(region).name),"visit",unlocked and not stage.pending)
 	_label(Book.REWARDS[region] if done else "薄台：下＋跳可落下    门前停步通行",30,218,10,GOLD if done else FADE)
-	_button(Rect2(260,191,90,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
-	_button(Rect2(356,191,94,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
+	_button(Rect2(253,191,63,23),"光影 "+["关","柔和","氛围"][game.chapter_light_grade],"light")
+	_button(Rect2(320,191,63,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
+	_button(Rect2(387,191,64,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
 
 	_button(Rect2(158,181,92,23),"本室地图","field")
 

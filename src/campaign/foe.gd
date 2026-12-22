@@ -328,8 +328,6 @@ func _strike(_dt: float) -> void:
 
 func _draw() -> void:
 	if not body: return
-	var w := 33 if boss else 15
-	draw_rect(Rect2(-w,0,w*2,3),Color(0,0,0.12,0.38))
 	if marked:
 		var c := Vector2(0,-hit_height-19)
 		draw_circle(c,6,Color("#36233d"))

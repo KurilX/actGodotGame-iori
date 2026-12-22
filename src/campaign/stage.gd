@@ -1,4 +1,8 @@
 extends Node2D
+const RoomLight := preload("res://src/campaign/chapter_lighting.gd")
+const ContactPrint := preload("res://src/campaign/contact_print.gd")
+var lighting := RoomLight.new()
+var light_grade := RoomLight.ATMOSPHERE
 const Village := preload("res://src/campaign/village.gd")
 const Book := preload("res://src/campaign/book.gd")
 const Foe := preload("res://src/campaign/foe.gd")
@@ -138,6 +142,7 @@ func _ready() -> void:
 
 		if gold_paths & (1<<zone): seals = 2
 	if room==2 and (world_trials & (1<<zone)): trial_clear = true
+	lighting.install(self,light_grade)
 	_build_player()
 	_build_materials()
 	for front in [false,true]:
@@ -175,9 +180,11 @@ func _build_materials() -> void:
 			var back:=preload("res://src/campaign/atlas_backwork.gd").new()
 			back.stage=self; back.chunk=region_rect; back.z_index=-6
 			add_child(back)
+			lighting.scene_wall(back)
 			var stone:=Stone.new()
 			stone.stage=self; stone.chunk=region_rect; stone.z_index=-4
 			add_child(stone)
+			lighting.floors.append(stone)
 
 func _surface(r: Rect2,art := true, one_way := false) -> void:
 	if art: tiles.append(r)
@@ -245,6 +252,11 @@ func _build_player() -> void:
 	player.position = checkpoint-Vector2(0,1)
 	player.z_index = 9
 	add_child(player)
+	# Keep the classic player scene untouched; campaign floors use clipped pixel prints.
+	var old_shadow: Node2D=player.get_node("Shadow")
+	old_shadow.hide()
+	old_shadow.set_physics_process(false)
+	light_actor(player,player.get_node("Visual/AnimatedSprite2D"),12)
 	var silk := preload("res://src/campaign/silk.gd").new()
 	silk.player = player
 	add_child(silk)
@@ -270,6 +282,13 @@ func _build_player() -> void:
 	player.technique.connect(func(label): notice(label,0.54))
 	player.parried.connect(func(_p): sound("parry"))
 	player.perfect_dodge.connect(func(): notice("完美闪避    ·    返照就绪",0.7))
+
+func light_actor(body: CharacterBody2D, sprite: CanvasItem, radius: float, role := -1) -> void:
+	lighting.paint_sprite(sprite,role)
+	var print_node:=ContactPrint.new()
+	print_node.name="ContactPrint"
+	print_node.setup(body,radius,lighting.ink)
+	body.add_child(print_node)
 
 func _encounters() -> void:
 	var n: int = blueprint.spawn_points.size()
@@ -307,6 +326,7 @@ func _spawn(role: int,idx: int) -> CharacterBody2D:
 	foe.position = (Vector2(blueprint.arena[0],blueprint.arena[1]) if role==3 else point(idx))-Vector2(0,2)
 	foe.died.connect(_dead)
 	add_child(foe)
+	light_actor(foe,foe.body,[11.0,9.0,15.0,27.0][role],role)
 	enemies += 1
 	return foe
 

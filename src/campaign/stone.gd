@@ -15,6 +15,17 @@ func _draw() -> void:
 	var ink: Color=stage.dark
 	var ledge: Color=stage.light
 	rng.seed=49211+77*z+stage.room+roundi(chunk.position.x*432+chunk.position.y*14)
+	# Cast a stepped underside onto the recessed wall; leave the bright playable
+	# lip untouched. These marks are retained with each chunk, not re-drawn per tick.
+	if stage.lighting.enabled:
+		var umbra: Color=stage.lighting.ink.darkened(.52)
+		for slab: Rect2 in stage.tiles:
+			if slab.size.x<22 or not chunk.has_point(slab.get_center()):continue
+			var width:=slab.size.x
+			var lip:=slab.end.y
+			var depth:=3 if slab.size.y<10 else 6
+			draw_rect(Rect2(slab.position.x+2,lip,width-2,depth),Color(umbra,.51))
+			draw_rect(Rect2(slab.position.x+5,lip+depth,width-7,3),Color(umbra,.26))
 	# First fill the merged-looking solid mass. The period is world-aligned, so a
 	# huge bounding rectangle and its narrower neighbour meet with no material seam.
 	for r in stage.rocks:

@@ -20,6 +20,7 @@ func _ready() -> void:
 			var prop:=Horizon.new()
 			prop.zone=zone;prop.dark=stage.dark;prop.light=light;prop.band=i
 			add_child(prop)
+			stage.lighting.sky(prop)
 			distance_bands.append(prop)
 			prop.z_index=-2+i
 	else:

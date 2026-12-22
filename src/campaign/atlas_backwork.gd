@@ -79,6 +79,29 @@ func _draw() -> void:
 			var root:=Vector2(left+q,top+header+8)
 			var midx:=left+cell.x*.5
 			var right:=Vector2(left+cell.x-q,root.y)
+			# A little reflected light grazes the inside of the actual opening.
+			# Uprights/mullions are painted over it; nothing crosses the playable lip.
+			if stage.lighting.enabled:
+				st.configure(self,ink,seam,outline)
+				var hit: Color=stage.light.lerp(Color.WHITE,.36)
+				var y1:=root.y+4
+				var y2:=minf(sill-3,y1+39)
+				var strip:=minf(14,(right.x-root.x)*.18)
+				if y2>y1+10:
+					var bold: bool=stage.lighting.grade==stage.lighting.ATMOSPHERE
+					if bold:
+						# Diffuse tapered light volume and a short bright aperture, both
+						# bound to the world. No screen-space fog or artificial camera halo.
+						var shaft:=Color(stage.lighting.profile[4])
+						var x0:=root.x+6
+						var x1:=minf(right.x-5,x0+strip+11)
+						var end_shift:=minf(24,(right.x-root.x)*.29)
+						st.fill([Vector2(x0,y1),Vector2(x1,y1),Vector2(minf(right.x-2,x1+end_shift),y2),Vector2(x0+end_shift*.65,y2)],Color(shaft,.136))
+						st.fill([Vector2(x0+3,y1),Vector2(x0+8,y1),Vector2(x0+end_shift,y2),Vector2(x0+end_shift*.7,y2)],Color(shaft,.119))
+						st.rect(x0,y1-1,maxf(3,strip*.63),2,Color(shaft,.79))
+					st.fill([Vector2(root.x+3,y1),Vector2(root.x+3+strip,y1),Vector2(root.x+strip+21,y2),Vector2(root.x+17,y2)],Color(hit,.080))
+					st.rect(root.x+1,root.y+3,2,sill-root.y-4,Color(hit,.22))
+					st.rect(root.x+3,sill-2,right.x-root.x-5,1,Color(hit,.30))
 			st.configure(self,ink,seam,outline)
 			st.chain([Vector2(root.x,sill),root,root+Vector2(q*.38,-8),right-Vector2(q*.38,8),right,Vector2(right.x,sill)],ink.darkened(.15),9)
 			st.chain([Vector2(root.x-1,sill),root-Vector2(1,0),root+Vector2(q*.38,-9),right-Vector2(q*.38,9),right+Vector2(1,0),Vector2(right.x+1,sill)],outline,1)

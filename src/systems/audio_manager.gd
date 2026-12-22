@@ -13,6 +13,14 @@
 extends Node
 
 const SFX := {
+    "foe_chime": "res://assets/audio/thread/foe_chime.wav",
+    "foe_draw": "res://assets/audio/thread/foe_draw.wav",
+    "foe_rush": "res://assets/audio/thread/foe_rush.wav",
+    "foe_vault": "res://assets/audio/thread/foe_vault.wav",
+    "foe_weight": "res://assets/audio/thread/foe_weight.wav",
+    "foe_ground": "res://assets/audio/thread/foe_ground.wav",
+    "foe_weave": "res://assets/audio/thread/foe_weave.wav",
+    "foe_arc": "res://assets/audio/thread/foe_arc.wav",
     "needle": "res://assets/audio/thread/hit_stitch.wav",
     "hammer": "res://assets/audio/thread/hit_weft.wav",
     "fracture": "res://assets/audio/thread/hit_unravel.wav",
@@ -101,6 +109,8 @@ func play_sfx(key: String, volume_db: float = 0.0) -> void:
 			p.volume_db = volume_db
 			p.play()
 			return
+	# Low-priority monster voices must not steal a parry or hurt cue in a crowd.
+	if key.begins_with("foe_"): return
 	# 池满：抢占第一个
 	_sfx_players[0].pitch_scale = 1.0
 	_sfx_players[0].stream = _sfx_streams[key]

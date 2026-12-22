@@ -7,6 +7,7 @@ uniform vec4 shell_high : source_color;
 uniform vec4 glazing : source_color;
 uniform int family;
 uniform float relief_scale = 1.0;
+uniform float authored_ink = 0.0;
 varying vec4 gameplay_tint;
 
 void vertex() {
@@ -79,6 +80,10 @@ void fragment() {
 	body+=glazing.rgb*(ridge*.32 + edge*.095)*shell*(.5+UV.y*.4);
 	// Do not brighten back outlines. Apply original tell/flash modulation last.
 	body=mix(body,src.rgb*.63,unlit*.78);
+	// Repainted actors already carry authored ink, accents and plate edges.
+	// Overlay the chapter's material on mids; don't print it through the face.
+	float hold = max(.90*unlit,max(.68*accent,.78*edge));
+	body=mix(body,src.rgb,authored_ink*(.62+.38*hold));
 	vec3 color=chapter_response(body,1.0);
 	COLOR=vec4(color,src.a)*gameplay_tint;
 }

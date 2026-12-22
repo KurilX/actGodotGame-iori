@@ -1,0 +1,148 @@
+[
+  {
+    "id": "porcelain",
+    "original_chains": ["突扫", "扫波突", "闪突扫震"],
+    "entry": [["near", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "扫", "edges": [["far", "E"], ["evaded", "C"], ["touched", "D"], ["miss", "B"], ["*", "E"]]},
+      "B": {"move": "突", "edges": [["close", "A"], ["*", "C"]]},
+      "C": {"move": "波", "edges": [["close", "D"], ["*", "E"]]},
+      "D": {"move": "brace", "edges": [["*", "E"]]},
+      "E": {"move": "rake", "edges": [["*", "B"]]},
+      "S": {"move": "绝", "edges": [["far", "C"], ["*", "A"]]}
+    }
+  },
+  {
+    "id": "mycelium",
+    "original_chains": ["种跃", "种扇跃", "环种突种"],
+    "entry": [["far", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "种", "edges": [["air", "D"], ["close", "B"], ["*", "C"]]},
+      "B": {"move": "vault", "edges": [["touched", "C"], ["*", "A"]]},
+      "C": {"move": "扇", "edges": [["close", "D"], ["*", "A"]]},
+      "D": {"move": "震", "edges": [["*", "C"]]},
+      "S": {"move": "绝", "edges": [["air", "C"], ["*", "B"]]}
+    }
+  },
+  {
+    "id": "kiln",
+    "original_chains": ["震波", "突震雨", "跃震波突"],
+    "entry": [["air", "B"], ["near", "A"], ["*", "C"]],
+    "nodes": {
+      "A": {"move": "震", "edges": [["evaded", "D"], ["far", "C"], ["*", "B"]]},
+      "B": {"move": "vault", "edges": [["far", "C"], ["*", "D"]]},
+      "C": {"move": "波", "edges": [["near", "A"], ["*", "B"]]},
+      "D": {"move": "brace", "edges": [["*", "C"]]},
+      "S": {"move": "绝", "edges": [["near", "D"], ["*", "B"]]}
+    }
+  },
+  {
+    "id": "frostbell",
+    "original_chains": ["闪扫", "雨闪突", "闪扫闪扇"],
+    "entry": [["far", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "闪", "edges": [["touched", "C"], ["*", "D"]]},
+      "B": {"move": "rake", "edges": [["air", "D"], ["*", "A"]]},
+      "C": {"move": "扇", "edges": [["far", "A"], ["*", "D"]]},
+      "D": {"move": "glide", "edges": [["near", "B"], ["*", "C"]]},
+      "S": {"move": "绝", "edges": [["far", "D"], ["*", "B"]]}
+    }
+  },
+  {
+    "id": "tide",
+    "original_chains": ["扇环", "环雨扇", "种环吸扇"],
+    "entry": [["near", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "吸", "edges": [["air", "C"], ["*", "D"]]},
+      "B": {"move": "扇", "edges": [["close", "A"], ["*", "C"]]},
+      "C": {"move": "雨", "edges": [["close", "D"], ["*", "B"]]},
+      "D": {"move": "环", "edges": [["*", "B"]]},
+      "S": {"move": "绝", "edges": [["near", "D"], ["*", "C"]]}
+    }
+  },
+  {
+    "id": "sundial_hound",
+    "original_chains": ["突扇", "扫闪突", "吸突扇波"],
+    "entry": [["air", "D"], ["near", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "咬", "edges": [["touched", "C"], ["*", "B"]]},
+      "B": {"move": "突", "edges": [["evaded", "D"], ["miss", "C"], ["*", "A"]]},
+      "C": {"move": "rake", "edges": [["far", "B"], ["*", "D"]]},
+      "D": {"move": "扇", "edges": [["*", "B"]]},
+      "S": {"move": "绝", "edges": [["far", "B"], ["*", "C"]]}
+    }
+  },
+  {
+    "id": "rose_duelist",
+    "original_chains": ["扫突", "突扫闪", "闪突闪扫突"],
+    "entry": [["near", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "rake", "edges": [["evaded", "D"], ["touched", "C"], ["miss", "B"], ["*", "B"]]},
+      "B": {"move": "突", "edges": [["close", "C"], ["*", "D"]]},
+      "C": {"move": "扫", "edges": [["*", "D"]]},
+      "D": {"move": "闪", "edges": [["near", "A"], ["*", "B"]]},
+      "S": {"move": "绝", "edges": [["near", "A"], ["*", "D"]]}
+    }
+  },
+  {
+    "id": "wind_rider",
+    "original_chains": ["跃突", "雨跃波", "跃扇突跃"],
+    "entry": [["air", "B"], ["far", "C"], ["*", "A"]],
+    "nodes": {
+      "A": {"move": "vault", "edges": [["far", "C"], ["*", "B"]]},
+      "B": {"move": "glide", "edges": [["touched", "D"], ["*", "C"]]},
+      "C": {"move": "追", "edges": [["air", "B"], ["*", "D"]]},
+      "D": {"move": "波", "edges": [["*", "A"]]},
+      "S": {"move": "绝", "edges": [["far", "C"], ["*", "B"]]}
+    }
+  },
+  {
+    "id": "cinder_scribe",
+    "original_chains": ["种扇", "雨种环", "吸种扇雨"],
+    "entry": [["near", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "种", "edges": [["close", "D"], ["*", "C"]]},
+      "B": {"move": "雨", "edges": [["air", "C"], ["*", "A"]]},
+      "C": {"move": "扇", "edges": [["*", "D"]]},
+      "D": {"move": "吸", "edges": [["far", "B"], ["*", "C"]]},
+      "S": {"move": "绝", "edges": [["near", "D"], ["*", "B"]]}
+    }
+  },
+  {
+    "id": "prism",
+    "original_chains": ["震环", "波扇震", "环震雨波"],
+    "entry": [["near", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "brace", "edges": [["touched", "C"], ["miss", "B"], ["*", "D"]]},
+      "B": {"move": "波", "edges": [["far", "D"], ["*", "A"]]},
+      "C": {"move": "震", "edges": [["*", "B"]]},
+      "D": {"move": "环", "edges": [["close", "C"], ["*", "B"]]},
+      "S": {"move": "绝", "edges": [["near", "C"], ["*", "D"]]}
+    }
+  },
+  {
+    "id": "orrery",
+    "original_chains": ["闪波", "吸闪突", "雨闪突环扫"],
+    "entry": [["air", "C"], ["near", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "闪", "edges": [["evaded", "C"], ["*", "D"]]},
+      "B": {"move": "追", "edges": [["close", "A"], ["*", "C"]]},
+      "C": {"move": "环", "edges": [["close", "D"], ["*", "B"]]},
+      "D": {"move": "突", "edges": [["touched", "A"], ["*", "C"]]},
+      "S": {"move": "绝", "edges": [["far", "B"], ["*", "D"]]}
+    }
+  },
+  {
+    "id": "first_weaver",
+    "original_chains": ["吸扇跃", "闪突种震", "雨闪环突扫震"],
+    "entry": [["air", "C"], ["near", "A"], ["*", "B"]],
+    "nodes": {
+      "A": {"move": "rake", "edges": [["far", "C"], ["evaded", "E"], ["touched", "D"], ["miss", "B"], ["*", "C"]]},
+      "B": {"move": "种", "edges": [["air", "C"], ["*", "E"]]},
+      "C": {"move": "扇", "edges": [["far", "B"], ["*", "D"]]},
+      "D": {"move": "vault", "edges": [["near", "A"], ["*", "E"]]},
+      "E": {"move": "闪", "edges": [["near", "D"], ["*", "B"]]},
+      "S": {"move": "绝", "edges": [["air", "C"], ["near", "A"], ["*", "E"]]}
+    }
+  }
+]

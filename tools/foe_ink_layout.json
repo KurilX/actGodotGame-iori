@@ -1,0 +1,698 @@
+{
+"art/boss/frames/warden_cast_0.png": [
+36,
+28,
+107,
+143
+],
+"art/boss/frames/warden_cast_1.png": [
+34,
+25,
+105,
+140
+],
+"art/boss/frames/warden_cast_2.png": [
+33,
+23,
+104,
+138
+],
+"art/boss/frames/warden_cast_3.png": [
+34,
+23,
+105,
+138
+],
+"art/boss/frames/warden_cast_4.png": [
+38,
+26,
+109,
+141
+],
+"art/boss/frames/warden_cast_5.png": [
+39,
+29,
+110,
+144
+],
+"art/boss/frames/warden_cast_6.png": [
+36,
+28,
+107,
+143
+],
+"art/boss/frames/warden_charge_0.png": [
+26,
+39,
+97,
+144
+],
+"art/boss/frames/warden_charge_1.png": [
+29,
+45,
+100,
+144
+],
+"art/boss/frames/warden_charge_2.png": [
+42,
+34,
+113,
+144
+],
+"art/boss/frames/warden_charge_3.png": [
+54,
+28,
+125,
+143
+],
+"art/boss/frames/warden_charge_4.png": [
+62,
+27,
+133,
+142
+],
+"art/boss/frames/warden_charge_5.png": [
+54,
+29,
+125,
+144
+],
+"art/boss/frames/warden_dead_0.png": [
+36,
+28,
+107,
+143
+],
+"art/boss/frames/warden_dead_1.png": [
+34,
+41,
+105,
+144
+],
+"art/boss/frames/warden_dead_2.png": [
+33,
+59,
+104,
+144
+],
+"art/boss/frames/warden_dead_3.png": [
+32,
+80,
+103,
+144
+],
+"art/boss/frames/warden_dead_4.png": [
+32,
+106,
+102,
+144
+],
+"art/boss/frames/warden_dead_5.png": [
+34,
+131,
+100,
+144
+],
+"art/boss/frames/warden_hurt_0.png": [
+31,
+35,
+102,
+144
+],
+"art/boss/frames/warden_hurt_1.png": [
+29,
+32,
+100,
+143
+],
+"art/boss/frames/warden_hurt_2.png": [
+32,
+29,
+103,
+144
+],
+"art/boss/frames/warden_hurt_3.png": [
+34,
+28,
+105,
+143
+],
+"art/boss/frames/warden_idle_0.png": [
+36,
+28,
+107,
+143
+],
+"art/boss/frames/warden_idle_1.png": [
+36,
+27,
+107,
+142
+],
+"art/boss/frames/warden_idle_2.png": [
+36,
+26,
+107,
+141
+],
+"art/boss/frames/warden_idle_3.png": [
+36,
+26,
+107,
+141
+],
+"art/boss/frames/warden_idle_4.png": [
+36,
+26,
+107,
+141
+],
+"art/boss/frames/warden_idle_5.png": [
+36,
+26,
+107,
+141
+],
+"art/boss/frames/warden_idle_6.png": [
+36,
+27,
+107,
+142
+],
+"art/boss/frames/warden_idle_7.png": [
+36,
+28,
+107,
+143
+],
+"art/boss/frames/warden_slam_0.png": [
+36,
+26,
+107,
+141
+],
+"art/boss/frames/warden_slam_1.png": [
+36,
+18,
+107,
+133
+],
+"art/boss/frames/warden_slam_2.png": [
+36,
+14,
+107,
+129
+],
+"art/boss/frames/warden_slam_3.png": [
+36,
+41,
+107,
+144
+],
+"art/boss/frames/warden_slam_4.png": [
+36,
+54,
+107,
+144
+],
+"art/boss/frames/warden_slam_5.png": [
+36,
+44,
+107,
+144
+],
+"art/boss/frames/warden_slam_6.png": [
+36,
+33,
+107,
+144
+],
+"art/boss/frames/warden_walk_0.png": [
+36,
+28,
+107,
+143
+],
+"art/boss/frames/warden_walk_1.png": [
+38,
+30,
+109,
+141
+],
+"art/boss/frames/warden_walk_2.png": [
+39,
+29,
+110,
+144
+],
+"art/boss/frames/warden_walk_3.png": [
+37,
+34,
+108,
+144
+],
+"art/boss/frames/warden_walk_4.png": [
+35,
+26,
+106,
+141
+],
+"art/boss/frames/warden_walk_5.png": [
+33,
+31,
+104,
+142
+],
+"art/boss/frames/warden_walk_6.png": [
+34,
+30,
+105,
+144
+],
+"art/boss/frames/warden_walk_7.png": [
+36,
+32,
+107,
+143
+],
+"art/enemies/frames/lanternbug_attack_0.png": [
+13,
+9,
+34,
+46
+],
+"art/enemies/frames/lanternbug_attack_1.png": [
+13,
+6,
+34,
+45
+],
+"art/enemies/frames/lanternbug_attack_2.png": [
+14,
+5,
+35,
+45
+],
+"art/enemies/frames/lanternbug_attack_3.png": [
+15,
+13,
+36,
+47
+],
+"art/enemies/frames/lanternbug_attack_4.png": [
+14,
+11,
+35,
+47
+],
+"art/enemies/frames/lanternbug_attack_5.png": [
+13,
+10,
+34,
+46
+],
+"art/enemies/frames/lanternbug_hurt_0.png": [
+9,
+12,
+30,
+46
+],
+"art/enemies/frames/lanternbug_hurt_1.png": [
+11,
+10,
+32,
+47
+],
+"art/enemies/frames/lanternbug_hurt_2.png": [
+13,
+11,
+34,
+47
+],
+"art/enemies/frames/lanternbug_idle_0.png": [
+13,
+11,
+34,
+47
+],
+"art/enemies/frames/lanternbug_idle_1.png": [
+14,
+9,
+35,
+45
+],
+"art/enemies/frames/lanternbug_idle_2.png": [
+15,
+7,
+36,
+43
+],
+"art/enemies/frames/lanternbug_idle_3.png": [
+14,
+8,
+35,
+44
+],
+"art/enemies/frames/lanternbug_idle_4.png": [
+12,
+10,
+33,
+46
+],
+"art/enemies/frames/lanternbug_idle_5.png": [
+12,
+12,
+33,
+47
+],
+"art/enemies/frames/lanternbug_run_0.png": [
+13,
+11,
+34,
+47
+],
+"art/enemies/frames/lanternbug_run_1.png": [
+14,
+10,
+35,
+46
+],
+"art/enemies/frames/lanternbug_run_2.png": [
+15,
+9,
+36,
+45
+],
+"art/enemies/frames/lanternbug_run_3.png": [
+14,
+10,
+35,
+46
+],
+"art/enemies/frames/lanternbug_run_4.png": [
+13,
+11,
+34,
+47
+],
+"art/enemies/frames/lanternbug_run_5.png": [
+12,
+10,
+33,
+46
+],
+"art/enemies/frames/lanternbug_run_6.png": [
+11,
+9,
+32,
+45
+],
+"art/enemies/frames/lanternbug_run_7.png": [
+12,
+10,
+33,
+46
+],
+"art/enemies/frames/mossling_attack_0.png": [
+8,
+17,
+35,
+47
+],
+"art/enemies/frames/mossling_attack_1.png": [
+7,
+19,
+34,
+47
+],
+"art/enemies/frames/mossling_attack_2.png": [
+15,
+9,
+42,
+45
+],
+"art/enemies/frames/mossling_attack_3.png": [
+18,
+12,
+45,
+46
+],
+"art/enemies/frames/mossling_attack_4.png": [
+16,
+15,
+43,
+47
+],
+"art/enemies/frames/mossling_attack_5.png": [
+13,
+15,
+40,
+47
+],
+"art/enemies/frames/mossling_hurt_0.png": [
+9,
+15,
+36,
+44
+],
+"art/enemies/frames/mossling_hurt_1.png": [
+8,
+16,
+35,
+46
+],
+"art/enemies/frames/mossling_hurt_2.png": [
+9,
+16,
+36,
+47
+],
+"art/enemies/frames/mossling_idle_0.png": [
+11,
+15,
+38,
+47
+],
+"art/enemies/frames/mossling_idle_1.png": [
+11,
+14,
+38,
+46
+],
+"art/enemies/frames/mossling_idle_2.png": [
+11,
+14,
+38,
+46
+],
+"art/enemies/frames/mossling_idle_3.png": [
+12,
+18,
+39,
+48
+],
+"art/enemies/frames/mossling_idle_4.png": [
+11,
+20,
+38,
+48
+],
+"art/enemies/frames/mossling_idle_5.png": [
+10,
+16,
+37,
+47
+],
+"art/enemies/frames/mossling_run_0.png": [
+11,
+15,
+38,
+47
+],
+"art/enemies/frames/mossling_run_1.png": [
+11,
+17,
+38,
+46
+],
+"art/enemies/frames/mossling_run_2.png": [
+11,
+7,
+38,
+43
+],
+"art/enemies/frames/mossling_run_3.png": [
+11,
+13,
+38,
+45
+],
+"art/enemies/frames/mossling_run_4.png": [
+11,
+15,
+38,
+47
+],
+"art/enemies/frames/mossling_run_5.png": [
+11,
+17,
+38,
+47
+],
+"art/enemies/frames/stonepaw_attack_0.png": [
+6,
+8,
+37,
+46
+],
+"art/enemies/frames/stonepaw_attack_1.png": [
+5,
+4,
+36,
+44
+],
+"art/enemies/frames/stonepaw_attack_2.png": [
+5,
+2,
+36,
+43
+],
+"art/enemies/frames/stonepaw_attack_3.png": [
+11,
+15,
+42,
+48
+],
+"art/enemies/frames/stonepaw_attack_4.png": [
+13,
+17,
+44,
+48
+],
+"art/enemies/frames/stonepaw_attack_5.png": [
+12,
+12,
+43,
+48
+],
+"art/enemies/frames/stonepaw_attack_6.png": [
+10,
+9,
+41,
+47
+],
+"art/enemies/frames/stonepaw_hurt_0.png": [
+4,
+11,
+35,
+48
+],
+"art/enemies/frames/stonepaw_hurt_1.png": [
+5,
+10,
+36,
+47
+],
+"art/enemies/frames/stonepaw_hurt_2.png": [
+6,
+9,
+37,
+47
+],
+"art/enemies/frames/stonepaw_idle_0.png": [
+8,
+9,
+39,
+47
+],
+"art/enemies/frames/stonepaw_idle_1.png": [
+8,
+9,
+39,
+47
+],
+"art/enemies/frames/stonepaw_idle_2.png": [
+8,
+8,
+39,
+46
+],
+"art/enemies/frames/stonepaw_idle_3.png": [
+8,
+7,
+39,
+45
+],
+"art/enemies/frames/stonepaw_idle_4.png": [
+8,
+6,
+39,
+44
+],
+"art/enemies/frames/stonepaw_idle_5.png": [
+8,
+7,
+39,
+45
+],
+"art/enemies/frames/stonepaw_idle_6.png": [
+8,
+9,
+39,
+46
+],
+"art/enemies/frames/stonepaw_idle_7.png": [
+8,
+11,
+39,
+47
+],
+"art/enemies/frames/stonepaw_run_0.png": [
+8,
+9,
+39,
+47
+],
+"art/enemies/frames/stonepaw_run_1.png": [
+9,
+11,
+40,
+48
+],
+"art/enemies/frames/stonepaw_run_2.png": [
+10,
+9,
+41,
+47
+],
+"art/enemies/frames/stonepaw_run_3.png": [
+9,
+9,
+40,
+47
+],
+"art/enemies/frames/stonepaw_run_4.png": [
+8,
+9,
+39,
+47
+],
+"art/enemies/frames/stonepaw_run_5.png": [
+7,
+11,
+38,
+48
+],
+"art/enemies/frames/stonepaw_run_6.png": [
+6,
+9,
+37,
+47
+],
+"art/enemies/frames/stonepaw_run_7.png": [
+7,
+9,
+38,
+47
+]
+}

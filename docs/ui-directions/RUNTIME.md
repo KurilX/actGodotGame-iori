@@ -6,6 +6,9 @@
 - 章节开场、挑战提示、记忆绣片、首领和两种结局共用手记版式。左页重排已有实时分镜（不是静态截图），右侧是有肖像、章标题、当前幕和原文的便笺。保持自动翻幕、手动翻幕、跳过、游戏暂停和配乐连续；两个结局结束后保留回访地图／主菜单的选择。
 - 地图、战斗 HUD 和招式面板保持原样。设置没有重做版式，仅补齐手柄方向、确认和返回。
 
+## 主菜单专用插页
+「残钟拱廊」是 233 × 131 像素近景，按主菜单纸夹的实际大小绘制。使用真实紫发红结待机帧与月瓷庭地砖，另画拱廊、裂瓷钟、短针、朱线和桌边小瓷器。该插页只在主菜单读取，不替换旧封面、章节图集或对话画面。运行 `node tools/build_journal_cover.mjs` 可复现，需 Node 22+ 和 FFmpeg。
+
 ## 检查
 
 正常入口：用 Godot 4.7 打开项目，按 F5；空存档进入开始旅程，已有存档默认继续。在隔离保存目录运行 `godot --headless --path . --script tools/verify_journal_ui.gd --fixed-fps 120` 和既有 `python tools/check_thread.py --full`。实机画面可用 `godot --path . --script tools/capture_journal_ui.gd` 生成到 `.godot/journal-ui/`。截图和验收脚本都替换为内存存档。

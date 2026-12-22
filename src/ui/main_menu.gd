@@ -3,7 +3,7 @@ extends Control
 const GameFont := preload("res://src/ui/game_font.gd")
 const Book := preload("res://src/campaign/book.gd")
 const Paper := preload("res://src/ui/journal_style.gd")
-const COVER := preload("res://art/thread/title.png")
+const COVER := preload("res://art/thread/title_journal_mooncourt.png")
 const MAIN := ["开始旅程","继续旅程","设置"]
 const SAVE_ACTIONS := ["copy","import","clear"]
 const SAVE_LABELS := ["复制","导入","清除"]

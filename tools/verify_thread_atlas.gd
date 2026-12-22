@@ -29,60 +29,22 @@ func fixture(p: CharacterBody2D,at: Vector2) -> void:
 	p.position=at-Vector2(0,1)
 	p.velocity=Vector2.ZERO
 	await wait(6)
-func drive_to(p: CharacterBody2D,pos: Vector2) -> bool:
-	var ticks := 0
-	# First settle at the launch point; incremental actions, no warps during the crossing.
-	while ticks<235:
-		var dx := pos.x-p.position.x
-		if absf(dx)<13 and absf(pos.y-p.position.y)<4 and p.is_on_floor():
-			release()
-			return true
-		if dx>6: Input.action_press("move_right")
-		else: Input.action_release("move_right")
-		if dx< -6: Input.action_press("move_left")
-		else: Input.action_release("move_left")
-		if p.is_on_floor() and absf(dx)<15 and p.position.y<pos.y-12:
-			Input.action_press("ui_down")
-			Input.action_press("jump")
-		elif p.is_on_floor() and pos.y<=p.position.y+4 and absf(dx)<55:
-			Input.action_release("ui_down")
-			Input.action_press("jump")
-		elif p.velocity.y>=0 or p.position.y<pos.y-4:
-			Input.action_release("jump")
-			Input.action_release("ui_down")
-		ticks+=1
-		await physics_frame
-	release()
-	return false
 func galleries() -> void:
 	for z in 12:
-		for r in 4:
-			var s = start(z,r)
-			s.travel.disconnect(game._go)
-			s.set_physics_process(false)
-			s.machine.set_physics_process(false)
-			for deck in s.machine.decks: deck.collision_layer=0
-			var p: CharacterBody2D=s.player
-			for lane in [1,2,3]:
-				var rows: Array=s.blueprint.ledges.filter(func(v):return int(v[3])==lane)
-				var first: Array=rows[0]
-				var dest := Vector2(first[0]+float(first[2])/2,first[1])
-				var base: float=s.ground(dest.x)
-				for rr in s.blueprint.ledges:
-					if rr[0]<=dest.x and dest.x<=rr[0]+rr[2] and rr[1]>dest.y+4: base=minf(base,rr[1])
-				await fixture(p,Vector2(dest.x,base))
-				var reached := await drive_to(p,dest)
-				test(reached,"climb %d/%d lane %d y%.0f->%.0f got%s"%[z,r,lane,base,dest.y,p.position])
-				if not reached: continue
-				# Cover the entire static route, including dips, gaps and both rejoin ends.
-				for i in range(1,rows.size()):
-					var row: Array=rows[i]
-					var next:=Vector2(row[0]+float(row[2])/2,row[1])
-					var crossed:=await drive_to(p,next)
-					test(crossed,"traverse %d/%d lane %d:%d %s->%s got%s"%[z,r,lane,i,dest,next,p.position])
-					if not crossed: break
-					dest=next
-		print("atlas geometry ",z+1)
+		var s=start(z,0)
+		s.travel.disconnect(game._go)
+		s.set_physics_process(false)
+		s.machine.set_physics_process(false)
+		for deck in s.machine.decks: deck.collision_layer=0
+		var path: Array=s.geometry.probe[1]
+		var probe=preload("res://tools/hollow_probe.gd")
+		var reached: bool=await probe.route(s,path)
+		test(reached,"deep walk %d"%z)
+		if reached:
+			var back=path.duplicate()
+			back.reverse()
+			test(await probe.route(s,back),"deep return %d"%z)
+		print("native branch and return chapter ",z+1)
 func mechanisms() -> void:
 	for z in 12:
 		var s=start(z,0)

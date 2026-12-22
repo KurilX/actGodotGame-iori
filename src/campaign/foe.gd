@@ -46,7 +46,7 @@ var marked := false
 var armor := 0
 var break_cd := 0.0
 var shift := false
-var spawn_x := 0.0
+var spawn_point := Vector2.ZERO
 var time := 0.0
 var hit_height := 20.0
 
@@ -58,7 +58,7 @@ func _ready() -> void:
 	boss = role==3
 	title = region.boss if boss else region.mobs[role]
 	glow = Color(region.palette[0])
-	spawn_x = position.x
+	spawn_point = position
 	collision_layer = 4
 	collision_mask = 1
 	add_to_group("enemy")
@@ -177,14 +177,14 @@ func _physics_process(dt: float) -> void:
 				beat = Beat.STALK
 				cooldown = 0.08 if boss else 0.40
 	if role==1 and beat!=Beat.STRIKE:
-		var altitude: float = level.ground(position.x)-40.0+sin(time*3.7)*12
+		var altitude: float = level.ground(position.x,position.y+40)-40.0+sin(time*3.7)*12
 		velocity.y = clampf((altitude-position.y)*4.0,-89,89)
 	else:
 		velocity.y = minf(500,velocity.y+1200*dt)
 	move_and_slide()
 	position.x = clampf(position.x,22,level.width-22)
-	if position.y>Book.BASE+32:
-		position = Vector2(spawn_x,level.ground(spawn_x)-5)
+	if position.y>level.terrain_bounds.end.y+55:
+		position = spawn_point
 	if boss:
 		var frame := 1 if beat==Beat.TELL else 2 if beat==Beat.STRIKE else 3 if beat==Beat.STUN or (beat==Beat.REST and timer>0.45) else 0
 		body.texture = poses[frame]
@@ -233,7 +233,7 @@ func _next() -> void:
 	if move=="闪":
 		Sparks.burst(level,position-Vector2(0,35),glow)
 		position.x = clampf(target.x+signf(target.x-position.x)*(68 if boss else 36),36,level.width-36)
-		position.y = level.ground(position.x)
+		position.y = level.ground(position.x,target.y)
 	facing = 1 if target.x>=position.x else -1
 	wind = (0.55-phase*0.055 if boss else 0.52)-zone*0.006
 	if move in ["震","雨","吸","爆","跃"]: wind += 0.18

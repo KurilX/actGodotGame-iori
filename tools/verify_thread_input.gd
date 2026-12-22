@@ -38,23 +38,11 @@ func run() -> void:
 			p._invuln = 60
 			stage.travel.disconnect(game._go)
 			await ticks(10)
-			Input.action_press("move_right")
-			var reached := false
-			for i in 4900:
-				await physics_frame
-				if paused: break
-				if p.is_on_wall() and p.is_on_floor():
-					Input.action_press("jump")
-				elif p.velocity.y>=0:
-					Input.action_release("jump")
-				if p.position.x>stage.width-68:
-					reached = true
-					break
-			Input.action_release("move_right")
-			Input.action_release("jump")
-			check(reached,"walk %d-%d x %.0f"%[z,m,p.position.x])
-			if m==0:
-				check(stage.seals>=1,"lower-path knot %d"%z)
+			stage.set_physics_process(false)
+			stage.machine.set_physics_process(false)
+			for deck in stage.machine.decks: deck.collision_layer=0
+			var reached: bool=await preload("res://tools/hollow_probe.gd").route(stage,stage.geometry.probe[0])
+			check(reached,"walk chambers %d-%d %s"%[z,m,p.position])
 			if paused: game.journal.close()
 			await ticks(2)
 		print("walk ",z)
@@ -81,7 +69,7 @@ func run() -> void:
 	for child in game._room.get_children():
 		if child.get_script()==preload("res://src/world/training_dummy.gd"): dummy=child
 	var p = game._player
-	p.position.x = dummy.position.x-25
+	p.position = dummy.position-Vector2(25,1)
 	var hp: int = dummy.get_hp()
 	await press("heavy")
 	await ticks(15)

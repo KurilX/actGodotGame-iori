@@ -1,62 +1,49 @@
 extends Node2D
-## Retaining walls, suspended structures and silhouettes sit *behind* the bright rims
-## of the real colliders. Drawn once in world space; no per-frame particle nodes.
+## Structure silhouettes behind the collision rims. Long shafts guide the eye toward
+## actual openings; landmarks live in traversable space, not on an imaginary ground(x).
 var stage
 func _draw() -> void:
-	var pale: Color = stage.mid.lerp(stage.light,.32)
-	var ink: Color = stage.dark.lerp(stage.mid,.36)
-	var wash := Color(ink,.64)
-	var trace := Color(pale,.42)
-	var count := 0
-	for s in stage.blueprint.ledges:
-		if int(s[3])!=3: continue
-		count+=1
-		if count%2!=stage.room%2: continue
-		var x := float(s[0])+float(s[2])*.5
-		var y := float(s[1])+6
-		var floor_y: float = stage.ground(x)
-		var crown := Vector2(x,y)
-		var foot := Vector2(x,floor_y)
-		match stage.zone:
-			0,2,8:
-				# A moon gate / furnace stack / library vault. All share a masonry footing.
-				var half: float = [34,0,25,0,0,0,0,0,40][stage.zone]
-				draw_rect(Rect2(foot.x-half-4,y,7,floor_y-y),wash)
-				draw_rect(Rect2(foot.x+half-3,y,7,floor_y-y),wash)
-				draw_arc(crown+Vector2(0,half+6),half,PI,TAU,23,trace,4)
-				if stage.zone==2:
-					for i in 3:
-						draw_line(crown+Vector2(-half,14+i*15),crown+Vector2(half,14+i*15),trace,2)
-				if stage.zone==8:
-					for j in 4: draw_rect(Rect2(x-half+5+j*13,y+8,5,19+j%2*9),trace)
-			1,6:
-				var stem := PackedVector2Array([foot,foot.lerp(crown,.32)+Vector2(-17,0),foot.lerp(crown,.68)+Vector2(15,0),crown])
-				draw_polyline(stem,wash,8)
-				for side in [-1,1]:
-					var mid := foot.lerp(crown,.58)
-					var tip := mid+Vector2(28*side,-26)
-					draw_line(mid,tip,trace,3)
-					if stage.zone==1: draw_arc(tip,12,PI,TAU,12,trace,4)
-					else: draw_colored_polygon(PackedVector2Array([tip,tip+Vector2(13,-9),tip+Vector2(8,3)]),trace)
-			3,5,9:
-				var shoulder := foot.lerp(crown,.72)
-				var vertices := PackedVector2Array([foot-Vector2(28,0),shoulder-Vector2(16,0),crown,shoulder+Vector2(15,10),foot+Vector2(25,0)])
-				draw_colored_polygon(vertices,wash)
-				draw_line(crown,foot+Vector2(8,0),trace,2)
-				if stage.zone==5: draw_line(shoulder-Vector2(16,0),shoulder+Vector2(14,6),trace,3)
-				if stage.zone==9: draw_line(crown,shoulder+Vector2(15,10),trace,4)
-			4,7:
-				for side in [-1,1]:
-					var rope := PackedVector2Array([crown+Vector2(33*side,0),crown+Vector2(19*side,16),crown+Vector2(4*side,27)])
-					draw_polyline(rope,trace,2)
-				if stage.zone==4: draw_rect(Rect2(x-5,y+27,10,11),wash)
-				else: draw_colored_polygon(PackedVector2Array([crown+Vector2(0,27),crown+Vector2(-19,33),crown+Vector2(-3,48)]),wash)
-			10,11:
-				var c := crown+Vector2(0,31)
-				draw_line(crown,c,trace,2)
-				draw_arc(c,20,0,TAU,24,wash,4)
-				if stage.zone==10:
-					for j in 8: draw_line(c+Vector2.RIGHT.rotated(j*TAU/8)*15,c+Vector2.RIGHT.rotated(j*TAU/8)*21,trace,2)
-					draw_line(c,c+Vector2(6,-13),trace,2)
-				else:
-					for j in 5: draw_line(c+Vector2(-15+j*6,-9),c+Vector2(10-j*5,15),trace,1)
+	var ink: Color=stage.mid.lerp(stage.dark,.55)
+	var light: Color=stage.light
+	var geo: Dictionary=stage.geometry
+	var cw: float=geo.cell[0]
+	for c in geo.shafts:
+		var x: float=(c[0]+.5)*cw
+		var y: float=geo.origin[1]+(c[1]+1)*geo.cell[1]
+		var width: float=minf(cw*.28,39)
+		for side in [-1,1]:
+			var a:=Vector2(x+side*width,y-50)
+			draw_line(a,a+Vector2(0,geo.cell[1]+80),Color(ink,.8),4)
+			for j in 6: draw_line(a+Vector2(0,j*35),a+Vector2(-side*7,j*35+5),Color(light,.36),2)
+	# A chapter-specific anchor at the primary traversal station, large enough to read
+	# against the sprite-native parallax artwork and never mistaken for solid floor.
+	var p:=Vector2(stage.blueprint.stations[0][0],stage.blueprint.stations[0][1])
+	var w:=Color(ink,.8)
+	var rim:=Color(light,.48)
+	match stage.zone:
+		0:
+			draw_arc(p-Vector2(0,83),32,PI,TAU,28,rim,4)
+			draw_polyline(PackedVector2Array([p+Vector2(-21,-81),p+Vector2(-31,-39),p+Vector2(31,-39),p+Vector2(21,-81)]),w,7)
+			draw_circle(p-Vector2(0,36),5,rim)
+		1,6:
+			for j in 4:
+				var v:=p+Vector2(18*(-1 if j%2 else 1),-29-j*22)
+				draw_line(p,v,w,5)
+				draw_arc(v,18,PI,TAU,12,rim,3)
+		2,5,10:
+			for j in 3:
+				var v:=p+Vector2(15*(j-1),-28-j*21)
+				draw_arc(v,18+j*3,0,TAU,28,w,5)
+				draw_line(v-Vector2(11,0).rotated(j),v+Vector2(11,0).rotated(j),rim,3)
+		3,9:
+			for j in 3:
+				var v:=p+Vector2(19*(j-1),-25-j*7)
+				var poly:=PackedVector2Array([v+Vector2(-8,3),v+Vector2(-4,-25),v+Vector2(8,-42),v+Vector2(12,-4)])
+				draw_colored_polygon(poly,w); draw_line(poly[2],poly[3],rim,2)
+		4,7:
+			for j in 3:
+				draw_arc(p-Vector2(0,24+j*19),19+j*6,PI*.12,PI*.88,20,rim,3)
+		8,11:
+			for j in 5:
+				draw_line(p+Vector2(-29+j*10,-17),p+Vector2(11+j*6,-92),w,4)
+				draw_line(p+Vector2(-22,-25-j*11),p+Vector2(26,-50-j*9),rim,2)

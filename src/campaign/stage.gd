@@ -26,6 +26,9 @@ var audio: Node
 const Machine := preload("res://src/campaign/atlas_field.gd")
 var blueprint: Dictionary
 var machine: Node2D
+var shortcuts := 0
+var return_gate: StaticBody2D
+signal shortcut_opened(id: int)
 var world_wins := 0
 var world_trials := 0
 var gold_paths := 0
@@ -33,15 +36,16 @@ var knot_paths := 0
 var arrival_lock := -1
 var trial_limit: float
 signal path_opened(zone_id: int, gate_room: int)
-var pattern: String
+var geometry: Dictionary
+var terrain_bounds: Rect2
 var width: int
 var player: CharacterBody2D
 var eye: Camera2D
 var boss: CharacterBody2D
+var rocks: Array[Rect2] = []
 var tiles: Array[Rect2] = []
 var exits: Array = []
 var knots: Array[Vector2] = []
-var high_route: Array[Vector2] = []
 var lanterns: Array[Vector2] = []
 var lifted := false
 var seals := 0
@@ -67,34 +71,49 @@ var checkpoint := Vector2.ZERO
 var wave := 0
 var boss_won := false
 
-func ground(x: float) -> float:
-	return Book.BASE-24*int(pattern[clampi(floori(x/Book.STEP),0,pattern.length()-1)])
+func ground(x: float, near_y := INF) -> float:
+	# Only consult actual excavated beds in this column. Used for props and grounded
+	# effects, never to create collision, and never to drag a foe to a different floor.
+	var col := clampi(floori(x / float(geometry.cell[0])),0,blueprint.grid[0].length()-1)
+	var aim: float = anchor("west").y if is_inf(near_y) else near_y
+	var best := INF
+	var dist := INF
+	for b in geometry.beds:
+		if int(b[0])!=col: continue
+		var d := absf(float(b[2])-aim)
+		if d<dist: best=float(b[2]); dist=d
+	return best if not is_inf(best) else aim
 
 func point(i: int) -> Vector2:
-	var x := (i+0.5)*Book.STEP
-	return Vector2(x,ground(x))
+	var list: Array=blueprint.spawn_points
+	var pos: Array=list[clampi(i,0,list.size()-1)]
+	return Vector2(pos[0],pos[1])
 
 func _ready() -> void:
 	region = Book.zone(zone)
 	blueprint = Book.field(zone,room)
-	pattern = blueprint.floor
+	geometry = blueprint.geometry
+	width = int(geometry.width)
+	terrain_bounds=Rect2(0,geometry.origin[1],width,geometry.height)
 	trial_limit = float(region.limit)
 	if room==2 and str(region.trial)=="疾行":
-		trial_limit += (pattern.length()-str(region.maps[room]).length())*0.92
-	width = pattern.length()*Book.STEP
+		var route: Array=geometry.probe[0]
+		trial_limit += route.size()*1.9
 	light = Color(region.palette[0])
 	mid = Color(region.palette[1])
 	dark = Color(region.palette[2])
-	var a := 0
-	for i in range(1,pattern.length()+1):
-		if i==pattern.length() or pattern[i]!=pattern[a]:
-			var y := ground(a*Book.STEP)
-			_surface(Rect2(a*Book.STEP,y,(i-a)*Book.STEP,380-y))
-			a = i
-	_wall(-8)
-	_wall(width+8)
-	for ledge in blueprint.ledges:
-		_surface(Rect2(ledge[0],ledge[1],ledge[2],7))
+	for s in geometry.solids:
+		var box:=Rect2(s[0],s[1],s[2],s[3])
+		var bedrock: bool=geometry.rock.has(s)
+		_surface(box,not bedrock)
+		if bedrock: rocks.append(box)
+	for s in geometry.rungs:
+		_surface(Rect2(s[0],s[1],s[2],s[3]),true,true)
+	var sc: Dictionary=geometry.shortcut
+	if not sc.is_empty() and not (shortcuts & (1<<(zone*4+room))):
+		var wall: Array=sc.wall
+		_surface(Rect2(wall[0],wall[1],wall[2],wall[3]),false)
+		return_gate=get_child(-1) as StaticBody2D
 	branch = anchor("fork")
 	for i in blueprint.doors.size():
 		var door: Dictionary = blueprint.doors[i]
@@ -105,7 +124,8 @@ func _ready() -> void:
 		exits.append({"at":dest,"zone":int(target/4),"room":target%4,"entry":int(door.entry),
 			"label":label,"branch":slot not in ["west","east"],"gate":door.gate,"slot":slot})
 	if room==0:
-		knots.append(point(2)-Vector2(0,26))
+		var low: Array=blueprint.lamps[0]
+		knots.append(Vector2(low[0],low[1])-Vector2(0,26))
 		var upper: Array = blueprint.lamps[1]
 		knots.append(Vector2(upper[0],upper[1])-Vector2(0,26))
 		needed = 2
@@ -115,8 +135,7 @@ func _ready() -> void:
 	elif room==1:
 		needed = 2
 		for p in blueprint.lamps: lanterns.append(Vector2(p[0],p[1])-Vector2(0,22))
-		for r in blueprint.ledges:
-			if int(r[3])==3: high_route.append(Vector2(r[0]+r[2]*0.5,r[1]))
+
 		if gold_paths & (1<<zone): seals = 2
 	if room==2 and (world_trials & (1<<zone)): trial_clear = true
 	_build_player()
@@ -143,17 +162,14 @@ func _ready() -> void:
 	add_child(machine)
 	_update_goal()
 
-func _wall(x: int) -> void:
-	_surface(Rect2(x-8,-300,16,700),false)
-
-func _surface(r: Rect2,art := true) -> void:
+func _surface(r: Rect2,art := true, one_way := false) -> void:
 	if art: tiles.append(r)
 	var wall := StaticBody2D.new()
-	if r.size.y<12: wall.set_meta("atlas_one_way",true)
+	if one_way: wall.set_meta("atlas_one_way",true)
 	var collider := CollisionShape2D.new()
 	collider.shape = RectangleShape2D.new()
 	collider.shape.size = r.size
-	collider.one_way_collision = r.size.y<12
+	collider.one_way_collision = one_way
 	wall.position = r.get_center()
 	wall.add_child(collider)
 	add_child(wall)
@@ -200,8 +216,8 @@ func _take_lanterns() -> void:
 func _build_player() -> void:
 	player = PLAYER.instantiate()
 	player.habitat = zone
-	checkpoint = Vector2(78,ground(78))
-	if entry==1: checkpoint = Vector2(width-83,ground(width-83))
+	checkpoint = anchor("west")+Vector2(22,0)
+	if entry==1: checkpoint = anchor("east")-Vector2(22,0)
 	if entry==2: checkpoint = anchor("fork")
 	if entry==3:
 		var sign_x := Village.sign_x(zone,room)
@@ -209,8 +225,6 @@ func _build_player() -> void:
 	if entry>=10 and entry-10<exits.size():
 		arrival_lock = entry-10
 		checkpoint = exits[arrival_lock].at
-		if exits[arrival_lock].slot=="west": checkpoint = point(0)+Vector2(27,0)
-		if exits[arrival_lock].slot=="east": checkpoint = point(pattern.length()-1)-Vector2(27,0)
 	player.position = checkpoint-Vector2(0,1)
 	player.z_index = 9
 	add_child(player)
@@ -220,8 +234,8 @@ func _build_player() -> void:
 	eye = Eye.new()
 	eye.limit_left = 0
 	eye.limit_right = width
-	eye.limit_top = -200
-	eye.limit_bottom = 355
+	eye.limit_top = int(terrain_bounds.position.y)
+	eye.limit_bottom = ceili(terrain_bounds.end.y+30)
 	eye.position = Vector2(0,-63)
 	eye.position_smoothing_enabled = true
 	eye.position_smoothing_speed = 11
@@ -241,7 +255,7 @@ func _build_player() -> void:
 	player.perfect_dodge.connect(func(): notice("完美闪避    ·    返照就绪",0.7))
 
 func _encounters() -> void:
-	var n := pattern.length()
+	var n: int = blueprint.spawn_points.size()
 	if room==3:
 		if not cleared or replay:
 			boss = _spawn(3,4)
@@ -273,7 +287,7 @@ func _encounters() -> void:
 func _spawn(role: int,idx: int) -> CharacterBody2D:
 	var foe := Foe.new()
 	foe.role = role
-	foe.position = point(idx)-Vector2(0,2)
+	foe.position = (Vector2(blueprint.arena[0],blueprint.arena[1]) if role==3 else point(idx))-Vector2(0,2)
 	foe.died.connect(_dead)
 	add_child(foe)
 	enemies += 1
@@ -285,15 +299,15 @@ func _features() -> void:
 			danger(boss,218+zone*13,34,40 if zone%2 else 78,1.28,true)
 		return
 	if zone in [2,5,6,8,9,10] or room==2:
-		for i in range(3,pattern.length()-2,4):
+		for i in range(3,blueprint.spawn_points.size()-2,6):
 			if room==0 and i==3: continue
-			danger(self,point(i).x,32,80 if zone in [8,10] else 27,0.86+0.12*(i%3),true)
+			danger(self,point(i).x,32,80 if zone in [8,10] else 27,0.86+0.12*(i%3),true,point(i).y)
 
-func danger(source: Node,x: float,w: float,h: float,delay: float,repeats := false) -> void:
+func danger(source: Node,x: float,w: float,h: float,delay: float,repeats := false, near_y := INF) -> void:
 	var d := Hazard.new()
 	d.source = source
 	d.player = player
-	d.box = Rect2(x-w/2,ground(x)-h,w,h)
+	d.box = Rect2(x-w/2,ground(x,source.position.y if source is CharacterBody2D else near_y)-h,w,h)
 	d.delay = delay
 	d.repeats = repeats
 	d.color = light
@@ -384,7 +398,7 @@ func _physics_process(delta: float) -> void:
 			gap -= delta
 			if gap<=0: combo = 0
 			if region.trial=="守望" and elapsed>=wave*4.5:
-				_spawn(wave%3,clampi(int(player.position.x/88)+(2 if player.position.x<width/2.0 else -2),1,pattern.length()-2))
+				_spawn(wave%3,(wave*5+3)%blueprint.spawn_points.size())
 				wave += 1
 			if elapsed>=trial_limit:
 				if region.trial=="守望": _win()
@@ -397,6 +411,14 @@ func _physics_process(delta: float) -> void:
 			sound("pickup")
 			Sparks.burst(self,p,light)
 			break
+	if is_instance_valid(return_gate) and not return_gate.is_queued_for_deletion():
+		var lever: Array=geometry.shortcut.lever
+		if player.is_on_floor() and player.position.distance_to(Vector2(lever[0],lever[1]))<20:
+			return_gate.queue_free()
+			shortcuts |= 1<<(zone*4+room)
+			shortcut_opened.emit(zone*4+room)
+			notice("回路已开",1.5)
+			sound("pickup",-11)
 	if room==1: _take_lanterns()
 	_latch()
 	if not get_tree().paused: _check_portals(delta)
@@ -418,7 +440,7 @@ func _check_portals(delta: float) -> void:
 		var side := str(door.slot)
 		var near := absf(dist.x)<21 and absf(dist.y)<10 and player.is_on_floor()
 		if not door.branch:
-			near = absf(dist.y)<48 and (dist.x<18 if side=="west" else dist.x>-18)
+			near = absf(dist.y)<34 and absf(dist.x)<27
 		if not near: continue
 		if door.branch:
 			if absf(player.velocity.x)>18: continue
@@ -458,6 +480,19 @@ func _update_goal() -> void:
 		3: goal = "走向晨光" if boss_won else "击败"+str(region.boss)
 
 func _draw() -> void:
+	var sc: Dictionary=geometry.shortcut
+	if not sc.is_empty():
+		var w: Array=sc.wall
+		var bar:=Rect2(w[0],w[1],w[2],w[3])
+		var lever:=Vector2(sc.lever[0],sc.lever[1])-Vector2(0,17)
+		var locked:=is_instance_valid(return_gate) and not return_gate.is_queued_for_deletion()
+		var c:=Color("#eeba7e") if locked else light
+		draw_rect(Rect2(bar.position-Vector2(4,3),Vector2(bar.size.x+8,5)),c)
+		if locked:
+			draw_rect(bar,Color(dark,.9))
+			for j in 3: draw_line(bar.position+Vector2(2+j*5,1),bar.end-Vector2(12-j*5,1),c,2)
+		draw_line(lever,lever+Vector2(signf(lever.x-bar.get_center().x)*7,-8 if locked else 7),c,3)
+		draw_circle(lever,3,c)
 	var v := Village.by_zone(zone)
 	var vx := Village.sign_x(zone,room)
 	if vx>=0:
@@ -466,10 +501,6 @@ func _draw() -> void:
 		draw_rect(Rect2(at-Vector2(24,43),Vector2(48,15)),Color("#242438"))
 		draw_rect(Rect2(at-Vector2(24,43),Vector2(48,15)),Color("#d7ae83"),false,1)
 		draw_string(FontKit.get_font(),at-Vector2(24,32),v.name,HORIZONTAL_ALIGNMENT_CENTER,48,10,Color("#ffe0b4"))
-	for i in range(1,high_route.size()):
-		var a := high_route[i-1]-Vector2(0,3)
-		var b := high_route[i]-Vector2(0,3)
-		draw_dashed_line(a,b,Color(light,0.46),1,3)
 	for pos in lanterns:
 		var p := pos+Vector2(roundf(2*sin(time*3)),0)
 		draw_line(p+Vector2(0,-26),p,Color("#ffe7ac"))

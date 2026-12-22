@@ -123,6 +123,7 @@ func _build_buttons() -> void:
 	_add("left", ACTION_LEFT, Vector2(0.0833, 0.8000), 24.0)
 	_add("right", ACTION_RIGHT, Vector2(0.2208, 0.8000), 24.0)
 	_add("dash", ACTION_DASH, Vector2(0.6958, 0.5556), 21.0)
+	_add("down","ui_down",Vector2(0.1525,0.60),18.0)
 	_add("jump", ACTION_JUMP, Vector2(0.7792, 0.7704), 22.0)
 	_add("attack", ACTION_ATTACK, Vector2(0.8917, 0.7704), 22.0)
 	_add("heavy", ACTION_HEAVY, Vector2(0.8958, 0.5259), 24.0)
@@ -244,6 +245,10 @@ func _draw() -> void:
 				_draw_arrow(c, r, -1.0, icon_col, scale_k)
 			"right":
 				_draw_arrow(c, r, 1.0, icon_col, scale_k)
+			"down":
+				var rad:=r*.40
+				draw_line(c-Vector2(0,rad),c+Vector2(0,rad),icon_col,2*scale_k)
+				draw_polyline(PackedVector2Array([c+Vector2(-rad*.65,0),c+Vector2(0,rad),c+Vector2(rad*.65,0)]),icon_col,2*scale_k)
 			"jump":
 				# 上箭头
 				var s := r * 0.42

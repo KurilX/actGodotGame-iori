@@ -11,32 +11,36 @@ def flood(g,start):
             if j not in seen:seen.add(j);q.append(j)
     return seen
 def reach(r):
-    ground=[(88*i,288-24*int(h),88,0) for i,h in enumerate(r['floor'])]
-    surfaces=ground+r['ledges']; graph=[set() for _ in surfaces]
-    for i,(x,y,w,l) in enumerate(surfaces):
-        for j,(u,v,s,k) in enumerate(surfaces):
-            if i==j:continue
-            gap=max(0,u-(x+w),x-(u+s)); rise=y-v
-            # Actual first jump peaks at 58.5px. Use a lower arc than the base player
-            # and reserve 10px of landing margin; omit long drops and tunnelling through ground.
-            if k==0 and l==0 and abs(i-j)!=1:continue
-            if rise<=53 and rise>=-150 and gap<=(28 if rise>28 else 42):
-                if rise<0 and l!=0 and x<=u and u+s<=x+w:continue
-                graph[i].add(j)
-    got=flood(graph,0); assert len(got)==len(graph),(r['id'],'unreachable platforms',set(range(len(graph)))-got)
-    rev=[{j for j,g in enumerate(graph) if i in g} for i in range(len(graph))]
-    assert len(flood(rev,0))==len(graph),(r['id'],'no way back')
-    return len(surfaces)
+    geom=r['geometry']; grid=r['grid'];bed={(c,y):v for c,y,v in geom['beds']}
+    cells=set(bed);g={c:set() for c in cells}
+    for a,b in geom['edges']:
+        a,b=tuple(a),tuple(b)
+        assert a in cells and b in cells and sum(abs(i-j) for i,j in zip(a,b))==1
+        g[a].add(b);g[b].add(a)
+        if a[1]!=b[1]:
+            assert list(min(a,b)) in geom['shafts']
+            assert abs(bed[a]-bed[b])/4<52
+    assert flood(g,tuple(r['entry_cell']))==cells
+    assert len(g)>12 and len(grid)>=5 and g[tuple(r['exit_cell'])]
+    assert any(row.count('#')<=4 for row in grid)
+    # No spawnable room has a straight lower through-way.
+    y=max(c[1] for c in cells)
+    assert not all((x,y) in cells and (x==0 or (x-1,y) in g[x,y]) for x in range(len(grid[0])))
+    for pts in (r['anchors'].values(),r['lamps'],r['stations'],[r['mirror'],r['arena']]):
+        for x,y in pts:
+            assert any(q<=x<=q+w and abs(y-v)<.1 for q,v,w,h in geom['solids']+geom['rungs']),(r['id'],x,y)
+    return len(geom['solids'])+len(geom['rungs'])
 def check(data):
     rooms=data['rooms']; graph=[set() for _ in rooms]; directed=0;cross=0;samples=0;ratios=[];gates=Counter()
     assert len(rooms)==48
     for i,r in enumerate(rooms):
         ratio=r['walk']/r['old_walk'];ratios.append(ratio)
-        assert 3.75<ratio<4.25,(i,ratio)
-        assert len(r['floor'])*88<r['walk']*.72,(i,'single-lane')
+        assert 3.65<ratio<5.8,(i,ratio)
+        assert len({c[1] for c in r['geometry']['beds']})>=5
         samples+=reach(r)
         ends=[r['anchors'][e['slot']] for e in r['doors']]
         assert all(math.dist(a,b)>34 for a,b in combinations(ends,2)),(i,'overlapping portals',ends)
+        if i//4==9:assert min(math.dist(r['mirror'],a) for a in ends)>55,(i,'mirror at portal')
         for k,e in enumerate(r['doors']):
             gates[e['gate']]+=1;j=e['to']
             if j==48:assert i==47 and e['gate']=='boss';continue

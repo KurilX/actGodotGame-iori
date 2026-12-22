@@ -16,6 +16,39 @@ func _draw() -> void:
 	dark = stage.dark
 	mid = stage.mid
 	light = stage.light
+	# The unexcavated negative shape is ONE material; no faux grassy floors in solid
+	# rock and no horizontal seams between cells. Only live collision ledges get a rim.
+	for r in stage.rocks:
+		draw_rect(r,stage.dark.darkened(.52))
+		# Sparse disconnected mineral faults are wholly inside mass: they give a sheer
+		# face texture without drawing new false paths, shelves or cell boundaries.
+		if r.size.x<38 or r.size.y<53: continue
+		for j in int(r.size.x*r.size.y/2950):
+			var x:=rng.randf_range(r.position.x+7,r.end.x-21)
+			var y:=rng.randf_range(r.position.y+8,r.end.y-12)
+			var k:=rng.randf_range(6,14)
+			var tint: Color=stage.dark.lerp(stage.mid,.18)
+			draw_polyline(PackedVector2Array([Vector2(x,y+6),Vector2(x+5,y+1),Vector2(x+k,y-2)]),tint,1.4)
+			if j%3==0: draw_line(Vector2(x+5,y+1),Vector2(x+6,y-4),tint,1)
+	var w: float=stage.geometry.cell[0]
+	var ch: float=stage.geometry.cell[1]
+	var oy: float=stage.geometry.origin[1]
+	for bed in stage.geometry.beds:
+		var px: float=bed[0]*w
+		var py: float=oy+bed[1]*ch
+		var grid: Array=stage.blueprint.grid
+		for side in [-1,1]:
+			var adj: int=int(bed[0])+side
+			if adj>=0 and adj<grid[0].length() and grid[bed[1]][adj]=="#": continue
+			var xx: float=px if side<0 else px+w
+			var ridge:=PackedVector2Array()
+			for k in 10: ridge.append(Vector2(xx-side*rng.randi_range(0,5),py+k*(float(bed[2])-py)/9.0))
+			draw_polyline(ridge,stage.mid.darkened(.32),3)
+		if bed[1]==0 or grid[int(bed[1])-1][bed[0]]==".":
+			for j in range(7,int(w)-6,11):
+				if rng.randf()>.63:continue
+				var d:=rng.randi_range(3,12)
+				draw_colored_polygon(PackedVector2Array([Vector2(px+j-5,py-5),Vector2(px+j+5,py-5),Vector2(px+j+2,py+d)]),stage.dark.lightened(.13))
 	for r in stage.tiles:
 		var a: int = r.position.x
 		var b: int = r.position.y
@@ -29,9 +62,9 @@ func _draw() -> void:
 			for i in range(0,width,528):
 				var span := mini(width-i,528)
 				var dx := clampi(posmod(a+i,528),0,528-span)
-				var rect := Rect2(a+i,b+2,span,45)
+				var rect := Rect2(a+i,b+2,span,mini(45,maxi(1,h-2)))
 				draw_texture_rect_region(TILES,rect,Rect2(dx*2.37,top,span*2.37,slice_h))
-				for j in 9:
+				for j in mini(9,maxi(0,(h-3)/5)):
 					block(a+i,b+3+j*5,span,5,Color(dark,0.16+0.081*j))
 		block(a,b,width,5,mid)
 		block(a,b,width,2,light.lerp(Color.WHITE,0.22))

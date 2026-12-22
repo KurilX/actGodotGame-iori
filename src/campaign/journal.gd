@@ -186,7 +186,7 @@ func _input(e: InputEvent) -> void:
 		if page=="route" and stage.pending: open("failed")
 		elif page=="failed": _select("again")
 		elif page=="ending": _select("menu")
-		elif page=="manual" and not k in [KEY_F1,KEY_TAB]: open("route")
+		elif page=="field" or (page=="manual" and not k in [KEY_F1,KEY_TAB]): open("route")
 		else: close()
 		return
 	if page=="route" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
@@ -224,6 +224,7 @@ func _select(action: String) -> void:
 	match action:
 		"visit":
 			if page=="route": visit(region)
+		"field": open("field")
 		"manual": open("manual")
 		"route": open("route")
 		"resume": close()
@@ -310,6 +311,7 @@ func _draw() -> void:
 	if page!="":
 		draw_rect(Rect2(0,0,480,270),Color(INK,0.78))
 		match page:
+			"field": _field()
 			"route": _route()
 			"manual": _manual()
 			_: _card()
@@ -400,6 +402,47 @@ func _route() -> void:
 	_label(Book.REWARDS[region] if done else "薄台：下＋跳可落下    门前停步通行",30,218,10,GOLD if done else FADE)
 	_button(Rect2(260,191,90,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
 	_button(Rect2(356,191,94,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
+
+	_button(Rect2(158,181,92,23),"本室地图","field")
+
+func _field() -> void:
+	var f: Dictionary=stage.blueprint
+	var g: Dictionary=f.geometry
+	draw_rect(Rect2(16,10,448,250),Color(INK,.98))
+	_label("%02d  /  %s"%[stage.zone+1,f.name],30,33,15,GOLD)
+	var area:=Rect2(29,47,280,164)
+	draw_rect(area,INK)
+	var scale_px:=minf((area.size.x-8)/float(g.width),(area.size.y-8)/float(g.height))
+	var offset:=area.get_center()-Vector2(g.width,g.height)*scale_px*.5-Vector2(0,g.origin[1])*scale_px
+	for b in g.beds:
+		var cell:=Vector2(g.cell[0],g.cell[1])
+		var corner:=Vector2(b[0],b[1])*cell+Vector2(0,g.origin[1])
+		draw_rect(Rect2(offset+corner*scale_px,cell*scale_px),stage.mid.lerp(stage.light,.19))
+	for step in 2:
+		var seq: Array=g.solids if step==0 else g.rungs
+		for s in seq:
+			var box:=Rect2(offset+Vector2(s[0],s[1])*scale_px,Vector2(s[2],s[3])*scale_px)
+			if step==1: box.size.y=maxf(box.size.y,.8)
+			draw_rect(box,stage.light if step==1 else INK)
+	for i in stage.exits.size():
+		var d: Dictionary=stage.exits[i]
+		var col:=MINT if stage.gate_open(d) else RED
+		var mark: Vector2=offset+(Vector2(d.at)-Vector2(0,16))*scale_px
+		draw_circle(mark,3,col)
+		_label(str(i+1),mark.x+4,mark.y,8,col)
+		_label("%d. %s"%[i+1,d.label],319,65+19*i,10,col)
+	_label("出口",319,48,10,GOLD)
+	var at: Vector2=offset+(stage.player.position-Vector2(0,17))*scale_px
+	draw_arc(at,4.7,0,TAU,16,GOLD,1.3)
+	draw_circle(at,1.7,GOLD)
+	var latch: Dictionary=g.shortcut
+	if not latch.is_empty():
+		var m:=offset+Vector2(latch.lever[0],latch.lever[1]-18)*scale_px
+		draw_line(m-Vector2(2,0),m+Vector2(2,0),GOLD)
+		draw_line(m-Vector2(0,2),m+Vector2(0,2),GOLD)
+	_label("金色  在此 / 回路    红色  未开",30,228,10,PAPER)
+	_button(Rect2(320,193,105,23),"章节地图","route")
+	_button(Rect2(320,222,105,23),"继续","resume")
 
 func _manual() -> void:
 	draw_rect(Rect2(22,13,436,244),INK)

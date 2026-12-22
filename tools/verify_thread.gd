@@ -39,9 +39,8 @@ func run() -> void:
 			check(stage.exits.size()>=2,id+" doors")
 			check(stage.eye.is_current(),id+" camera")
 			check(game.audio._current_zone==("duel" if m==3 else "land")+str(z),id+" music")
-			var layout: String = stage.pattern
-			for i in range(1,layout.length()):
-				check(absi(int(layout[i])-int(layout[i-1]))<=1,id+" step "+str(i))
+			check(stage.geometry.shafts.size()>=3,id+" real vertical chambers")
+			check(stage.terrain_bounds.size.y>=600,id+" camera spans chamber depth")
 			for e in get_nodes_in_group("enemy"):
 				check(e.body.texture!=null,id+" enemy texture")
 			if m==0:
@@ -66,7 +65,7 @@ func run() -> void:
 				check(stage.running,id+" trial")
 				match data.trial:
 					"疾行":
-						p.position = stage.point(stage.pattern.length()-1)
+						p.position = stage.anchor("east")
 						stage.time = 1
 						Input.action_press("move_right")
 						stage._check_portals(0.01)

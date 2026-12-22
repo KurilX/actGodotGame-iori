@@ -49,6 +49,7 @@ var journal: Control
 var campaign := false
 var wins := 0
 var trials := 0
+var shortcuts := 0
 var gold_paths := 0
 var knot_paths := 0
 var village_notes := 0
@@ -284,7 +285,7 @@ func _write_save() -> void:
 	d["boss_defeated"] = _boss_defeated
 	d["phase"] = 1
 	if campaign:
-		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited,"village_notes":village_notes,"gold_paths":gold_paths,"knot_paths":knot_paths,"atlas_entry":_room.entry}
+		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited,"village_notes":village_notes,"shortcuts":shortcuts,"gold_paths":gold_paths,"knot_paths":knot_paths,"atlas_entry":_room.entry}
 		d["boss_defeated"] = bool(wins & 1)
 	save.write_snapshot(d)
 
@@ -313,6 +314,7 @@ func _on_start_new() -> void:
 	wins = 0
 	trials = 0
 	visited = 0
+	shortcuts = 0
 	gold_paths = 0
 	knot_paths = 0
 	village_notes = 0
@@ -327,6 +329,7 @@ func _on_continue() -> void:
 	wins = int(route.get("wins",1 if d.get("boss_defeated",false) else 0)) & 4095
 	trials = int(route.get("trials",0)) & 4095
 	visited = int(route.get("visited",0)) & 4095
+	shortcuts = int(route.get("shortcuts",0)) & ((1<<48)-1)
 	gold_paths = int(route.get("gold_paths",wins)) & 4095
 	knot_paths = int(route.get("knot_paths",wins)) & 4095
 	village_notes = int(route.get("village_notes",0)) & 511
@@ -372,6 +375,7 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	_room.replay = replay
 	_room.world_wins = wins
 	_room.world_trials = trials
+	_room.shortcuts = shortcuts
 	_room.gold_paths = gold_paths
 	_room.knot_paths = knot_paths
 	_room.audio = audio
@@ -387,6 +391,9 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	_room.add_child(_pierce_fx)
 	_connect_player(_room)
 	_room.travel.connect(_go)
+	_room.shortcut_opened.connect(func(id: int):
+		shortcuts |= 1<<id
+		_write_save())
 	_room.path_opened.connect(func(z: int,r: int):
 		if r==0: knot_paths |= 1<<z
 		elif r==1: gold_paths |= 1<<z

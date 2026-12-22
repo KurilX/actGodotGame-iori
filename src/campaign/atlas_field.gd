@@ -1,5 +1,5 @@
 extends Node2D
-## Optional traversal machines. Each leaves an ordinary, bidirectional foot route beneath it.
+## Optional traversal machines embedded in actual chambers; alternatives use the side shafts.
 ## Physics and rendering share the same raised decks. No mechanism consumes a save resource.
 const FontKit := preload("res://src/ui/game_font.gd")
 var stage
@@ -23,6 +23,8 @@ var tele_lock := false
 var tele_landing := Vector2.ZERO
 var ice_fall := false
 var seen := false
+var forward_arch: Array[Vector2] = []
+var reverse_arch: Array[Vector2] = []
 
 func configure(s, data: Array) -> void:
 	stage = s
@@ -36,15 +38,18 @@ func configure(s, data: Array) -> void:
 
 func _ready() -> void:
 	z_index = 4
+	if kind in ["bell","vine","fold","loom","ice"]:
+		forward_arch=_fit_arch(1)
+		reverse_arch=_fit_arch(-1)
 	match kind:
 		"bell","vine","fold","loom":
-			for j in 3: _deck(a+Vector2(32+j*52,-36-j*26),48)
+			for pos in forward_arch: _deck(pos,48)
 			if kind=="fold": _fold(false)
 			else: _show_decks(false)
 		"lift","tide","clock":
 			_deck(a-Vector2(0,3),68)
 		"ice":
-			for j in 3: _deck(a+Vector2(30+j*49,-34-j*24),47)
+			for pos in forward_arch: _deck(pos,47)
 		_:
 			pass
 
@@ -69,9 +74,49 @@ func _show_decks(on: bool) -> void:
 		d.collision_layer = 1 if on else 0
 		d.visible = on
 
+func _fit_arch(preferred: int) -> Array[Vector2]:
+	# Try a long span first, then a short arc or a tight spiral in a narrow shaft.
+	# The full actor headroom is tested, not just the deck centre. The mechanism
+	# therefore cannot draw its second landing inside the rock of a new room.
+	var best: Array[Vector2]=[]
+	var score := -1
+	for step in [52,40,28,18,9,3]:
+		for run in [preferred,-preferred]:
+			for rise in [26,22,18]:
+				var trial: Array[Vector2]=[]
+				var count := 0
+				for j in 3:
+					var pos:=a+Vector2(run*(step*.57+j*step),-31-j*rise)
+					trial.append(pos)
+					var space:=Rect2(pos-Vector2(23,40),Vector2(46,44))
+					var clear := true
+					for s in stage.geometry.solids:
+						if space.intersects(Rect2(s[0],s[1],s[2],s[3])):
+							clear=false
+							break
+					if clear: count+=1
+				var rank: int=count*1000+(100 if run==preferred else 0)+step
+				if rank>score:
+					best=trial
+					score=rank
+				if count==3 and run==preferred: return trial
+	# In a narrow offset vertical throat a single uniform arc can straddle a pillar;
+	# keep the other two landings and tuck only the obstructed step back into the shaft.
+	for i in best.size():
+		for tuck in [1.0,.8,.6,.4,.2,0.0,-.2]:
+			var placed:=Vector2(lerpf(a.x,best[i].x,tuck),best[i].y)
+			var actor:=Rect2(placed-Vector2(13,40),Vector2(26,43))
+			var free:=true
+			for s in stage.geometry.solids:
+				if actor.intersects(Rect2(s[0],s[1],s[2],s[3])): free=false; break
+			if free:
+				best[i]=placed
+				break
+	return best
+
 func _fold(rev: bool) -> void:
-	for i in decks.size():
-		decks[i].position = a+Vector2((32+i*52)*(-1 if rev else 1),-36-i*26)
+	var arch:=reverse_arch if rev else forward_arch
+	for i in decks.size(): decks[i].position=arch[i]
 
 func _pulse() -> void:
 	events += 1

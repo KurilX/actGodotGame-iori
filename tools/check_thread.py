@@ -18,7 +18,7 @@ def run(root, exe, suite, work, env, licensed_music):
     else:
         args += ["--script","tools/verify_"+suite+".gd","--quit-after","480000" if suite=="thread_atlas" else "150000"]
         game_flags = ["--iori-licensed-music"] if licensed_music else []
-        if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score"):
+        if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score","hollow_integration"):
             game_flags.append("--autoplay")
         if game_flags:
             args += ["--"] + game_flags
@@ -58,7 +58,7 @@ def main():
     assert len({name for row in data for name in row["mobs"]})==36
     assert len({row["boss"] for row in data})==12
     assert len({name for row in data for name in row["rooms"]})==48
-    txt=atlas.OUTPUT.read_text(encoding="utf8")+(root/"levels/thread.json").read_text(encoding="utf8") + (root/"levels/villages.json").read_text(encoding="utf8")
+    txt="".join(text for machine in compiled["mechanisms"] for text in machine)+(root/"levels/thread.json").read_text(encoding="utf8") + (root/"levels/villages.json").read_text(encoding="utf8")
     scripts=list((root/"src/campaign").glob("*.gd"))+[root/"src/player/player.gd",root/"src/ui/main_menu.gd"]
     for path in scripts: txt+="".join(re.findall('"([^"\\n]+)"',path.read_text(encoding="utf8")))
     missed={c for c in txt if ord(c)>127} - bench.font_chars()
@@ -69,7 +69,7 @@ def main():
     print("ok 12 regions / 48 maps / 12 bosses / 36 mobs / story glyphs",flush=True)
     tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route","thread_village","music_score"]
     if opt.full:
-        tests += ["thread_atlas"]
+        tests += ["thread_atlas","hollow_integration"]
         tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim ori_motion audio_chain".split()
     with tempfile.TemporaryDirectory(prefix="thread-check-") as d:
         env=os.environ.copy()

@@ -2,6 +2,8 @@ extends Control
 ## A walkable side street in a separate, paused-world layer. The combat room and its
 ## timers are never replaced. The stable bits are part of the existing campaign save.
 const Art := preload("res://src/campaign/village_art.gd")
+const NotebookMark := preload("res://src/ui/journal_style.gd")
+const Copper := preload("res://src/ui/copper_ui.gd")
 const Book := preload("res://src/campaign/book.gd")
 const FontKit := preload("res://src/ui/game_font.gd")
 const DB := "res://levels/villages.json"
@@ -260,10 +262,8 @@ func handle(e: InputEvent) -> void:
 func label(text: String,x: float,y: float,size_px: int,col: Color,w := -1) -> void:
 	draw_string(font,Vector2(x,y),text,HORIZONTAL_ALIGNMENT_CENTER if w>0 else HORIZONTAL_ALIGNMENT_LEFT,w,size_px,col)
 
-func button(r: Rect2,title: String,active := true) -> void:
-	draw_rect(r,Color("#273747") if active else Art.INK)
-	draw_rect(r,Art.GOLD if active else Art.TILE,false)
-	label(title,r.position.x,r.position.y+r.size.y*0.5+4,11,Art.PALE if active else Art.TILE,int(r.size.x))
+func button(r: Rect2,title: String,active := true,primary := false) -> void:
+	Copper.button(self,font,r,title,active and (primary or r.has_point(get_local_mouse_position())),active)
 
 func _draw() -> void:
 	if not visible or data.is_empty(): return
@@ -303,14 +303,15 @@ func _draw() -> void:
 			var px := float(data.npcs[i].x)
 			var y := ground_y(px)-41
 			var highlighted: bool = i==near_actor()
-			draw_rect(Rect2(px-cam-24,y-11,48,14),Art.INK)
-			label(data.npcs[i].name,px-cam-24,y,9,Art.GOLD if highlighted else Art.PALE,48)
-	draw_rect(Rect2(0,0,480,32),Art.INK)
-	label(data.name,10,21,16,Art.GOLD)
-	label(data.subtitle,87,20,10,Art.PALE)
+			Copper.plate(self,Rect2(px-cam-31,y-11,62,14),Copper.COAL,Copper.GOLD if highlighted else Copper.EDGE,3)
+			label(data.npcs[i].name,px-cam-31,y,9,Copper.GOLD if highlighted else Copper.CREAM,62)
+	draw_rect(Rect2(0,0,480,32),Copper.COAL)
+	draw_line(Vector2(0,31),Vector2(480,31),Copper.EDGE)
+	label(data.name,12,21,15,Copper.CREAM)
+	label(data.subtitle,86,20,10,Copper.DIM)
 	button(EXIT,"离开村庄")
-	draw_rect(Rect2(0,199,480,71),Art.INK)
-	draw_rect(Rect2(0,199,480,2),Art.MOSS if area else Art.TILE)
+	draw_rect(Rect2(0,199,480,71),Copper.VOID)
+	Copper.plate(self,Rect2(7,202,466,65),Copper.PANEL)
 	if mode=="walk":
 		var i := near_actor()
 		var side := gate_side()
@@ -319,12 +320,17 @@ func _draw() -> void:
 		var text := "左右沿街走，到村民身旁交谈。"
 		if notes & (1<<(6+area)): text = data.after
 		if other: text = "沿村路前往另一处路牌。" if passage_open else "先在此章取得双结或试炼绣片。回程不受影响。"
-		label(text,10,218,11,Art.PALE)
+		label(text,17,218,11,Copper.CREAM)
 		button(LEFT,"左"); button(RIGHT,"右")
 		button(ACT,"交谈  E / A" if i>=0 else ("穿村  E / A" if other and passage_open else "未解开" if other else "归途  E / A") if gate else "走近村民",i>=0 or gate)
-		label("%d / 3  村中见闻"%Book.count((notes>>(area*3)) & 7),130,254,10,Art.GOLD)
+		label("%d / 3  村中见闻"%Book.count((notes>>(area*3)) & 7),130,254,10,Copper.GOLD)
 	else:
-		label(data.event if mode=="show" else data.npcs[speaker].name,10,214,12,Art.GOLD)
-		label(data.shots[slide] if mode=="show" else str(lines[slide]),10,230,11,Art.PALE)
+		var heading: String = data.event if mode=="show" else data.npcs[speaker].name
+		var body: String = data.shots[slide] if mode=="show" else str(lines[slide])
+		var total: int = data.shots.size() if mode=="show" else lines.size()
+		NotebookMark.diamond(self,Vector2(19,213),3,Copper.GOLD)
+		label(heading,28,217,11,Copper.GOLD)
+		Copper.label(self,font,"%02d / %02d"%[slide+1,total],368,217,9,Copper.DIM,92,true)
+		label(body,19,231,11,Copper.CREAM)
 		button(SKIP,"跳过演出" if mode=="show" else "收起")
-		button(ACT,"下一幕  Enter / A" if mode=="show" else "继续  Enter / A")
+		button(ACT,"下一幕  Enter / A" if mode=="show" else "继续  Enter / A",true,true)

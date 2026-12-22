@@ -27,10 +27,9 @@ const ACTION_DASH := "dash"
 const ACTION_HEAVY := "heavy"
 
 # 按钮视觉参数
-const BTN_ALPHA := 0.22
-const BTN_ALPHA_ACTIVE := 0.48
-const BTN_EDGE := Color(0.75, 0.91, 0.78, 0.42)
-const ICON_ALPHA := 0.72
+const Copper := preload("res://src/ui/copper_ui.gd")
+const GameFont := preload("res://src/ui/game_font.gd")
+const TOUCH_LABEL := {"jump":"跳","attack":"攻","dash":"闪","heavy":"重"}
 
 # 切换开关的快捷键
 const TOGGLE_KEY := KEY_F2
@@ -110,24 +109,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _build_buttons() -> void:
-	# 坐标是相对 480x270 视口的比例值。
-	#
-	# 布局经过实际间隙计算（不是凭感觉摆的）：
-	#   左下角：左右移动，拇指自然位置
-	#   右侧三角：闪避(左上) / 跳跃(右下) / 攻击(右上)
-	#
-	# 为什么是三角：视口只有 480x270，半径 30 的按钮直径 60px 就占屏宽 1/8。
-	# 若三键排成一条斜线，jump 与 attack 的中心距只有 48px，
-	# 而命中半径之和要 88px，必然重叠（第一版就是这么翻车的）。
-	# 三角排布把三组间距都拉到 75px 以上，同时保证不越界。
-	_add("left", ACTION_LEFT, Vector2(0.0833, 0.8000), 24.0)
-	_add("right", ACTION_RIGHT, Vector2(0.2208, 0.8000), 24.0)
-	_add("dash", ACTION_DASH, Vector2(0.6958, 0.5556), 21.0)
-	_add("down","ui_down",Vector2(0.1525,0.60),18.0)
-	_add("jump", ACTION_JUMP, Vector2(0.7792, 0.7704), 22.0)
-	_add("attack", ACTION_ATTACK, Vector2(0.8917, 0.7704), 22.0)
-	_add("heavy", ACTION_HEAVY, Vector2(0.8958, 0.5259), 24.0)
-
+	# Seven existing actions. Two edge clusters leave combat and telegraphs unobstructed.
+	_add("left", ACTION_LEFT, Vector2(26,231)/Vector2(480,270),18.0)
+	_add("right", ACTION_RIGHT, Vector2(69,231)/Vector2(480,270),18.0)
+	_add("down","ui_down",Vector2(47,191)/Vector2(480,270),17.0)
+	_add("jump", ACTION_JUMP, Vector2(449,231)/Vector2(480,270),18.0)
+	_add("attack", ACTION_ATTACK, Vector2(406,231)/Vector2(480,270),18.0)
+	_add("dash", ACTION_DASH, Vector2(449,188)/Vector2(480,270),18.0)
+	_add("heavy", ACTION_HEAVY, Vector2(406,188)/Vector2(480,270),18.0)
 
 func _add(id: String, action: String, anchor: Vector2, radius: float) -> void:
 	_buttons.append({
@@ -165,47 +154,29 @@ func _hit_test(pos: Vector2) -> Dictionary:
 # ───────────────────────── 触摸事件 ─────────────────────────
 
 func _input(event: InputEvent) -> void:
-	if not visible:
-		return
-
+	if not visible: return
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
-		var b := _hit_test(e.position)
-		if e.pressed:
-			if b.is_empty():
-				return
-			_set_pressed(b, true)
-			_touch_map[e.index] = b["id"]
-		else:
-			# 释放：找到这个 touch 绑定的按钮
-			var id = _touch_map.get(e.index, "")
-			if id == "":
-				return
-			for btn in _buttons:
-				if btn["id"] == id:
-					_set_pressed(btn, false)
-					break
-			_touch_map.erase(e.index)
+		var previous := _touch_map.has(e.index)
+		var hit := _hit_test(make_input_local(e).position) if e.pressed and not e.canceled else {}
+		if not previous and hit.is_empty(): return
+		_track_touch(e.index,hit)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		var previous := _touch_map.has(d.index)
+		var hit := _hit_test(make_input_local(d).position)
+		if not previous and hit.is_empty(): return
+		_track_touch(d.index,hit)
 		get_viewport().set_input_as_handled()
 
-	elif event is InputEventScreenDrag:
-		# 拖动：滑出按钮范围就松开，滑入就按下（手指滚动式操作更跟手）
-		var d := event as InputEventScreenDrag
-		var id = _touch_map.get(d.index, "")
-		var b := _hit_test(d.position)
-		var hit_id: String = b["id"] if not b.is_empty() else ""
-
-		if id != "" and id != hit_id:
-			for btn in _buttons:
-				if btn["id"] == id:
-					_set_pressed(btn, false)
-					break
-			_touch_map.erase(d.index)
-
-		if hit_id != "" and not _touch_map.has(d.index):
-			_set_pressed(b, true)
-			_touch_map[d.index] = hit_id
-
+func _track_touch(index: int,hit: Dictionary) -> void:
+	if hit.is_empty(): _touch_map.erase(index)
+	else: _touch_map[index]=hit["id"]
+	# One lifted finger must not release the other finger on the same button.
+	var held := _touch_map.values()
+	for button in _buttons:
+		_set_pressed(button,button["id"] in held)
 
 func _set_pressed(b: Dictionary, on: bool) -> void:
 	if b["pressed"] == on:
@@ -222,78 +193,27 @@ func _set_pressed(b: Dictionary, on: bool) -> void:
 # ───────────────────────── 绘制 ─────────────────────────
 
 func _draw() -> void:
-	if not visible:
-		return
-
+	if not visible: return
 	var scale_k := _viewport_size().y / 270.0
+	var font := GameFont.get_font()
 	for b in _buttons:
 		var c := _button_center(b)
 		var r: float = b["r"] * scale_k
 		var pressed: bool = b["pressed"]
+		var edge := Copper.GOLD if pressed else Copper.EDGE
+		draw_circle(c,r,Color(Copper.ACTIVE,.92) if pressed else Color(Copper.COAL,.76))
+		draw_arc(c,r,0.0,TAU,28,edge,1.25*scale_k)
+		if pressed: draw_arc(c,r-2.7*scale_k,0.0,TAU,28,Copper.CREAM,1.0)
+		var id: String = b["id"]
+		if TOUCH_LABEL.has(id):
+			Copper.label(self,font,TOUCH_LABEL[id],c.x-r,c.y+4*scale_k,roundi(12*scale_k),Copper.CREAM,r*2.0)
+		else:
+			var direction := Vector2(-1,0) if id=="left" else Vector2(1,0) if id=="right" else Vector2(0,1)
+			var across := direction.orthogonal()
+			var tip := c+direction*r*.36
+			var stem := c-direction*r*.26
+			draw_colored_polygon(PackedVector2Array([tip,stem+across*r*.25,stem-across*r*.25]),Copper.CREAM)
 
-		# 底色圆
-		var col := Color(0.07, 0.08, 0.16, BTN_ALPHA_ACTIVE if pressed else BTN_ALPHA)
-		draw_circle(c, r, col)
-
-		# 描边
-		draw_arc(c, r, 0.0, TAU, 24, BTN_EDGE, 1.5 * scale_k)
-
-		# 图标
-		var icon_col := Color(0.75, 0.91, 0.78, ICON_ALPHA)
-		match b["id"]:
-			"left":
-				_draw_arrow(c, r, -1.0, icon_col, scale_k)
-			"right":
-				_draw_arrow(c, r, 1.0, icon_col, scale_k)
-			"down":
-				var rad:=r*.40
-				draw_line(c-Vector2(0,rad),c+Vector2(0,rad),icon_col,2*scale_k)
-				draw_polyline(PackedVector2Array([c+Vector2(-rad*.65,0),c+Vector2(0,rad),c+Vector2(rad*.65,0)]),icon_col,2*scale_k)
-			"jump":
-				# 上箭头
-				var s := r * 0.42
-				draw_line(c + Vector2(0, s), c + Vector2(0, -s),
-						  icon_col, 2.0 * scale_k)
-				draw_line(c + Vector2(0, -s), c + Vector2(-s * 0.7, -s * 0.1),
-						  icon_col, 2.0 * scale_k)
-				draw_line(c + Vector2(0, -s), c + Vector2(s * 0.7, -s * 0.1),
-						  icon_col, 2.0 * scale_k)
-			"attack":
-				# 剑形：一条斜线 + 短护手
-				var s2 := r * 0.5
-				draw_line(c + Vector2(-s2, s2), c + Vector2(s2, -s2),
-						  icon_col, 2.5 * scale_k)
-				draw_line(c + Vector2(-s2 * 0.5, s2 * 0.5),
-						  c + Vector2(s2 * 0.2, s2 * 0.9),
-						  icon_col, 2.0 * scale_k)
-			"dash":
-				# 双横线表示冲刺
-				for i in 2:
-					var yy := r * (-0.15 + 0.3 * i)
-					draw_line(c + Vector2(-r * 0.4, yy), c + Vector2(r * 0.4, yy),
-							  icon_col, 2.0 * scale_k)
-			"heavy":
-				# 重击：加粗的双斜线 + 下方一道冲击横线，与轻攻击区分
-				var s3 := r * 0.52
-				draw_line(c + Vector2(-s3, s3), c + Vector2(s3, -s3),
-						  icon_col, 3.5 * scale_k)
-				draw_line(c + Vector2(-s3 * 0.8, s3 * 0.5),
-						  c + Vector2(s3 * 0.5, -s3 * 0.8),
-						  icon_col.lerp(Color.WHITE, 0.3), 1.6 * scale_k)
-				draw_line(c + Vector2(-s3 * 0.6, s3 * 1.15),
-						  c + Vector2(s3 * 0.6, s3 * 1.15), icon_col, 2.0 * scale_k)
-
-
-func _draw_arrow(c: Vector2, r: float, dir: float, col: Color, k: float) -> void:
-	var s := r * 0.38
-	draw_line(c + Vector2(-s * dir, 0), c + Vector2(s * dir, 0), col, 2.5 * k)
-	draw_line(c + Vector2(s * dir, 0), c + Vector2(s * dir * 0.25, -s * 0.75),
-			  col, 2.5 * k)
-	draw_line(c + Vector2(s * dir, 0), c + Vector2(s * dir * 0.25, s * 0.75),
-			  col, 2.5 * k)
-
-
-# 窗口尺寸变化时重算布局
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_WM_SIZE_CHANGED:
 		queue_redraw()

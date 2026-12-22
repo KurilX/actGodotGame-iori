@@ -1,6 +1,7 @@
 extends Control
 
 const GameFont := preload("res://src/ui/game_font.gd")
+const Copper := preload("res://src/ui/copper_ui.gd")
 ## 连击条：右侧竖条，按连击段数累加，满了升级评级（F → SS）。
 ##
 ## ## 评分规则
@@ -34,10 +35,7 @@ const RANK_THRESHOLDS := [0, 3, 6, 10, 15, 21, 28, 36]
 
 const DECAY_TIME := 6.0        # 多久不出手开始衰减
 const DECAY_RATE := 6.0        # 每秒掉多少段
-const BAR_W := 8.0
-const BAR_H := 120.0
-const MARGIN_R := 34.0      # 右边距。太小会把 SS 字样挤出屏幕（实测 18 时被裁切）
-
+var _modal_covered := false
 var _segments := 0             # 当前累计段数
 var _rank := 0                 # 当前评级下标（0=F）
 var _idle := 0.0               # 距上次命中的时间
@@ -47,14 +45,6 @@ var _decay_acc := 0.0           # 衰减累加器（浮点，攒够 1 才扣 1 �
 var _last_reported := 0        # 上次上报的段数（避免重复发信号）
 
 # 颜色（取自项目调色板）
-const C_LOW := Color("#B9F2FF")     # 冷色：F~D
-const C_MID := Color("#FFC46B")     # 暖色：C~A
-const C_HIGH := Color("#FF5A6E")    # 危险：S~SS
-const C_BG := Color(0.07, 0.08, 0.16, 0.72)
-const C_EDGE := Color(0.75, 0.91, 0.78, 0.28)
-const C_TEXT := Color("#D8F0F8")
-
-
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	# 只设锚点不够：offset 会保留原值，Control 尺寸可能变成 (0,0)，
@@ -212,74 +202,15 @@ func _fill_ratio() -> float:
 
 # ─────────────────── 绘制 ───────────────────
 
+func set_modal_covered(covered: bool) -> void:
+	_modal_covered = covered
+	queue_redraw()
+
 func _draw() -> void:
-	if _segments <= 0:
-		return
-
-	var vs := get_viewport_rect().size
-	# 右侧垂直居中
-	var x := vs.x - MARGIN_R - BAR_W
-	var y := (vs.y - BAR_H) * 0.5
-
-	# 背板
-	draw_rect(Rect2(x - 3, y - 3, BAR_W + 6, BAR_H + 6), C_BG)
-	draw_rect(Rect2(x - 3, y - 3, BAR_W + 6, BAR_H + 6), C_EDGE, false, 1.0)
-
-	# 填充：从下往上
-	var col := _rank_color()
-	var fh := BAR_H * _bar_fill
-	draw_rect(Rect2(x, y + BAR_H - fh, BAR_W, fh), col)
-
-	# 填充高光（左边缘 1px 亮线）
-	if fh > 2:
-		draw_rect(Rect2(x, y + BAR_H - fh, 2, fh),
-				  Color(col.r + 0.25, col.g + 0.25, col.b + 0.25, 0.9))
-
-	# 等级刻度：标出每级的分界
-	for i in range(1, RANKS.size()):
-		var t: float = float(RANK_THRESHOLDS[i]) / float(RANK_THRESHOLDS[-1])
-		var ty := y + BAR_H * (1.0 - t)
-		draw_line(Vector2(x - 2, ty), Vector2(x + BAR_W + 2, ty),
-				  Color(1, 1, 1, 0.16), 1.0)
-
-	# 等级字母：在条的上方
-	var label: String = RANKS[_rank]
-	# 等级越高字号越大，SS 用最大
-	var scale_k := 1.0 + 0.22 * _rank
-	if _pulse > 0.0:
-		scale_k += _pulse * 0.55
-
-	# 用 draw_string 需要字体，改用 draw_rect 拼字符太重；
-	# 这里用 Godot 默认主题字体
-	var font := GameFont.get_font()
-	var fsize := int(13 * scale_k)
-	var col_lbl := _rank_color()
-	# 描边：先画深色偏移，再画本体（提升在夜景上的可读性）
-	# 等级字母居中于条中心。
-	# SS 是两个字符、宽度更大，需要夹在屏幕内，否则会被右边裁掉。
-	var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
-	var tx := x + BAR_W * 0.5 - tw * 0.5
-	var ty := y - 9
-	tx = clampf(tx, 2.0, vs.x - tw - 2.0)
-	for off in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
-		draw_string(font, Vector2(tx, ty) + off, label,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, fsize,
-					Color(0.07, 0.08, 0.16, 0.95))
-	draw_string(font, Vector2(tx, ty), label,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col_lbl)
-
-	# 段数：条的下方，小字
-	var seg_txt := str(_segments)
-	var ssize := 9
-	var sw := font.get_string_size(seg_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ssize).x
-	draw_string(font, Vector2(x + BAR_W * 0.5 - sw * 0.5, y + BAR_H + 12),
-				seg_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ssize,
-				Color(C_TEXT.r, C_TEXT.g, C_TEXT.b, 0.62))
-
+	if _segments<=0 or _modal_covered: return
+	Copper.combo(self,GameFont.get_font(),get_rank_label(),_segments,_bar_fill,_pulse,_rank_color())
 
 func _rank_color() -> Color:
-	if _rank <= 2:
-		return C_LOW
-	if _rank <= 5:
-		return C_MID
-	return C_HIGH
+	if _rank<=2: return Copper.CREAM
+	if _rank<=5: return Copper.GOLD
+	return Color("#ffdd9e")

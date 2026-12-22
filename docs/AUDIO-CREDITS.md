@@ -1,6 +1,6 @@
 # 音频素材来源与许可证（AUDIO-CREDITS）
 
-当前游戏配乐采用魔王魂／森田交一的授权作品（**不是 CC0**）。曲目、署名和再分发限制见 [配乐表](MUSIC-SCORE.md)。下列历史 BGM 与旧音效来源保留作为溯源资料。
+公开标准版保留战役基线配乐（`assets/audio/thread/*.ogg`）和以下经典音轨，不把战役原配乐整体标作 CC0。另有显式启用的魔王魂／森田交一配乐版，**不是 CC0**；公开仓库不分发其音源，使用规则、曲目和署名见 [音乐表](MUSIC-SCORE.md)。
 按素材列出来源、作者与许可证，修改或替换时请同步更新本文件。
 
 ## 历史 BGM（不再调用，也不随游戏导出）
@@ -29,7 +29,7 @@
 ## 接入说明
 
 - 播放核心：`src/systems/audio_manager.gd`（bootstrap 挂载为 `AudioMgr`）
-  - BGM：魔王魂曲目由 `src/systems/music_score.gd` 按场景分配，1.2s 交叉淡入淡出
+  - BGM：`src/systems/music_score.gd` 区分标准版与魔王魂版，1.2s 交叉淡入淡出
   - SFX：`AudioMgr.play_sfx(key)`，8 池轮转避免同音效互相打断
 - 场景切换：bootstrap `_process` 每 0.5s 检查玩家 x（< 1560 庭院 / ≥ 1560 BOSS 房）
 - 音频总线：默认 Master；BGM/SFX 各自 bus 名预留（Godot Audio 面板建 BGM/SFX 总线即可分轨调音）

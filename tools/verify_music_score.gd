@@ -10,6 +10,8 @@ class MemorySave extends "res://src/systems/save_system.gd":
 var checks:=0
 var errors:=0
 var game
+var licensed := false
+var complete := false
 func _initialize() -> void: run.call_deferred()
 func ck(value: bool,note: String) -> void:
 	checks+=1
@@ -18,18 +20,26 @@ func ck(value: bool,note: String) -> void:
 		errors+=1
 
 func expect_cue(cue: String) -> void:
-	var id := Score.track_for(cue)
-	var path := Score.path_for(id)
 	var a=game.audio
+	var id := Score.track_for(cue)
+	var path := Score.path_for(id) if licensed else Score.standard_path(cue)
 	ck(a._current_zone==cue,"cue "+cue)
-	if ResourceLoader.exists(path):
-		ck(a._music_id==id and a._bgm_player.playing,"playing "+cue)
-		ck(a._bgm_player.stream.resource_path==path and a._bgm_player.stream.loop,"official loop "+cue)
-		ck(a._bgm_player.bus==&"BGM","isolated BGM bus")
+	if licensed and not complete:
+		ck(a._music_id=="" and not a._bgm_player.playing and not a._outgoing.playing,"incomplete licensed score stays silent "+cue)
 	else:
-		ck(a._music_id=="" and not a._bgm_player.playing and not a._outgoing.playing,"missing = silence "+cue)
+		ck(a._bgm_player.playing and (not licensed or a._music_id==id),"playing "+cue)
+		ck(a._bgm_player.stream != null and a._bgm_player.stream.resource_path==path,"exact track "+cue)
+		if licensed:
+			ck(a._bgm_player.stream != null and a._bgm_player.stream.loop,"official loop "+cue)
+		ck(a._bgm_player.bus==&"BGM","isolated BGM bus")
 
 func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	licensed = "--iori-licensed-music" in args or "--expect-missing" in args
+	complete = licensed and not "--expect-missing" in args
+	ck(Score.uses_licensed_music()==licensed,"expected build mode")
+	if licensed:
+		ck(Score.missing_tracks().is_empty()==complete,"expected missing/complete sources")
 	game=preload("res://scenes/bootstrap.tscn").instantiate()
 	root.add_child(game)
 	var mem:=MemorySave.new()
@@ -39,7 +49,10 @@ func run() -> void:
 	var prev: AudioStreamPlayer=game.audio._bgm_player
 	game._on_start_new()
 	expect_cue("land0")
-	ck(prev==game.audio._bgm_player,"shared title/first-area theme keeps player")
+	if complete:
+		ck(prev==game.audio._bgm_player,"shared title/first-area theme keeps player")
+	elif not licensed:
+		ck(prev!=game.audio._bgm_player,"standard title/first area keep distinct tracks")
 	ck(paused and game.audio._bgm_player.can_process() and not game._room.can_process(),"intro holds room, not score")
 	for z in 12:
 		game._campaign_room(z,0,0,false)
@@ -49,11 +62,14 @@ func run() -> void:
 	for t in [0,4095]:
 		game.trials=t
 		game._go(12,0)
-		expect_cue("ending_home" if t==4095 else "ending_alone")
+		if licensed:
+			expect_cue("ending_home" if t==4095 else "ending_alone")
+		else:
+			expect_cue("duel11") # baseline plays through the journal
 		ck(paused and game.journal.page=="ending","ending handoff")
 		game.journal._finish_reel();game.journal.close()
 		game._process(0.51)
-		expect_cue("land11")
+		expect_cue("land11" if licensed else "duel11")
 	game.audio.set_zone("boss")
 	expect_cue("boss")
 	game.audio.set_zone("courtyard")
@@ -61,7 +77,10 @@ func run() -> void:
 	for invalid in ["","land-1","duel12","land01","landx","unregistered"]:
 		ck(Score.track_for(invalid)=="","reject unknown id")
 	game.audio.set_zone("unregistered")
-	ck(not game.audio._bgm_player.playing and not game.audio._outgoing.playing,"invalid zone silences both players")
+	if licensed:
+		ck(not game.audio._bgm_player.playing and not game.audio._outgoing.playing,"invalid licensed cue silences both players")
+	else:
+		expect_cue("courtyard") # unrecognized cue leaves the standard track unchanged
 	game.audio.play_sfx("swing_light")
 	var any_sfx:=false
 	for voice in game.audio._sfx_players:

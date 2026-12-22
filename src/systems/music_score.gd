@@ -1,5 +1,10 @@
 extends RefCounted
-## Track identities are local game assets, never remote streams or generated fallbacks.
+## Music sources are exclusive per build; no remote stream or runtime fallback between modes.
+const STANDARD_CLASSIC := {
+	"courtyard": "res://assets/audio/bgm/bgm_courtyard.mp3",
+	"boss": "res://assets/audio/bgm/bgm_boss_ambient.ogg",
+	"menu": "res://assets/audio/bgm/bgm_piano_a.ogg",
+}
 const ROOT := "res://assets/audio/maou/maou_loop_bgm_fantasy"
 const CREDIT := "音楽：魔王魂 / 森田交一 — https://maou.audio/"
 const TRACKS := ["07","08","12","13","15"]
@@ -24,3 +29,32 @@ static func track_for(cue: String) -> String:
 
 static func path_for(id: String) -> String:
 	return ROOT+id+".ogg" if id in TRACKS else ""
+
+static func uses_licensed_music() -> bool:
+	return OS.has_feature("maou_music") or (OS.has_feature("editor") and "--iori-licensed-music" in OS.get_cmdline_user_args())
+
+static func missing_tracks() -> PackedStringArray:
+	var missing := PackedStringArray()
+	for id in TRACKS:
+		if not ResourceLoader.exists(path_for(id)):
+			missing.append(id)
+	return missing
+
+static func standard_path(cue: String) -> String:
+	if cue == "menu":
+		return "res://assets/audio/thread/title.ogg"
+	if not track_for(cue).is_empty() and (cue.begins_with("land") or cue.begins_with("duel")):
+		return "res://assets/audio/thread/%s.ogg" % cue
+	return STANDARD_CLASSIC.get(cue, "")
+
+static func standard_stream(cue: String) -> AudioStream:
+	var path := standard_path(cue)
+	if not path.is_empty() and ResourceLoader.exists(path):
+		var stream := ResourceLoader.load(path) as AudioStream
+		if path.begins_with("res://assets/audio/thread/") and stream is AudioStreamOggVorbis:
+			stream.loop = true
+		return stream
+	# Match the campaign baseline's legacy title alternative in standard builds only.
+	if cue == "menu" and ResourceLoader.exists(STANDARD_CLASSIC["menu"]):
+		return ResourceLoader.load(STANDARD_CLASSIC["menu"]) as AudioStream
+	return null

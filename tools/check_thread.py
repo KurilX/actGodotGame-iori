@@ -8,15 +8,18 @@ import sys
 import tempfile
 import thread_bench as bench
 
-def run(root, exe, suite, work, env):
+def run(root, exe, suite, work, env, licensed_music):
     log = work/(suite + ".log")
     args = [exe,"--path",str(root),"--log-file",str(log),"--headless","--fixed-fps","120"]
     if suite=="import":
         args += ["--import"]
     else:
         args += ["--script","tools/verify_"+suite+".gd","--quit-after","150000"]
+        game_flags = ["--iori-licensed-music"] if licensed_music else []
         if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score"):
-            args += ["--","--autoplay"]
+            game_flags.append("--autoplay")
+        if game_flags:
+            args += ["--"] + game_flags
     try:
         r = subprocess.run(args,env=env,cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=155)
     except subprocess.TimeoutExpired:
@@ -42,6 +45,7 @@ def main():
     p.add_argument("--godot",default=bench.find_godot())
     p.add_argument("--full",action="store_true",help="also test the classic room and play all 12 bosses")
     p.add_argument("--import-assets",action="store_true")
+    p.add_argument("--licensed-music",action="store_true",help="test with all five verified local Maou Damashii tracks")
     opt=p.parse_args()
     if not opt.godot: p.error("Use --godot PATH, or set GODOT")
     root=bench.ROOT
@@ -65,7 +69,7 @@ def main():
         env=os.environ.copy()
         env.update(APPDATA=d,LOCALAPPDATA=d,XDG_DATA_HOME=d,XDG_CONFIG_HOME=d,XDG_CACHE_HOME=d)
         if sys.platform=="darwin": env["HOME"]=d
-        failed=[n for n in tests if not run(root,opt.godot,n,Path(d),env)]
+        failed=[n for n in tests if not run(root,opt.godot,n,Path(d),env,opt.licensed_music)]
     if failed:
         print("FAILED",", ".join(failed))
         return 1

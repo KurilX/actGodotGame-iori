@@ -36,7 +36,8 @@ var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_streams := {}
 var _music_id := ""
 var _story_music := false
-var _missing_tracks := {}
+var _licensed_music := false
+var _licensed_ready := false
 var _current_zone := ""
 var _fade_tween: Tween
 var _outgoing: AudioStreamPlayer
@@ -76,7 +77,15 @@ func _ready() -> void:
 		print("audio: sfx ", key, " exists=", ok)
 		if ok:
 			_sfx_streams[key] = load(SFX[key])
-	print("audio: sfx loaded=", _sfx_streams.size(), " | ", Score.CREDIT)
+	_licensed_music = Score.uses_licensed_music()
+	if _licensed_music:
+		var missing := Score.missing_tracks()
+		_licensed_ready = missing.is_empty()
+		if _licensed_ready:
+			print("audio: licensed score | ", Score.CREDIT)
+		else:
+			push_warning("Licensed BGM disabled (missing/unimported: %s). See docs/MUSIC-SCORE.md." % ", ".join(missing))
+	print("audio: sfx loaded=", _sfx_streams.size())
 
 
 func play_sfx(key: String, volume_db: float = 0.0) -> void:
@@ -101,26 +110,38 @@ func play_sfx(key: String, volume_db: float = 0.0) -> void:
 func set_zone(zone: String) -> void:
 	if zone == _current_zone:
 		return
-	var id := Score.track_for(zone)
-	# Adjacent rooms that share a leitmotif continue at the same bar.
-	if id != "" and id == _music_id:
-		_current_zone = zone
-		return
-	var path := Score.path_for(id)
-	if path.is_empty() or not ResourceLoader.exists(path):
-		# No remote music requests, stale previous music, or legacy fallback.
-		stop_bgm()
-		_current_zone = zone
-		if not id.is_empty() and not _missing_tracks.has(id):
-			_missing_tracks[id] = true
-			push_warning("Missing local licensed BGM %s; see docs/MUSIC-SCORE.md." % id)
-		return
-	var stream := ResourceLoader.load(path) as AudioStreamOggVorbis
-	if stream == null:
-		stop_bgm()
-		_current_zone = zone
-		return
-	stream.loop = true
+	var stream: AudioStream
+	var id := ""
+	var start_db := -38.0
+	var outgoing_db := -44.0
+	var gain_db := -7.0
+	if _licensed_music:
+		id = Score.track_for(zone)
+		# Adjacent rooms that share a leitmotif continue at the same bar.
+		if id != "" and id == _music_id:
+			_current_zone = zone
+			return
+		if _licensed_ready and id != "":
+			var loop := ResourceLoader.load(Score.path_for(id)) as AudioStreamOggVorbis
+			if loop != null:
+				loop.loop = true
+				stream = loop
+				gain_db = float(Score.GAIN_DB[id])
+				start_db = -58.0
+				outgoing_db = -58.0
+			else:
+				_licensed_ready = false
+				push_warning("Unreadable licensed BGM; no legacy fallback. See docs/MUSIC-SCORE.md.")
+		if stream == null:
+			# No remote request, stale previous music, or standard fallback.
+			stop_bgm()
+			_current_zone = zone
+			return
+	else:
+		# Compatibility release: select the campaign's original score, not a missing-file fallback.
+		stream = Score.standard_stream(zone)
+		if stream == null:
+			return
 	_current_zone = zone
 	_music_id = id
 	if _fade_tween and _fade_tween.is_valid():
@@ -130,12 +151,12 @@ func set_zone(zone: String) -> void:
 	_bgm_player = spare
 	_bgm_player.stop()
 	_bgm_player.stream = stream
-	_bgm_player.volume_db = -58.0
+	_bgm_player.volume_db = start_db
 	_bgm_player.play()
 	_fade_tween = create_tween().set_parallel()
 	_fade_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS if _story_music else Tween.TWEEN_PAUSE_BOUND)
-	_fade_tween.tween_property(_outgoing,"volume_db",-58.0,FADE)
-	_fade_tween.tween_property(_bgm_player,"volume_db",float(Score.GAIN_DB[id]),FADE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_fade_tween.tween_property(_outgoing,"volume_db",outgoing_db,FADE)
+	_fade_tween.tween_property(_bgm_player,"volume_db",gain_db,FADE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_fade_tween.chain().tween_callback(_outgoing.stop)
 
 func is_ending_music() -> bool:

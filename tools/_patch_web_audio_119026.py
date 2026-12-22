@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-p = "build/index.js"
+p = sys.argv[1] if len(sys.argv) > 1 else "build/index.js"
 s = open(p, encoding="utf-8").read()
 
 # 已打补丁则跳过

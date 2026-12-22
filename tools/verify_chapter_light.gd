@@ -27,6 +27,8 @@ func test() -> void:
 	check(s.player.get_node("ContactPrint").body==s.player,"player print bound")
 	check(not s.player.get_node("Shadow").visible,"no duplicate classic print")
 	var before=anim.modulate
+	check(s.lighting.grade==Stage.RoomLight.ATMOSPHERE,"atmosphere default")
+	check(s.lighting.scenery.get_shader_parameter("atmosphere"),"scenery bloom branch")
 	game.journal.open("route")
 	game.journal._select("light")
 	check(not s.lighting.pass_rect.visible and anim.material==null,"off bypasses all shader reads")
@@ -35,19 +37,33 @@ func test() -> void:
 	var late=s._spawn(0,4)
 	check(late.body.material==null,"off late spawn")
 	game.journal._select("light")
-	check(s.lighting.pass_rect.visible and late.body.material==s.lighting.actor,"live late spawn")
+	check(s.lighting.pass_rect.visible and late.body.material==s.lighting.actor,"soft late spawn")
+	check(s.lighting.grade==Stage.RoomLight.SOFT and not s.lighting.scenery.get_shader_parameter("atmosphere"),"soft is original one-tap pass")
 	check(anim.modulate==before,"gameplay tint untouched")
 	game.journal._select("light")
+	check(late.body.material==s.lighting.creature[0],"same spawned creature switches to ceramic")
+	check(late.body.material.get_shader_parameter("family")==0,"porcelain surface classifier")
 	game._campaign_room(2,3)
 	s=game._room
-	check(not s.lighting.enabled and s.boss.body.material==null,"choice follows room")
-	game.journal._select("light")
-	check(s.boss.body.material==s.lighting.actor,"boss painted")
+	check(s.lighting.grade==Stage.RoomLight.ATMOSPHERE,"choice follows room")
+	check(s.boss.body.material==s.lighting.creature[3],"boss receives independent engraving")
+	check(s.boss.body.material.get_shader_parameter("family")==1,"copper surface classifier")
+	game._campaign_room(9,3)
+	s=game._room
+	check(s.boss.body.material.get_shader_parameter("family")==2,"crystal surface classifier")
+	check(s.lighting.material_for(55)==s.lighting.actor,"unknown role falls back to actor grade")
+	var seen := {}
 	for z in 12:
 		game._campaign_room(z,0)
 		s=game._room
 		check(s.lighting.walls.size()>0 and s.lighting.far_bands.size()==2,"three depth planes %d"%z)
 		check(s.player.get_node("Visual/AnimatedSprite2D").material==s.lighting.actor,"zone %d"%z)
+		for role in 4:
+			var m: ShaderMaterial=s.lighting.material_for(role)
+			var f: int=m.get_shader_parameter("family")
+			seen[f]=true
+			check(m!=s.lighting.actor and f>=0 and f<=4,"room %d / shell %d"%[z+1,role])
+	check(seen.size()==5,"five distinctive materials across chapters")
 	game.audio.shutdown()
 	game.queue_free()
 	await ticks()
@@ -94,5 +110,8 @@ func test() -> void:
 	check(not shadow.visible,"retracted deck makes no print")
 	host.queue_free()
 	await ticks()
+	for i in 8:
+		OS.delay_msec(10)
+		await process_frame
 	print("PASS chapter lighting: " if bad==0 else "FAIL chapter lighting: ",count," checks, ",bad," errors")
 	quit(1 if bad else 0)

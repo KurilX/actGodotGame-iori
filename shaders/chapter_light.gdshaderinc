@@ -6,6 +6,9 @@ uniform vec2 bed_range;
 uniform vec2 pool_a;
 uniform vec2 pool_b;
 uniform float exposure = 1.0;
+uniform bool atmosphere = false;
+uniform vec4 glare_light : source_color;
+uniform float halation_cut = .29;
 varying vec2 map_pixel;
 
 float lamp_weight(vec2 pos, vec2 center) {
@@ -31,5 +34,17 @@ vec3 chapter_response(vec3 raw, float actor) {
 	c *= (exposure + .15*key-.032*depth)*mix(1.0,.94,actor);
 	// Ease off original white garments without losing their lift / face readability.
 	c = mix(c,c/(1.0+.23*max(c-.48,vec3(0.0))),diffuse*mix(.76,.96,actor));
+	if (atmosphere) {
+		// Separate near stone from dark patterned recesses while keeping the
+		// high palette in check. Avoid crushing the original near-black outline.
+		float headroom=smoothstep(.09,.37,y)*(1.0-smoothstep(.50,.9,y));
+		float bright=smoothstep(.09,.70,y);
+		float low=(1.0-smoothstep(.065,.53,y))*smoothstep(.012,.11,y);
+		vec3 light_norm=glare_light.rgb/max(dot(glare_light.rgb,vec3(.25,.59,.16)),.25);
+		c*=1.0+headroom*(.24+.20*pool)-.14*low*depth;
+		c=mix(c,c*light_norm,.24*bright*key);
+		c+=glare_light.rgb*headroom*(.030+.035*pool)*(1.0-actor*.63);
+		c+=ground_bounce.rgb*low*.030;
+	}
 	return clamp(c,vec3(0.0),vec3(1.0));
 }

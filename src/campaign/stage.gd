@@ -2,7 +2,7 @@ extends Node2D
 const RoomLight := preload("res://src/campaign/chapter_lighting.gd")
 const ContactPrint := preload("res://src/campaign/contact_print.gd")
 var lighting := RoomLight.new()
-var light_on := true
+var light_grade := RoomLight.ATMOSPHERE
 const Village := preload("res://src/campaign/village.gd")
 const Book := preload("res://src/campaign/book.gd")
 const Foe := preload("res://src/campaign/foe.gd")
@@ -142,7 +142,7 @@ func _ready() -> void:
 
 		if gold_paths & (1<<zone): seals = 2
 	if room==2 and (world_trials & (1<<zone)): trial_clear = true
-	lighting.install(self,light_on)
+	lighting.install(self,light_grade)
 	_build_player()
 	_build_materials()
 	for front in [false,true]:
@@ -283,8 +283,8 @@ func _build_player() -> void:
 	player.parried.connect(func(_p): sound("parry"))
 	player.perfect_dodge.connect(func(): notice("完美闪避    ·    返照就绪",0.7))
 
-func light_actor(body: CharacterBody2D, sprite: CanvasItem, radius: float) -> void:
-	lighting.paint_sprite(sprite)
+func light_actor(body: CharacterBody2D, sprite: CanvasItem, radius: float, role := -1) -> void:
+	lighting.paint_sprite(sprite,role)
 	var print_node:=ContactPrint.new()
 	print_node.name="ContactPrint"
 	print_node.setup(body,radius,lighting.ink)
@@ -326,7 +326,7 @@ func _spawn(role: int,idx: int) -> CharacterBody2D:
 	foe.position = (Vector2(blueprint.arena[0],blueprint.arena[1]) if role==3 else point(idx))-Vector2(0,2)
 	foe.died.connect(_dead)
 	add_child(foe)
-	light_actor(foe,foe.body,[11.0,9.0,15.0,27.0][role])
+	light_actor(foe,foe.body,[11.0,9.0,15.0,27.0][role],role)
 	enemies += 1
 	return foe
 

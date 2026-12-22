@@ -1,381 +1,298 @@
 extends Control
 
 const GameFont := preload("res://src/ui/game_font.gd")
-## 主菜单：开始游戏 / 继续游戏 / 设置，外加存档槽导出。
-##
-## ## 布局
-##
-##   ┌─────────────────────────────┐
-##   │          《缀》              │
-##   │        （标题 + 副标题）       │
-##   │                             │
-##   │   ▸ 开始游戏                 │
-##   │   ▸ 继续游戏   <存档摘要>     │
-##   │   ▸ 设置                    │
-##   │                             │
-##   │   存档槽：[导出] [清除]        │
-##   └─────────────────────────────┘
-##
-## ## 键盘与鼠标/touch 双支持
-##
-## Web 端触屏用户没有键盘，所以按钮必须可点。
-## 同时支持上下键 + Enter，方便桌面。
+const Book := preload("res://src/campaign/book.gd")
+const Paper := preload("res://src/ui/journal_style.gd")
+const COVER := preload("res://art/thread/title_journal_mooncourt.png")
+const MAIN := ["开始旅程","继续旅程","设置"]
+const SAVE_ACTIONS := ["copy","import","clear"]
+const SAVE_LABELS := ["复制","导入","清除"]
+const OK := Rect2(283,175,79,28)
+const CANCEL := Rect2(371,175,64,28)
+const MODAL := Rect2(42,56,396,157)
+const FIELD := Rect2(58,128,364,31)
 
 signal start_new_game
 signal continue_game
 signal open_settings
-signal copy_code          # 复制存档码到剪贴板
-signal import_code(text: String)   # 从输入框的存档码导入
+signal copy_code
+signal import_code(text: String)
 signal clear_save
 
-const C_BG := Color(0.03, 0.04, 0.09, 1.0)
-const C_TITLE := Color("#A8E8C6")
-const C_SUB := Color("#5FA882")
-const C_TEXT := Color("#E8F0F2")
-const C_DIM := Color(0.45, 0.50, 0.62)
-const C_ACCENT := Color("#FFC46B")
-const C_EDGE := Color("#B9F2FF")
-
-const BTN_W := 150.0
-const BTN_H := 25.0
-const BTN_GAP := 4.0
-
-const Book := preload("res://src/campaign/book.gd")
-const COVER := preload("res://art/thread/title.png")
-var _save: Node = null
-var confirm := ""
-var confirm_time := 0.0
+var _save: Node
 var _selected := 0
-var _items: Array[Dictionary] = []
-var _t := 0.0
-var _hover: int = -1
-var _flash := {}          # 按钮 key -> 剩余闪烁
-
-
-func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	offset_left = 0
-	offset_top = 0
-	offset_right = 0
-	offset_bottom = 0
-	mouse_filter = Control.MOUSE_FILTER_PASS
-	set_process(true)
-	_build_import_box()
-	_rebuild()
-
-
-# ─────────────── 导入输入框 ───────────────
-#
-# 用 LineEdit 而不是自绘：存档码要能选中、粘贴、Ctrl+V，
-# 自绘输入框要自己实现光标/选区/剪贴板，不值得。
-
+var _hover := -1
 var _import_box: LineEdit
 var _import_open := false
 var _import_msg := ""
 var _import_msg_t := 0.0
 var _import_ok := false
+var _confirm := ""
+var _cancel_focused := false
+var _pad_armed := -1
+var _touch_at := -10000
 
-
-func _build_import_box() -> void:
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_PASS
 	_import_box = LineEdit.new()
 	_import_box.name = "ImportBox"
 	_import_box.placeholder_text = "粘贴存档码（AG1.xxxxx）"
-	_import_box.visible = false
 	_import_box.max_length = 4096
-	_import_box.text_submitted.connect(func(_t: String) -> void:
-		_submit_import())
+	_import_box.position = FIELD.position
+	_import_box.size = FIELD.size
+	_import_box.add_theme_font_override("font",GameFont.get_font())
+	_import_box.add_theme_font_size_override("font_size",12)
+	_import_box.add_theme_color_override("font_color",Paper.INK)
+	_import_box.add_theme_color_override("font_placeholder_color",Paper.MUTED)
+	_import_box.add_theme_color_override("caret_color",Paper.INK)
+	_import_box.add_theme_color_override("font_selected_color",Paper.CREAM)
+	_import_box.add_theme_color_override("selection_color",Paper.RED)
+	var field := StyleBoxFlat.new()
+	field.bg_color = Paper.SHEET
+	field.border_color = Paper.RULING
+	field.set_border_width_all(1)
+	field.content_margin_left = 8
+	field.content_margin_right = 8
+	_import_box.add_theme_stylebox_override("normal",field)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Paper.RED
+	focus.set_border_width_all(2)
+	_import_box.add_theme_stylebox_override("focus",focus)
+	_import_box.hide()
+	_import_box.text_submitted.connect(func(_value: String) -> void: _submit_import())
 	add_child(_import_box)
+	queue_redraw()
 
+func bind_save(save: Node) -> void:
+	_save = save
+	refresh()
+
+func refresh() -> void:
+	if is_visible_in_tree(): _selected = 1 if _has_save() else 0
+	_hover = -1
+	_confirm = ""
+	_pad_armed = -1
+	queue_redraw()
+
+func _has_save() -> bool:
+	return _save != null and _save.has_save()
+
+func _available(idx: int) -> bool:
+	return idx not in [1,3,5] or _has_save()
+
+func _process(delta: float) -> void:
+	if not visible or _import_msg_t<=0: return
+	_import_msg_t = maxf(_import_msg_t-delta,0)
+	if _import_msg_t==0:
+		_import_msg = ""
+		queue_redraw()
+
+func _move(dir: int) -> void:
+	_hover = -1
+	for i in 6:
+		_selected = posmod(_selected+dir,6)
+		if _available(_selected): break
+
+func _activate(idx: int) -> void:
+	if idx<0 or idx>5 or not _available(idx): return
+	_selected = idx
+	match idx:
+		0:
+			if _has_save(): _open_confirm("new")
+			else: start_new_game.emit()
+		1: continue_game.emit()
+		2: open_settings.emit()
+		3: copy_code.emit()
+		4: _toggle_import_box()
+		5: _open_confirm("clear")
+
+func _open_confirm(what: String) -> void:
+	_confirm = what
+	_cancel_focused = true
+	_hover = -1
+
+func _dismiss() -> void:
+	if _import_open: _toggle_import_box()
+	_confirm = ""
+	_cancel_focused = false
+	_hover = -1
+
+func _accept() -> void:
+	if _import_open:
+		_submit_import()
+		return
+	var what := _confirm
+	_dismiss()
+	if what=="new": start_new_game.emit()
+	elif what=="clear": clear_save.emit()
 
 func _toggle_import_box() -> void:
 	_import_open = not _import_open
 	_import_box.visible = _import_open
 	if _import_open:
-		# **必须在这里定位**，不能只在 _draw 里设。
-		# _draw 的调用时机不可靠（控件第一次显示时可能还没画），
-		# 结果输入框停在 (0,0) 跑到屏幕左上角（实测如此）。
-		_layout_import_box()
-		_import_box.grab_focus()
 		_import_box.text = ""
 		_import_msg = ""
+		_cancel_focused = false
+		_import_box.grab_focus()
 	else:
 		_import_box.release_focus()
 	queue_redraw()
 
-
-func _layout_import_box() -> void:
-	if _import_box == null:
-		return
-	_import_box.position = Vector2(30,202)
-	_import_box.size = Vector2(420,24)
-
-
 func _submit_import() -> void:
-	var txt := _import_box.text.strip_edges()
-	if txt.is_empty():
-		_set_import_msg("存档码为空", false)
+	var value := _import_box.text.strip_edges()
+	if value.is_empty():
+		set_import_result(false,"存档码为空")
 		return
-	import_code.emit(txt)
+	import_code.emit(value)
 
-
-func set_import_result(ok: bool, msg: String) -> void:
-	_set_import_msg(msg, ok)
-	if ok and _import_open:
-		_toggle_import_box()
-
-
-func _set_import_msg(msg: String, ok: bool) -> void:
-	_import_msg = msg
+func set_import_result(ok: bool,message: String) -> void:
+	_import_msg = message
 	_import_ok = ok
-	_import_msg_t = 3.0
+	_import_msg_t = 4
+	if ok and _import_open: _toggle_import_box()
 	queue_redraw()
 
+func _settings_open() -> bool:
+	var settings := get_node_or_null("../../SettingsLayer/SettingsPanel") as Control
+	return settings != null and settings.visible
 
 func _input(event: InputEvent) -> void:
-	# Esc 关掉导入框（免得焦点困在里面）
-	if _import_open and event is InputEventKey and event.pressed \
-			and event.keycode == KEY_ESCAPE:
-		_toggle_import_box()
+	if not is_visible_in_tree() or _settings_open(): return
+	# The LineEdit processes its own characters and Enter; Esc/joypad are modal.
+	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_A,JOY_BUTTON_B]:
 		get_viewport().set_input_as_handled()
-
-
-func bind_save(save: Node) -> void:
-	_save = save
-	_selected = 1 if _save.has_save() else 0
-	_rebuild()
-
-
-func _rebuild() -> void:
-	_items = [
-		{"key": "new", "label": "开始游戏", "sub": ""},
-		{"key": "continue", "label": "继续游戏", "sub": ""},
-		{"key": "settings", "label": "设置", "sub": ""},
-	]
-	# 继续游戏的副标题显示存档摘要；无存档则置灰
-	if _save != null and _save.has_save():
-		_items[1]["sub"] = _save.summary()
-		_items[1]["enabled"] = true
-	else:
-		_items[1]["sub"] = "（无存档）"
-		_items[1]["enabled"] = false
-	# 保证选中项不是禁用的
-	if _selected == 1 and not _items[1].get("enabled", true):
-		_selected = 0
-	queue_redraw()
-
-
-func refresh() -> void:
-	if is_visible_in_tree():
-		_selected = 1 if _save.has_save() else 0
-		confirm = ""
-	_rebuild()
-
-
-func _notification(what: int) -> void:
-	# 窗口尺寸变了要重排输入框，否则它会停在旧位置
-	if what == NOTIFICATION_RESIZED and _import_open:
-		_layout_import_box()
-
-
-# ─────────────── 输入 ───────────────
-
-func _process(delta: float) -> void:
-	if not visible: return
-	_t += delta
-	confirm_time = maxf(0,confirm_time-delta)
-	if confirm_time<=0: confirm = ""
-	for k in _flash.keys():
-		_flash[k] -= delta
-		if _flash[k] <= 0.0:
-			_flash.erase(k)
-	if _import_msg_t > 0.0:
-		_import_msg_t = maxf(_import_msg_t - delta, 0.0)
-		if _import_msg_t <= 0.0:
-			_import_msg = ""
-	queue_redraw()
-
+		var button: int = event.button_index
+		if button in [JOY_BUTTON_A,JOY_BUTTON_B]:
+			if event.pressed: _pad_armed = button
+			elif _pad_armed == button:
+				_pad_armed = -1
+				if button==JOY_BUTTON_B: _dismiss()
+				elif _import_open or not _confirm.is_empty():
+					if _cancel_focused: _dismiss()
+					else: _accept()
+				else: _activate(_selected)
+		elif event.pressed:
+			if _import_open or not _confirm.is_empty(): _cancel_focused = not _cancel_focused
+			else: _move(-1 if button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT] else 1)
+		queue_redraw()
+		return
+	if _import_open and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		_dismiss()
+		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or _import_open or get_node("../../SettingsLayer/SettingsPanel").visible:
-		return
-	if event is InputEventJoypadButton and event.pressed:
-		match event.button_index:
-			JOY_BUTTON_DPAD_UP: _move(-1)
-			JOY_BUTTON_DPAD_DOWN: _move(1)
-			JOY_BUTTON_A: _activate(_selected)
-		get_viewport().set_input_as_handled()
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
+	if not is_visible_in_tree() or _settings_open(): return
+	if event is InputEventKey and event.pressed and not event.echo and not _import_open:
 		match event.keycode:
-			KEY_UP, KEY_W:
-				_move(-1)
-				get_viewport().set_input_as_handled()
-			KEY_DOWN, KEY_S:
-				_move(1)
-				get_viewport().set_input_as_handled()
+			KEY_UP, KEY_W, KEY_LEFT, KEY_DOWN, KEY_S, KEY_RIGHT:
+				if not _confirm.is_empty(): _cancel_focused = not _cancel_focused
+				else: _move(-1 if event.keycode in [KEY_UP,KEY_W,KEY_LEFT] else 1)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-				_activate(_selected)
-				get_viewport().set_input_as_handled()
+				if not _confirm.is_empty():
+					if _cancel_focused: _dismiss()
+					else: _accept()
+				else: _activate(_selected)
+			KEY_ESCAPE: _dismiss()
 			KEY_E:
-				copy_code.emit()
-				get_viewport().set_input_as_handled()
+				if _confirm.is_empty(): _activate(3)
 			KEY_I:
-				_toggle_import_box()
-				get_viewport().set_input_as_handled()
-
+				if _confirm.is_empty(): _activate(4)
+			_: return
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
-		_hover = _hit_button(event.position)
-		queue_redraw()
-
-	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			var idx := _hit_button(event.position)
-			if idx >= 0:
-				_activate(idx)
-				get_viewport().set_input_as_handled()
-			# 导出/清除按钮
-			var hb := _hit_secondary(event.position)
-			if hb == "copy":
-				copy_code.emit()
-				get_viewport().set_input_as_handled()
-			elif hb == "import":
-				_toggle_import_box()
-				get_viewport().set_input_as_handled()
-			elif hb == "clear":
-				_request_clear()
-				get_viewport().set_input_as_handled()
-
-	# 触屏：移动端的 tap 会转成 mouse 事件，上面已经覆盖；
-	# 但某些浏览器只发 touch，这里兜底
+		_hover = _hit(make_input_local(event).position)
+	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		# Touch-only browsers send a real touch; suppress its emulated duplicate.
+		if event.device==InputEvent.DEVICE_ID_EMULATION and Time.get_ticks_msec()-_touch_at<500: return
+		_point(make_input_local(event).position)
 	elif event is InputEventScreenTouch and event.pressed:
-		var idx2 := _hit_button(event.position)
-		if idx2 >= 0:
-			_activate(idx2)
-			get_viewport().set_input_as_handled()
+		_touch_at = Time.get_ticks_msec()
+		_point(make_input_local(event).position)
+	else: return
+	queue_redraw()
 
-
-func _move(dir: int) -> void:
-	var n := _items.size()
-	for i in n:
-		_selected = (_selected + dir + n) % n
-		if _items[_selected].get("enabled", true):
-			break
-
-
-func _activate(idx: int) -> void:
-	if idx < 0 or idx >= _items.size():
-		return
-	if not _items[idx].get("enabled", true):
-		return
-	_flash[_items[idx]["key"]] = 0.35
-	match _items[idx]["key"]:
-		"new":
-			if _save.has_save() and confirm!="new":
-				confirm = "new"
-				confirm_time = 4
-				return
-			start_new_game.emit()
-		"continue":
-			continue_game.emit()
-		"settings":
-			open_settings.emit()
-
-
-# ─────────────── 布局与命中 ───────────────
-
-func _request_clear() -> void:
-	if not _save.has_save(): return
-	if confirm=="clear":
-		clear_save.emit()
+func _point(at: Vector2) -> void:
+	if _import_open or not _confirm.is_empty():
+		if OK.has_point(at): _accept()
+		elif CANCEL.has_point(at): _dismiss()
+		else: return
 	else:
-		confirm = "clear"
-		confirm_time = 4
+		var idx := _hit(at)
+		if idx<0: return
+		_activate(idx)
+	get_viewport().set_input_as_handled()
 
-func _btn_rect(i: int, _vs: Vector2) -> Rect2:
-	return Rect2(27,109+i*(BTN_H+BTN_GAP),BTN_W,BTN_H)
+func _btn_rect(i: int,_vs: Vector2 = Vector2.ZERO) -> Rect2:
+	return Rect2(27,116+i*28,137,26)
 
+func _save_rect(i: int) -> Rect2:
+	return Rect2(77+i*35,238,32,25)
 
-func _hit_button(pos: Vector2) -> int:
-	var vs := get_viewport_rect().size
-	for i in _items.size():
-		if _btn_rect(i, vs).has_point(pos):
-			return i
+func _hit(at: Vector2) -> int:
+	for i in 3:
+		if _btn_rect(i).has_point(at): return i
+		if _save_rect(i).has_point(at): return i+3
 	return -1
 
-
-func _secondary_rects(vs: Vector2) -> Dictionary:
-	var w := 48.0
-	var h := 19.0
-	var gap := 3.0
-	var x0 := 27.0
-	var y := vs.y - 38.0
-	return {
-		"copy": Rect2(x0, y, w, h),
-		"import": Rect2(x0 + w + gap, y, w, h),
-		"clear": Rect2(x0 + (w + gap) * 2, y, w, h),
-	}
-
-
-func _hit_secondary(pos: Vector2) -> String:
-	var rs := _secondary_rects(get_viewport_rect().size)
-	for k in rs:
-		if rs[k].has_point(pos):
-			return k
-	return ""
-
-
-# ─────────────── 绘制 ───────────────
-
-func _text(t: String,x: float,y: float,w: float,px: int,col: Color) -> void:
-	draw_string(GameFont.get_font(),Vector2(x,y),t,HORIZONTAL_ALIGNMENT_CENTER,w,px,col)
-
 func _draw() -> void:
-	var vs := get_viewport_rect().size
-	draw_texture_rect(COVER,Rect2(Vector2.ZERO,vs),false)
-	for i in 62:
-		var u := fposmod(i*197.3+sin(i+_t*0.48)*13,480)
-		var v := fposmod(i*41.13-_t*(2+i%6),270)
-		draw_rect(Rect2(roundf(u),roundf(v),1+i%2,1),Color(1,0.89,0.66,0.42+0.36*sin(i+_t)))
-	for i in 54:
-		draw_rect(Rect2(i*4,0,4,270),Color(0.025,0.04,0.13,0.82*clampf((54-i)/21.0,0,1)))
-	_text("缀",27,67,150,49,Color("#fff3db"))
-	for side in [-1,1]:
-		var p := Vector2(102+side*35,48)
-		draw_line(p,p+Vector2(30*side,0),Color("#bf9469"),1)
-		draw_circle(p,2,C_ACCENT)
-	_text("十 二 道 天 痕",27,87,150,12,Color("#ffd897"))
-	for i in _items.size():
-		var rect := _btn_rect(i,vs)
-		var selected := i==(_hover if _hover>=0 else _selected)
-		var enabled: bool = _items[i].get("enabled",true)
-		var col := Color("#ffe0a3") if selected else Color("#cfdef3") if enabled else Color("#687490")
-		if selected:
-			draw_rect(rect,Color(0.27,0.34,0.54,0.5))
-			for j in [rect.position.y,rect.end.y]:
-				draw_line(Vector2(rect.position.x,j),Vector2(rect.end.x,j),Color("#927c70"))
-			var c := Vector2(47+roundf(sin(_t*4)*2),rect.get_center().y)
-			draw_polyline(PackedVector2Array([c+Vector2(-4,0),c+Vector2(0,-4),c+Vector2(4,0),c+Vector2(0,4),c+Vector2(-4,0)]),col,1)
-		var label: String = ["开始旅程","继续旅程","设    置"][i]
-		_text(label,27,rect.position.y+17,150,13,col)
-	if _save and _save.has_save():
-		var d: Dictionary = _save.get_data()
-		var rec: Dictionary = d.get("thread",{})
+	var font := GameFont.get_font()
+	var size := get_viewport_rect().size
+	Paper.page(self,size)
+	Paper.label(self,font,"针路  /  织的手记",Vector2(26,18),11,Paper.MUTED)
+	Paper.label(self,font,"卷一",Vector2(410,18),10,Paper.MUTED)
+	draw_line(Vector2(24,24),Vector2(429,24),Paper.RULING,1)
+	Paper.label(self,font,"缀",Vector2(27,82),52)
+	draw_rect(Rect2(90,38,15,23),Paper.RED,false,1)
+	Paper.center(self,font,"针",Rect2(90,38,15,22),10,Paper.RED)
+	Paper.label(self,font,"十二道天痕",Vector2(30,99),14,Paper.MUTED)
+	var plate := Rect2(209,43,243,153)
+	Paper.card(self,plate)
+	Paper.paint_cover(self,COVER,Rect2(214,48,233,131),Vector2(0.72,0.50))
+	Paper.tape(self,313,39)
+	Paper.label(self,font,"图 01   月瓷庭",Vector2(217,190),10,Paper.MUTED)
+	Paper.label(self,font,"01 / 12",Vector2(403,190),10,Paper.MUTED)
+	for i in 3:
+		var box := _btn_rect(i)
+		var active := i==(_hover if _hover>=0 and _available(_hover) else _selected) and _available(i)
+		if active:
+			draw_rect(box,Paper.RED)
+			Paper.diamond(self,Vector2(box.end.x-8,box.get_center().y),2,Paper.CREAM)
+		else: draw_line(Vector2(box.position.x,box.end.y),box.end,Paper.RULING,1)
+		var col := Paper.CREAM if active else Paper.INK if _available(i) else Color("#776b58")
+		Paper.label(self,font,"0%d"%(i+1),box.position+Vector2(6,17),9,col)
+		Paper.label(self,font,MAIN[i],box.position+Vector2(27,18),13,col)
+		if not _available(i): Paper.label(self,font,"无存档",box.position+Vector2(91,17),9,col)
+	var old := "拾起针，沿着红线走。"
+	var progress := ""
+	if _has_save():
+		var rec: Dictionary = _save.get_data().get("thread",{})
 		var zone := clampi(int(rec.get("zone",0)),0,11)
-		_text("%02d   %s    /    绣片 %d"%[zone+1,Book.zone(zone).name,Book.count(int(rec.get("trials",0)))],25,211,154,10,Color("#abcbdc"))
-	else:
-		_text("拾起针，沿着红线走。",26,211,152,10,Color("#abcbdc"))
-	var rs := _secondary_rects(vs)
-	for key in rs:
-		var rect: Rect2 = rs[key]
-		var col := C_ACCENT if rect.has_point(get_local_mouse_position()) else Color("#adbcd9")
-		draw_rect(rect,Color("#132039"))
-		_text({"copy":"复制","import":"导入","clear":"清除"}[key],rect.position.x,rect.position.y+13,rect.size.x,10,col)
-	if _import_open:
-		draw_rect(Rect2(19,174,442,84),C_BG)
-		_text("粘贴存档码    /    回车导入    Esc 关闭",20,194,440,11,C_EDGE)
-	if _import_msg!="" or confirm!="":
-		var line := _import_msg
-		if confirm!="": line = "再次选择「%s」会清除当前进度"%("开始旅程" if confirm=="new" else "清除")
-		var y := 232 if _import_open else 208
-		draw_rect(Rect2(18,y,444,19),C_BG)
-		_text(line,18,y+14,444,11,C_ACCENT)
+		old = "上回停在   "+str(Book.zone(zone).name)
+		progress = "绣片 %02d / 12"%Book.count(int(rec.get("trials",0)))
+	Paper.label(self,font,old,Vector2(210,217),12)
+	Paper.label(self,font,progress,Vector2(376,217),10,Paper.MUTED)
+	draw_line(Vector2(25,232),Vector2(453,232),Paper.RULING,1)
+	Paper.label(self,font,"存档管理",Vector2(26,254),10,Paper.MUTED)
+	for i in 3:
+		var idx := i+3
+		Paper.action(self,font,_save_rect(i),SAVE_LABELS[i],idx==_selected or idx==_hover,_available(idx))
+	Paper.label(self,font,"↑ ↓ 选择   Enter / A 确认",Vector2(310,254),10,Paper.MUTED)
+	if _import_open or not _confirm.is_empty():
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#25191b",0.58))
+		Paper.card(self,MODAL)
+		draw_rect(Rect2(MODAL.position,Vector2(MODAL.size.x,3)),Paper.RED)
+		var title := "导入存档" if _import_open else "开始新旅程？" if _confirm=="new" else "清除当前存档？"
+		Paper.label(self,font,title,Vector2(58,85),17)
+		var hint := "粘贴存档码，回车导入。原有进度会被替换。" if _import_open else "继续操作会清除当前进度。"
+		Paper.label(self,font,hint,Vector2(58,111),12,Paper.MUTED)
+		var ok := "导入" if _import_open else "确认"
+		Paper.action(self,font,OK,ok,not _cancel_focused)
+		Paper.action(self,font,CANCEL,"取消",_cancel_focused)
+		Paper.label(self,font,"Enter / A   Esc / B",Vector2(58,192),10,Paper.MUTED)
+		if not _import_msg.is_empty():
+			Paper.label(self,font,_import_msg,Vector2(58,168),10,Paper.RED)
+	elif not _import_msg.is_empty():
+		draw_rect(Rect2(204,199,249,26),Paper.SHEET)
+		Paper.label(self,font,_import_msg,Vector2(210,216),11,Paper.INK if _import_ok else Paper.RED)

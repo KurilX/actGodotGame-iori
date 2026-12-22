@@ -1,116 +1,124 @@
 extends Node2D
-## Cached draw commands for walkable surfaces. Collision uses the same rectangles.
-const TILES := preload("res://art/thread/tiles.png")
-const EDGES := [0,112,215,321,430,529,628,729,828,939,1040,1145,1254]
+## Actual walkable surfaces and solid mass. Never draw a bright rim at the seam
+## between two collider rectangles. Both chapter textures and object silhouettes
+## remain nearest-filtered at the logical 480×270 play resolution.
+const Surface := preload("res://src/campaign/hollow_surface.gd")
 var stage: Node2D
-var rng := RandomNumberGenerator.new()
-var dark: Color
-var mid: Color
-var light: Color
+var chunk: Rect2
+var rng:=RandomNumberGenerator.new()
 
-func block(x: float,y: float,w: float,h: float,c: Color) -> void:
-	draw_rect(Rect2(roundf(x),roundf(y),roundf(w),roundf(h)),c)
+func _ready() -> void:
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _draw() -> void:
-	rng.seed = 3707+stage.zone*7+stage.room
-	dark = stage.dark
-	mid = stage.mid
-	light = stage.light
-	# The unexcavated negative shape is ONE material; no faux grassy floors in solid
-	# rock and no horizontal seams between cells. Only live collision ledges get a rim.
+	var z: int=stage.zone
+	var ink: Color=stage.dark
+	var ledge: Color=stage.light
+	rng.seed=49211+77*z+stage.room+roundi(chunk.position.x*432+chunk.position.y*14)
+	# First fill the merged-looking solid mass. The period is world-aligned, so a
+	# huge bounding rectangle and its narrower neighbour meet with no material seam.
 	for r in stage.rocks:
-		draw_rect(r,stage.dark.darkened(.52))
-		# Sparse disconnected mineral faults are wholly inside mass: they give a sheer
-		# face texture without drawing new false paths, shelves or cell boundaries.
-		if r.size.x<38 or r.size.y<53: continue
-		for j in int(r.size.x*r.size.y/2950):
-			var x:=rng.randf_range(r.position.x+7,r.end.x-21)
-			var y:=rng.randf_range(r.position.y+8,r.end.y-12)
-			var k:=rng.randf_range(6,14)
-			var tint: Color=stage.dark.lerp(stage.mid,.18)
-			draw_polyline(PackedVector2Array([Vector2(x,y+6),Vector2(x+5,y+1),Vector2(x+k,y-2)]),tint,1.4)
-			if j%3==0: draw_line(Vector2(x+5,y+1),Vector2(x+6,y-4),tint,1)
-	var w: float=stage.geometry.cell[0]
-	var ch: float=stage.geometry.cell[1]
-	var oy: float=stage.geometry.origin[1]
-	for bed in stage.geometry.beds:
-		var px: float=bed[0]*w
-		var py: float=oy+bed[1]*ch
-		var grid: Array=stage.blueprint.grid
-		for side in [-1,1]:
-			var adj: int=int(bed[0])+side
-			if adj>=0 and adj<grid[0].length() and grid[bed[1]][adj]=="#": continue
-			var xx: float=px if side<0 else px+w
-			var ridge:=PackedVector2Array()
-			for k in 10: ridge.append(Vector2(xx-side*rng.randi_range(0,5),py+k*(float(bed[2])-py)/9.0))
-			draw_polyline(ridge,stage.mid.darkened(.32),3)
-		if bed[1]==0 or grid[int(bed[1])-1][bed[0]]==".":
-			for j in range(7,int(w)-6,11):
-				if rng.randf()>.63:continue
-				var d:=rng.randi_range(3,12)
-				draw_colored_polygon(PackedVector2Array([Vector2(px+j-5,py-5),Vector2(px+j+5,py-5),Vector2(px+j+2,py+d)]),stage.dark.lightened(.13))
+		if not chunk.has_point(r.get_center()):continue
+		Surface.tile(self,r,z,0,Color(.73,.73,.80))
+		if r.size.x>=45 and r.size.y>=50:
+			for j in mini(6,int(r.get_area()/1850)):
+				var px: float=r.position.x+rng.randi_range(6,int(r.size.x)-27)
+				var py: float=r.position.y+rng.randi_range(10,int(r.size.y)-15)
+				var vein:=ink.lerp(stage.mid,.32 if j%2 else .18)
+				var d:=rng.randi_range(9,22)
+				draw_polyline(PackedVector2Array([Vector2(px,py+7),Vector2(px+7,py+2),Vector2(px+d,py)]),vein,2)
 	for r in stage.tiles:
-		var a: int = r.position.x
-		var b: int = r.position.y
-		var width: int = r.size.x
-		var h: int = r.size.y
-		var ledge := h<12
-		block(a,b,width,h,dark.darkened(0.32))
-		if not ledge:
-			var top: int = EDGES[stage.zone]+4
-			var slice_h: int = EDGES[stage.zone+1]-top-5
-			for i in range(0,width,528):
-				var span := mini(width-i,528)
-				var dx := clampi(posmod(a+i,528),0,528-span)
-				var rect := Rect2(a+i,b+2,span,mini(45,maxi(1,h-2)))
-				draw_texture_rect_region(TILES,rect,Rect2(dx*2.37,top,span*2.37,slice_h))
-				for j in mini(9,maxi(0,(h-3)/5)):
-					block(a+i,b+3+j*5,span,5,Color(dark,0.16+0.081*j))
-		block(a,b,width,5,mid)
-		block(a,b,width,2,light.lerp(Color.WHITE,0.22))
-		block(a,b+4,width,1,dark)
-		for i in range(3,width-2,5):
-			block(a+i,b+2,3,1,light.darkened(rng.randf_range(0.2,0.54)))
-			if ledge:
-				if i%2: block(a+i,b+5,1,4,light)
-				continue
-			if rng.randf()<0.59:
-				_growth(a+i,b)
-		if ledge:
-			for i in [a+1,a+width-4]:
-				block(i-1,b-2,5,6,dark)
-				block(i,b-1,3,4,light)
+		if not chunk.has_point(r.get_center()):continue
+		if r.size.y>=12: Surface.tile(self,r,z,1)
 
-func _growth(x: int,y: int) -> void:
-	var h := rng.randi_range(3,14)
-	match stage.zone:
-		0,6,1:
-			for k in 3:
-				var v := Vector2(x+rng.randi_range(-5,5),y-rng.randi_range(2,h))
-				draw_line(Vector2(x,y),v,mid.lightened(0.13),2)
-			if rng.randf()<0.33:
-				block(x,y-h,1,h,mid)
-				if stage.zone==1:
-					block(x-4,y-h,9,3,mid)
-					block(x-2,y-h-2,5,3,light)
-					block(x+2,y-h,1,1,Color.WHITE)
+	# Trace actual cavity boundaries; a missing graph edge can be an internal rock
+	# rib even when both neighbouring entries in the occupancy grid are open.
+	var g: Dictionary=stage.geometry
+	var grid: Array=stage.blueprint.grid
+	var cell:=Vector2(g.cell[0],g.cell[1])
+	for b in g.beds:
+		var col:=int(b[0])
+		var row:=int(b[1])
+		var p:=Vector2(cell.x*col,cell.y*row+g.origin[1])
+		if not chunk.has_point(p+cell*.5):continue
+		var y:=float(b[2])
+		for side in [-1,1]:
+			var c: int=col+side
+			var opened: bool=c>=0 and c<grid[0].length() and grid[row][c]=="#"
+			if opened: continue
+			var xx:=p.x if side<0 else p.x+cell.x
+			var loc:=xx-6 if side<0 else xx
+			Surface.piece(self,Rect2(loc,p.y+1,6,maxf(2,y-p.y-1)),z,5,side<0)
+			# A bevel in shadow rather than a glowing line one could mistake for a platform.
+			draw_line(Vector2(xx,p.y),Vector2(xx,y-3),ink.darkened(.2),1)
+			if z in [0,2,8,10,11]:
+				for j in range(2,int(y-p.y)-4,19):
+					draw_rect(Rect2(loc+(1 if side<0 else 2),p.y+j,3,3),ink.lerp(stage.mid,.78))
+			else:
+				for j in range(12,int(y-p.y)-4,23):
+					var depth:=rng.randi_range(2,6)
+					var at:=Vector2(xx,p.y+j)
+					draw_colored_polygon(PackedVector2Array([at-Vector2(0,3),at+Vector2(side*depth,2),at+Vector2(0,5)]),ink.lerp(stage.mid,.54))
+		if row==0 or grid[row-1][col]==".":
+			# Downward-facing caps are shaded and have inward notches, not walk lines.
+			Surface.tile(self,Rect2(p.x,p.y-4,cell.x,5),z,1,Color(.84,.84,.9),Vector2i(0,-floori(p.y)))
+			for j in range(12,int(cell.x)-8,17):
+				var d:=rng.randi_range(3,8)
+				var v:=p+Vector2(j,0)
+				if z in [0,2,8,10,11]:
+					draw_rect(Rect2(v-Vector2(3,2),Vector2(7,4+d/2)),ink.lerp(stage.mid,.42))
 				else:
-					block(x-2,y-h-1,5,3,light)
-					block(x-1,y-h-2,3,5,light)
-					block(x,y-h,1,1,Color.WHITE)
-		2,7,8,10,11:
-			block(x-1,y-h,3,h,dark)
-			block(x,y-h,1,h,mid)
-			if h>10:
-				block(x-2,y-h,5,2,mid)
-				block(x-1,y-h-3,3,3,light)
-		3,9:
-			var poly := PackedVector2Array([Vector2(x-3,y),Vector2(x+2,y-h),Vector2(x+4,y)])
-			draw_colored_polygon(poly,mid)
-			draw_line(poly[0],poly[1],light,1)
-		4:
-			for k in h:
-				block(x+sin(k*0.6)*2,y-k,2,1,mid.lightened(0.16))
-		5:
-			block(x-3,y-2,8,3,mid)
-			block(x-2,y-3,4,1,light)
+					draw_colored_polygon(PackedVector2Array([v-Vector2(5,2),v+Vector2(6,-2),v+Vector2(2,d)]),ink.lerp(stage.mid,.50))
+	for r in stage.rocks:
+		if not chunk.has_point(r.get_center()):continue
+		# Thin walls may separate two excavated cells despite both having the same row.
+		if r.size.x>=13 and r.size.x<=18 and r.size.y>44:
+			Surface.piece(self,Rect2(r.position,Vector2(4,r.size.y)),z,5)
+			Surface.piece(self,Rect2(r.end.x-4,r.position.y,4,r.size.y),z,5,true)
+	for r in stage.tiles:
+		if not chunk.has_point(r.get_center()):continue
+		if r.size.y>=12:
+			Surface.piece(self,Rect2(r.position,Vector2(r.size.x,minf(6,r.size.y))),z,4)
+			draw_line(Vector2(r.position.x+1,r.end.y-1),Vector2(r.end.x-1,r.end.y-1),ink.darkened(.36),1)
+			_trim(r,z)
+		else:
+			Surface.piece(self,Rect2(r.position,Vector2(r.size.x,mini(6,int(r.size.y)))),z,7)
+			# Platforms use hollow ends and recessed piers; the glow is smaller
+			# than the gold exit labels. A blue notch indicates a drop-through lip.
+			for side in [-1,1]:
+				var x: float=r.position.x+2 if side<0 else r.end.x-5
+				draw_rect(Rect2(x,r.position.y+2,3,4),ink.darkened(.38))
+				draw_rect(Rect2(x,r.position.y,3,1),ledge.lerp(Color.WHITE,.19))
+			if r.size.x>=39:
+				var c: Vector2=r.get_center()
+				draw_rect(Rect2(c.x-3,c.y+2,7,2),ink)
+				draw_rect(Rect2(c.x-1,c.y+2,3,2),ledge.darkened(.38))
+
+func _trim(r: Rect2,z: int) -> void:
+	var v:=r.position
+	var gap: int=[31,26,42,28,31,40,24,34,39,25,44,36][z]
+	var x:=fposmod(r.position.x*31+stage.room*7,10.0)+10
+	var m: Color=stage.mid.lerp(stage.light,.29)
+	while x<r.size.x-6:
+		var p:=Vector2(roundf(v.x+x),v.y)
+		match z:
+			0,8:
+				draw_rect(Rect2(p+Vector2(-2,7),Vector2(5,3)),m)
+				draw_rect(Rect2(p+Vector2(-1,7),Vector2(3,1)),m.lightened(.19))
+			1,6:
+				var h:=rng.randi_range(2,5)
+				draw_line(p,p-Vector2(3,h),m,1)
+				draw_line(p,p+Vector2(2,-h-1),m.lightened(.11),1)
+				if z==6:draw_rect(Rect2(p+Vector2(1,-h-1),Vector2(2,2)),m)
+			2,4,10:
+				draw_rect(Rect2(p+Vector2(-3,6),Vector2(7,6)),stage.dark)
+				draw_rect(Rect2(p+Vector2(-2,7),Vector2(5,4)),m)
+				draw_rect(Rect2(p+Vector2(-1,8),Vector2(3,2)),stage.dark)
+			3,9:
+				draw_colored_polygon(PackedVector2Array([p-Vector2(3,0),p+Vector2(1,-4),p+Vector2(3,0)]),m)
+			5,7:
+				draw_line(p+Vector2(-5,8),p+Vector2(4,8),m,1)
+			11:
+				draw_line(p+Vector2(-3,5),p+Vector2(-1,10),m,1)
+				draw_line(p+Vector2(2,5),p+Vector2(0,10),m,1)
+		x+=gap

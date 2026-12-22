@@ -139,14 +139,7 @@ func _ready() -> void:
 		if gold_paths & (1<<zone): seals = 2
 	if room==2 and (world_trials & (1<<zone)): trial_clear = true
 	_build_player()
-	var back := preload("res://src/campaign/atlas_backwork.gd").new()
-	back.stage = self
-	back.z_index = -6
-	add_child(back)
-	var stone := Stone.new()
-	stone.stage = self
-	stone.z_index = -4
-	add_child(stone)
+	_build_materials()
 	for front in [false,true]:
 		var layer := CanvasLayer.new()
 		layer.layer = 3 if front else -10
@@ -161,6 +154,30 @@ func _ready() -> void:
 	machine.configure(self,Book.atlas().mechanisms[zone])
 	add_child(machine)
 	_update_goal()
+
+func _build_materials() -> void:
+	# Retained CanvasItems are partitioned only for viewport culling. None of these
+	# chunks has a collider or changes camera, geometry, entrances or map data.
+	var cell:=Vector2(geometry.cell[0],geometry.cell[1])
+	var nx:=ceili(terrain_bounds.size.x/cell.x)
+	var ny:=ceili(terrain_bounds.size.y/cell.y)
+	for y in range(0,ny,2):
+		for x in range(0,nx,2):
+			var region_rect:=Rect2(terrain_bounds.position+Vector2(x,y)*cell,cell*2)
+			if x==0:
+				region_rect.position.x-=24
+				region_rect.size.x+=24
+			if x+2>=nx:region_rect.size.x+=24
+			if y==0:
+				region_rect.position.y-=30
+				region_rect.size.y+=30
+			if y+2>=ny:region_rect.size.y+=34
+			var back:=preload("res://src/campaign/atlas_backwork.gd").new()
+			back.stage=self; back.chunk=region_rect; back.z_index=-6
+			add_child(back)
+			var stone:=Stone.new()
+			stone.stage=self; stone.chunk=region_rect; stone.z_index=-4
+			add_child(stone)
 
 func _surface(r: Rect2,art := true, one_way := false) -> void:
 	if art: tiles.append(r)

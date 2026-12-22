@@ -398,7 +398,7 @@ func _draw() -> void:
 		for row in _rows: _button(row[0],row[1],row[2],row[3])
 		if Pad.pad:
 			var nav := "↑↓ 选择   ←→ 章节" if page=="route" else "↑↓ 选择"
-			_label("%s   %s 确认   %s 返回"%[nav,Pad.glyph(0),Pad.glyph(1)],20,268,8,FADE,440)
+			_label("%s   %s 确认   %s 返回"%[nav,Pad.glyph(0),Pad.glyph(1)],20,258,9,FADE,440)
 	if fade>0: draw_rect(Rect2(0,0,480,270),Color(INK,fade/0.36))
 
 func _hud() -> void:
@@ -407,7 +407,7 @@ func _hud() -> void:
 	var b: Node = stage.boss if is_instance_valid(stage.boss) else null
 	var battling: bool = b!=null and not stage.boss_won
 	Copper.life(self,font,p.get_hearts(),p.max_life,clampf(1.0-p._dash_cd/(p.DASH_DURATION+p.DASH_COOLDOWN),0,1))
-	Copper.button(self,font,MAP,"地图 "+(Pad.glyph(7) if Pad.pad else "M"),false,true,10)
+	Copper.button(self,font,MAP,("本室 "+Pad.glyph(7) if Pad.pad else "地图 M"),false,true,10)
 	Copper.button(self,font,PAUSE,"暂停 "+(Pad.glyph(6) if Pad.pad else "Esc"),false,true,10)
 	if battling:
 		var action: String = "秘技" if b.move=="绝" else b.LABEL.get(b.move,"攻击")

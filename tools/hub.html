@@ -165,10 +165,11 @@
   </div>
 
   <div class="grid" id="grid">
-    <div class="card"><div class="top"><span class="dot loading"></span>
-      <h3>正在读取工作台清单…</h3></div></div>
+    <article class="card" id="video-kframe"><div class="top"><span class="dot loading"></span><h3>视频 K 帧</h3></div><p>从视频选择关键帧，转交切帧台。</p><div class="foot"><span class="stateTxt" role="status">状态未检查</span> <a class="sm" href="kframe/">打开工位</a> <button class="sm retry">复检</button> <button class="sm manage" hidden>启动</button></div></article>
+    <article class="card" id="ark-gen"><div class="top"><span class="dot loading"></span><h3>Ark 生图</h3></div><p>根据参考图生成素材；需授权后使用。</p><div class="foot"><span class="stateTxt" role="status">状态未检查</span> <a class="sm" href="arkgen/">打开工位</a> <button class="sm retry">复检</button> <button class="sm manage" hidden>启动</button></div></article>
+    <article class="card" id="sheet-studio"><div class="top"><span class="dot loading"></span><h3>帧表切帧</h3></div><p>切帧、安排停留时长，导出 PNG 序列。</p><div class="foot"><span class="stateTxt" role="status">状态未检查</span> <a class="sm" href="sheet/">打开工位</a> <button class="sm retry">复检</button> <button class="sm manage" hidden>启动</button></div></article>
+    <article class="card" id="frame-align"><div class="top"><span class="dot loading"></span><h3>帧对齐</h3></div><p>在浏览器检查、对齐并下载序列，可打开本地 ZIP。</p><div class="foot"><span class="stateTxt" role="status">状态未检查</span> <a class="sm" href="align/">打开工位</a> <button class="sm retry">复检</button> <button class="sm manage" hidden>启动</button></div></article>
   </div>
-
   <div class="footnote">
     健康检查每 20 秒自动刷新一次；点卡片右上角的「打开」跳转，或直接点整张卡片。<br>
     只有<b>本页启动</b>的工作台才能在这里停止 —— 别处（命令行 / <code>start_workbenches.ps1</code>）
@@ -181,197 +182,52 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const state = { benches: [], timer: null, busy: false, hasFull: false };
-let toastTimer = null;
-
-function toast(msg, isErr) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.className = 'on' + (isErr ? ' err' : '');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, isErr ? 6000 : 2600);
+const stations=[["video-kframe","kframe",8779,"视频 K 帧","从视频选择关键帧，转交切帧台。","config"],["ark-gen","arkgen",8791,"Ark 生图","根据参考图生成素材；需授权后使用。","config"],["sheet-studio","sheet",8778,"帧表切帧","切帧、安排停留时长，导出 PNG 序列。","sheets"],["frame-align","align",8777,"帧对齐","在浏览器检查、对齐并下载序列，可打开本地 ZIP。","manifest"]];
+const hosted=!!window.BENCH_PAGE, epochs={}, states={}, owned={};
+const raw=window.__benchAuth?.probe || ((url,init)=>fetch(url,{...init,credentials:'omit'}));
+const link=s=>hosted?s[1]+'/':location.protocol+'//'+location.hostname+':'+s[2]+'/';
+const row=s=>document.getElementById(s[0]);
+function report(s,status,detail){
+  const el=row(s);states[s[0]]=status;
+  el.querySelector('.dot').className='dot '+({ok:'ok',down:'down',restricted:'warn',partial:'warn'}[status]||'loading');
+  el.querySelector('.stateTxt').textContent=detail;
+  const btn=el.querySelector('.manage');btn.hidden=hosted||(!owned[s[0]]&&status!=='down');btn.textContent=owned[s[0]]?'停止':'启动';
+  $('#upCount').textContent=Object.values(states).filter(v=>v==='ok').length;$('#totalCount').textContent=' / 4';
+  $('#metaLine').textContent='最近检查 '+new Date().toLocaleTimeString();
 }
-
-async function api(path, opts) {
-  const res = await fetch(path, opts);
-  const isJson = (res.headers.get('content-type') || '').includes('json');
-  const data = isJson ? await res.json() : await res.text();
-  if (!res.ok && (!isJson || !data.error)) throw new Error('HTTP ' + res.status);
-  return data;
-}
-
-const STATE_TEXT = { ok: '在线', down: '未启动', hang: '无响应', warn: '异常', loading: '检查中' };
-
-function cardHtml(b, idx) {
-  const h = b.health || { state: 'loading' };
-  const st = h.state || 'loading';
-  const isOk = st === 'ok';
-  // fast 响应只有 {state}，没有 http/ms —— 直接拼 "HTTP undefined · undefinedms"
-  // 会很难看。有实测数据才展示延迟；没有就留空，别和左边的「在线」重复。
-  const hasProbe = h.http != null && h.ms != null;
-  const detail = isOk
-    ? (hasProbe ? `HTTP ${h.http} · ${h.ms}ms` : '')
-    : (h.error || STATE_TEXT[st]);
-  return `<div class="card ${b.accent ? 'hero' : ''}" data-id="${b.id}" data-idx="${idx}">
-    <div class="top">
-      <span class="dot ${st}"></span>
-      <h3>${esc(b.name)}</h3>
-      ${b.accent ? '<span class="pill hero">主力</span>' : ''}
-      <span style="flex:1"></span>
-      <span class="pill">${b.port}</span>
-    </div>
-    <div class="tag">${esc(b.tag)}</div>
-    <p>${esc(b.desc)}</p>
-    <div class="foot">
-      <span class="stateTxt ${st}">${STATE_TEXT[st] || st}</span>
-      <span class="addr">${detail ? esc(detail) : ''}</span>
-      <span class="spacer"></span>
-      <button class="sm" data-act="open" ${isOk ? '' : 'disabled'}>打开</button>
-      <button class="sm ghost" data-act="toggle" data-ours="${b.ours ? '1' : ''}">
-        ${isOk ? (b.ours ? '停止' : '外部进程') : '启动'}
-      </button>
-    </div>
-  </div>`;
-}
-
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-function render() {
-  $('#grid').innerHTML = state.benches.map(cardHtml).join('');
-  const up = state.benches.filter(b => (b.health || {}).state === 'ok').length;
-  $('#upCount').textContent = up;
-  $('#totalCount').textContent = ' / ' + state.benches.length;
-  $('#upCount').style.color = up === state.benches.length ? 'var(--ok)'
-    : up === 0 ? 'var(--err)' : 'var(--warn)';
-  $('#metaLine').innerHTML =
-    `最后检查 ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}<br>`
-    + `${esc(state.root || '')}`;
-  bindCards();
-}
-
-function bindCards() {
-  $('#grid').querySelectorAll('.card').forEach(el => {
-    const b = state.benches[+el.dataset.idx];
-    el.onclick = e => {
-      if (e.target.closest('button')) return;
-      if ((b.health || {}).state === 'ok') window.open(b.url, '_blank');
-      else toast(`${b.name} 没在运行，先点「启动」`, true);
-    };
-    el.querySelectorAll('button[data-act]').forEach(btn => {
-      btn.onclick = async e => {
-        e.stopPropagation();
-        const act = btn.dataset.act;
-        if (act === 'open') { window.open(b.url, '_blank'); return; }
-        if (btn.dataset.ours === '' && (b.health || {}).state === 'ok') {
-          toast(`${b.name} 是外部启动的进程，请在命令行里停`, true);
-          return;
-        }
-        await toggleBench(b, btn);
-      };
-    });
-  });
-}
-
-async function toggleBench(b, btn) {
-  if (state.busy) return;
-  state.busy = true;
-  const running = (b.health || {}).state === 'ok';
-  btn.disabled = true;
-  btn.textContent = running ? '停止中…' : '启动中…';
-  try {
-    const r = await api(running ? '/api/stop' : '/api/start', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: b.id }),
-    });
-    const res = (r.results || [])[0] || {};
-    if (running && !res.stopped) {
-      toast(res.reason || '停止失败', true);
-    } else if (!running && !res.started && res.reason !== 'already running') {
-      toast(res.reason || '启动失败', true);
-    } else {
-      toast(running ? `${b.name} 已停止` : `${b.name} 启动中…`);
+async function probe(s){
+  const id=s[0], epoch=epochs[id]=(epochs[id]||0)+1, ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),6500);
+  const update=(v,msg)=>{if(epochs[id]===epoch)report(s,v,msg);}; update('loading','检查中…');
+  try{
+    if(!hosted){
+      const r=await raw('/api/bench?id='+id,{signal:ctl.signal,cache:'no-store'});
+      if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();
+      if(d.id!==id||!d.health)throw Error('未取得工位状态');
+      if(epochs[id]!==epoch)return;owned[id]=!!d.ours;
+      update(d.health.state==='ok'?'ok':d.health.state==='down'?'down':'partial',d.health.state==='ok'?'服务在线':d.health.error||'服务异常');return;
     }
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    state.busy = false;
-    btn.disabled = false;
-    // 启动要几秒才起来，等一会儿再查一次，中间先刷两次
-    setTimeout(loadFast, 900);
-    setTimeout(loadAll, 2600);
-    setTimeout(loadAll, 5000);
-  }
+    const base=new URL((window.API_BASE||'')+'/',location.href), path=[s[1],'api',s[5]].join('/');
+    const r=await raw(new URL(path,base).href,{signal:ctl.signal,cache:'no-store'});
+    if(r.status===401||r.status===403){update('restricted','访问受限，未验证数据');return;}
+    if(!r.ok)throw Error('HTTP '+r.status);
+    const d=await r.json();
+    if(id==='video-kframe'&&Array.isArray(d.videos)){update(d.ffmpeg?'ok':'partial',d.ffmpeg?'服务在线':'缺少视频解码器');}
+    else if(id==='sheet-studio'&&Array.isArray(d.sheets)){update(d.sheets.length?'ok':'partial',d.sheets.length?'素材可用':'服务可达，素材库为空');}
+    else if(id==='frame-align'&&d.animations&&typeof d.animations==='object'){update(Object.keys(d.animations).length?'ok':'partial',Object.keys(d.animations).length?'服务在线':'参考库为空，本地 ZIP 可用');}
+    else if(id==='ark-gen'&&Array.isArray(d.models)){update(d.key_present?'ok':'partial',d.key_present?'配置可读（未调用生成）':'未配置生成服务');}
+    else throw Error('未取得该工位的 JSON');
+  }catch(e){update('unknown','数据不可用 · '+(e.name==='AbortError'?'超时':e.message));}finally{clearTimeout(to);}
 }
-
-async function loadFast() {
-  try {
-    const d = await api('/api/benches?fast=1');
-    // 竞态：fast 请求有时比完整请求更晚返回，直接覆盖会把已经拿到的
-    // http/ms 冲掉（卡片延迟就空了）。已经有完整数据时直接丢弃这份。
-    if (state.hasFull && (state.benches || []).length) return;
-    state.benches = d.benches;
-    state.root = d.root;
-    render();
-  } catch (e) { /* 首屏失败就等慢查询 */ }
+function all(){return Promise.all(stations.map(probe));}
+async function manage(action,id){
+  if(hosted)return;const r=await fetch(action==='stop'?'/api/stop':'/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(id?{id}:{})});
+  if(!r.ok)throw Error('HTTP '+r.status);setTimeout(all,1000);
 }
-
-async function loadAll() {
-  try {
-    const d = await api('/api/benches');
-    state.benches = d.benches;
-    state.root = d.root || state.root;
-    state.hasFull = true;
-    render();
-  } catch (e) {
-    toast('读取工作台状态失败：' + e.message, true);
-  }
-}
-
-$('#refreshBtn').onclick = async () => {
-  toast('正在重新检查…');
-  await loadAll();
-};
-$('#startAll').onclick = async () => {
-  if (state.busy) return;
-  const down = state.benches.filter(b => (b.health || {}).state !== 'ok');
-  if (!down.length) { toast('全部都在线，不用启动'); return; }
-  state.busy = true;
-  const btn = $('#startAll');
-  btn.disabled = true;
-  btn.textContent = `启动中 0/${down.length}…`;
-  try {
-    const r = await api('/api/start', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    const started = (r.results || []).filter(x => x.started).length;
-    toast(`已启动 ${started} 个，正在等待就绪…`);
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    state.busy = false;
-    btn.disabled = false;
-    btn.textContent = '一键启动全部';
-    setTimeout(loadFast, 1000);
-    setTimeout(loadAll, 3000);
-    setTimeout(loadAll, 6000);
-  }
-};
-$('#openAll').onclick = () => {
-  const up = state.benches.filter(b => (b.health || {}).state === 'ok');
-  if (!up.length) { toast('没有在线的工作台', true); return; }
-  if (!confirm(`会打开 ${up.length} 个标签页，继续？`)) return;
-  up.forEach(b => window.open(b.url, '_blank'));
-};
-
-// 首屏：先出骨架（只探端口，很快），再补完整健康检查
-loadFast();
-setTimeout(loadAll, 300);
-state.timer = setInterval(loadAll, 20000);
-window.addEventListener('focus', () => loadAll());
+for(const s of stations){const el=row(s);el.querySelector('a').href=link(s);el.querySelector('.retry').onclick=()=>probe(s);
+  el.querySelector('.manage').onclick=()=>manage(owned[s[0]]?'stop':'start',s[0]).catch(e=>report(s,'unknown',e.message));}
+$('#startAll').hidden=hosted;$('#startAll').onclick=()=>manage('start').catch(e=>$('#metaLine').textContent=e.message);
+$('#openAll').onclick=()=>{if(confirm('打开四个工位页面？'))stations.forEach(s=>window.open(link(s),'_blank','noopener'));};
+$('#refreshBtn').onclick=all;all();setInterval(all,20000);window.addEventListener('focus',all);
 </script>
 </body>
 </html>

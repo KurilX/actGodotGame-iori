@@ -166,6 +166,8 @@
   });
 
   window.__benchAuth = {
+    // Status probes are public, never attach a key/cookies or open the unlock dialog.
+    probe: (url, init) => nativeFetch(url, Object.assign({}, init, {credentials:'omit'})),
     getKey: getKey, setKey: setKey, show: showUnlock, hide: hide,
     authUrl: authUrl,
     reset: function () { setKey(''); window.location.reload(); }

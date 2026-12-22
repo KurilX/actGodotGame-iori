@@ -103,6 +103,9 @@ def build_one(src: Path, out_dir: Path, api_base: str, page: str,
     (out_dir / "__bench_config.js").write_text(
         config_js(api_base, page), encoding="utf-8")
 
+    if page == "align":
+        shutil.copyfile(TOOLS / "sequence_editor.js", out_dir / "sequence_editor.js")
+
     # 鉴权脚本每个目录放一份，避免相对路径跑偏
     shutil.copyfile(auth_src, out_dir / "__bench_auth.js")
 

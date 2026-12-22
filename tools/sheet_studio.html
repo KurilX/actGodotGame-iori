@@ -145,8 +145,10 @@
       <div class="row">
         <label>输出规格
           <select id="sizeSel">
-            <option value="native">原始分辨率（动画测试，推荐）</option>
-            <option value="80">80×80 游戏帧（会压缩，会糊）</option>
+            <option value="source" disabled>序列原画布（保留原始像素与位置）</option>
+            <option value="native" selected>原始分辨率（动画测试，推荐）</option>
+            <option value="80">旧规格：80×80 纹理像素（会降采样）</option>
+            <option value="300">300×300 纹理像素（不降采样）</option>
             <option value="half">原始的一半</option>
             <option value="double">原始 ×2（放大，会软）</option>
           </select>
@@ -236,15 +238,14 @@
 <div class="card" style="margin-top:10px">
   <h2>保存 / 导出</h2>
   <div class="row">
-    <button class="primary" id="saveBtn">保存布局</button>
-    <button id="exportBtn">导出帧 + 时长表</button>
+    <button disabled class="primary" id="saveBtn">保存布局</button>
+    <button disabled id="exportBtn">导出帧 + 时长表</button>
     <span id="saveState" style="color:var(--dim); font-size:11.5px;"></span>
   </div>
-  <div id="jsonHint">
-    布局固定写 <code>docs/refs/ai/sheet_studio.json</code>；
-    导出到 <code>docs/refs/ai/sheet_frames/&lt;id&gt;/</code>（每帧 PNG + <code>durations.json</code> + 一张 <code>_contact.png</code> 总览）。
-    游戏帧的缩放/对位沿用 <code>frame_layout.json</code> 的语义：以脚底中心 (40, 78) 为锚点。
-  </div>
+  <p id="jsonHint">纹理尺寸用像素表示，与游戏显示单位无关。hold 是预览节拍，不会改动由游戏进度驱动的判定。</p>
+  <section id="batchResult" hidden><h2>本次产物</h2><p id="batchInfo"></p><img id="batchThumb" alt="本批次逐帧总览" style="max-width:100%;max-height:180px"><br>
+    <button id="batchDownload">下载 PNG 序列 ZIP（含清单）</button> <a id="batchNext">在帧对齐台打开本批次 →</a>
+  </section>
 </div>
 
 <div id="toast"></div>
@@ -280,16 +281,14 @@ async function boot() {
   const { sheets } = await (await fetch('/api/sheets')).json();
   state.sheets = sheets;
   fillSheetSel(sheets);
-  // 默认选素材库里那张四连击规格表
-  const prefer = sheets.findIndex(s => s.id === '20261201-170411-437871');
-  $('#sheetSel').value = prefer >= 0 ? prefer : 0;
+  $('#sheetSel').value = sheets.length ? '0' : '';
 
   // ?import=<相对路径>：K 帧工作台导出后跳过来，直接选中那个帧序列
   const want = new URLSearchParams(location.search).get('import');
   let pick = -1;
   if (want) {
     pick = sheets.findIndex(s => s.path === want);
-    if (pick < 0) toast('没找到要导入的帧序列：' + want, 4000);
+    if (pick < 0) { $('#sheetSel').selectedIndex=-1;$('#analyzeState').textContent='指定来源缺失，未载入其他素材。请重新选择。';return; }
   }
   if (pick >= 0) $('#sheetSel').value = pick;
   state.sheetPath = sheets[+$('#sheetSel').value]?.path;
@@ -332,6 +331,7 @@ let analyzeSeq = 0;
 async function analyze(existingLayout = null, keepLayout = false) {
   const path = state.sheetPath;
   if (!path) { toast('先选一张规格表'); return; }
+  state.layout=null;state.data=null;$("#exportBtn").disabled=true;$("#saveBtn").disabled=true;$("#batchResult").hidden=true;
   const seq = ++analyzeSeq;
   $('#analyzeState').textContent = '分析中…';
   $('#analyzeBtn').disabled = true;
@@ -340,6 +340,8 @@ async function analyze(existingLayout = null, keepLayout = false) {
     if (seq !== analyzeSeq) return;              // 已有更新的一次分析，这次作废
     if (data.error) throw new Error(data.error);
     state.data = data;
+    $("#sizeSel").querySelector("option[value=source]").disabled=!data.source_canvas;
+    $("#sizeSel").value=data.source_canvas?"source":"native";
     state.layout = keepLayout && existingLayout && existingLayout.groups
       ? mergeLayout(existingLayout, data)
       : defaultLayout(data);
@@ -362,6 +364,7 @@ async function analyze(existingLayout = null, keepLayout = false) {
     $('#analyzeState').textContent =
       `${gridDesc} · ${data.groups.length} 组 · ` +
       `画布 ${cw}×${ch} @ ${sc === 1 ? '原分辨率' : '×' + sc}`;
+    $("#exportBtn").disabled=false;$("#saveBtn").disabled=false;
     toast(`已切出 ${data.frames.length} 帧 / ${data.groups.length} 组（${cw}×${ch}）`);
   } catch (err) {
     if (seq !== analyzeSeq) return;             // 旧请求的失败不该覆盖新状态
@@ -487,7 +490,9 @@ function applySizeMode() {
   }
   state.layout.target.base_scale = scale;
   // 画布跟着内容算（80 规格用正方形 80×80）
-  if (mode === '80') {
+  if (mode === '300') {
+    Object.assign(state.layout.target,{grid:300,grid_h:300,cx:150,foot:298,base_scale:1});
+  } else if (mode === '80') {
     state.layout.target.grid = 80;
     state.layout.target.grid_h = 80;
     state.layout.target.cx = 40;
@@ -510,8 +515,11 @@ function syncSizeUI() {
   const t = (state.layout && state.layout.target) || {};
   const mode = (t.size_mode) || 'native';
   sel.value = mode;
+  for(const id of ["edgeSel","downSel","palSel"])$("#"+id).disabled=mode==="source";
   const hints = {
+    source: '按源 PNG 全尺寸输出；不重新抠边或量化。未移动且缩放为 1 时保留每个像素。',
     native: '保留原始像素，完全不缩放 —— 动画帧测试用这个',
+    '300': '300×300 纹理画布，保留源像素；超出画布会裁切。显示单位由目标引擎决定。',
     '80': '压到 80×80 游戏画布：431px 高会变成约 52px，细节大量丢失',
     half: '缩到原始的一半，适合小窗口预览',
     double: '放大 2 倍（双线性），会变软但方便看细节',
@@ -543,7 +551,7 @@ function syncEdgeUI() {
 }
 function frameKey(f) {
   const t = state.layout.target;
-  return `${f.srcIndex}|${f.scale}|${f.offsetX}|${f.offsetY}|${t.base_scale}` +
+  return `${t.size_mode}|${f.srcIndex}|${f.scale}|${f.offsetX}|${f.offsetY}|${t.base_scale}` +
          `|${edgeMode()}|${downMode()}|${paletteK()}` +
          `|${t.grid}x${t.grid_h || t.grid}@${t.cx},${t.foot}`;
 }
@@ -553,6 +561,7 @@ async function loadFrame(f) {
   const t = state.layout.target;
   const q = new URLSearchParams({
     path: state.sheetPath,
+    mode: t.size_mode,
     idx: f.srcIndex,
     base: t.base_scale,
     scale: f.scale,
@@ -567,14 +576,14 @@ async function loadFrame(f) {
     gfoot: t.foot,
   });
   const img = new Image();
-  img.src = '/api/frame?' + q.toString();   // 本台不设门，同源直连
-  await img.decode();
+  const r=await fetch('/api/frame?' + q.toString());if(!r.ok)throw Error("帧数据不可用："+r.status);
+  const u=URL.createObjectURL(await r.blob());try{img.src=u;await img.decode();}finally{URL.revokeObjectURL(u);}
   frameCache.set(key, img);
   return img;
 }
 async function preloadFrames() {
   const list = state.layout.groups.flatMap(g => g.frames);
-  await Promise.all(list.map(f => loadFrame(f).catch(() => null)));
+  await Promise.all(list.map(loadFrame));
 }
 function invalidateFrames() { frameCache.clear(); }
 
@@ -1096,8 +1105,8 @@ async function saveLayout(silent) {
 
 $('#saveBtn').onclick = () => saveLayout(false);
 $('#exportBtn').onclick = async () => {
+  if(!state.layout)return;
   const L = collectLayout();
-  await saveLayout(true);
   $('#exportBtn').disabled = true;
   $('#saveState').textContent = '导出中…';
   try {
@@ -1107,6 +1116,20 @@ $('#exportBtn').onclick = async () => {
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || '导出失败');
+    const m=data.manifest, id=m.batch;
+    if(!/^[0-9a-f]{32}$/.test(id))throw Error('无效的批次标识');
+    const batchUrl='/api/batch/'+id+'/';
+    $('#batchInfo').textContent='批次 '+id+' · 来源 '+m.source+' · '+m.frameCount+' 帧 · '+m.width+'×'+m.height+' px · 目标 PNG 序列 · '+m.clips.map(c=>c.name+' hold: '+c.frames.map(f=>f.hold).join('/')).join('；');
+    $('#batchNext').href=window.BENCH_PAGE?'../align/?batch='+id:location.protocol+'//'+location.hostname+':8777/?batch='+id;
+    $('#batchResult').hidden=false;
+    const thumb=$('#batchThumb'), old=thumb.dataset.object;if(old)URL.revokeObjectURL(old);
+    thumb.removeAttribute('src');
+    fetch(batchUrl+'_contact.png').then(r=>r.ok?r.blob():Promise.reject()).then(b=>{thumb.src=thumb.dataset.object=URL.createObjectURL(b);}).catch(()=>{thumb.alt='总览暂不可用，序列包仍可下载';});
+    $('#batchDownload').onclick=async()=>{
+      try{const r=await fetch(batchUrl+'sequence.zip');if(!r.ok)throw Error('HTTP '+r.status);
+        const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download='sequence-'+id+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);
+      }catch(err){toast('下载失败：'+err.message,4000);}
+    };
     const total = Object.values(data.durations).map(d => d.total_ticks).join(' / ');
     $('#saveState').textContent =
       `已导出 ${data.frames} 帧 → ${data.out}（各组 ticks: ${total}）`;
@@ -1120,8 +1143,7 @@ $('#exportBtn').onclick = async () => {
 };
 
 boot().catch(err => {
-  document.body.insertAdjacentHTML('beforeend',
-    `<div style="color:#ff7777; padding:12px">初始化失败：${err.message}</div>`);
+  $("#analyzeState").textContent="素材服务不可用："+err.message;
 });
 </script>
 </body>

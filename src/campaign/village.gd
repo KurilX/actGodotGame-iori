@@ -1,6 +1,7 @@
 extends Control
 ## A walkable side street in a separate, paused-world layer. The combat room and its
 ## timers are never replaced. The stable bits are part of the existing campaign save.
+const Pad := preload("res://src/ui/controller_input.gd")
 const Art := preload("res://src/campaign/village_art.gd")
 const Book := preload("res://src/campaign/book.gd")
 const FontKit := preload("res://src/ui/game_font.gd")
@@ -227,11 +228,11 @@ func handle(e: InputEvent) -> void:
 			if e.keycode in [KEY_E,KEY_ENTER]: cmd = "next"
 			elif e.keycode in [KEY_ESCAPE,KEY_M]: cmd = "back"
 		else:
-			if e.button_index==JOY_BUTTON_A: cmd = "next"
+			if e.button_index in [JOY_BUTTON_A,JOY_BUTTON_RIGHT_SHOULDER]: cmd = "next"
 			elif e.button_index in [JOY_BUTTON_B,JOY_BUTTON_START]: cmd = "back"
 		if cmd.is_empty(): return
 		if e.pressed: armed = cmd if lock<=0 else ""
-		elif armed==cmd:
+		elif armed==cmd and (not e is InputEventJoypadButton or e.device==Pad.active_device):
 			armed = ""
 			_activate(cmd)
 	elif e is InputEventScreenTouch or e is InputEventMouseButton:
@@ -308,7 +309,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0,0,480,32),Art.INK)
 	label(data.name,10,21,16,Art.GOLD)
 	label(data.subtitle,87,20,10,Art.PALE)
-	button(EXIT,"离开村庄")
+	button(EXIT,"离开 "+Pad.glyph(1) if Pad.pad and mode=="walk" else "离开村庄")
 	draw_rect(Rect2(0,199,480,71),Art.INK)
 	draw_rect(Rect2(0,199,480,2),Art.MOSS if area else Art.TILE)
 	if mode=="walk":
@@ -321,10 +322,11 @@ func _draw() -> void:
 		if other: text = "沿村路前往另一处路牌。" if passage_open else "先在此章取得双结或试炼绣片。回程不受影响。"
 		label(text,10,218,11,Art.PALE)
 		button(LEFT,"左"); button(RIGHT,"右")
-		button(ACT,"交谈  E / A" if i>=0 else ("穿村  E / A" if other and passage_open else "未解开" if other else "归途  E / A") if gate else "走近村民",i>=0 or gate)
+		var confirm := Pad.glyph(0) if Pad.pad else "E"
+		button(ACT,("交谈  "+confirm) if i>=0 else (("穿村  "+confirm) if other and passage_open else "未解开" if other else "归途  "+confirm) if gate else "走近村民",i>=0 or gate)
 		label("%d / 3  村中见闻"%Book.count((notes>>(area*3)) & 7),130,254,10,Art.GOLD)
 	else:
 		label(data.event if mode=="show" else data.npcs[speaker].name,10,214,12,Art.GOLD)
 		label(data.shots[slide] if mode=="show" else str(lines[slide]),10,230,11,Art.PALE)
-		button(SKIP,"跳过演出" if mode=="show" else "收起")
-		button(ACT,"下一幕  Enter / A" if mode=="show" else "继续  Enter / A")
+		button(SKIP,("跳过演出" if mode=="show" else "收起")+(" "+Pad.glyph(1) if Pad.pad else ""))
+		button(ACT,("下一幕  " if mode=="show" else "继续  ")+(Pad.glyph(0) if Pad.pad else "Enter"))

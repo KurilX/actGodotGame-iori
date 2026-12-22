@@ -1,5 +1,6 @@
 extends Control
 
+const Pad := preload("res://src/ui/controller_input.gd")
 const GameFont := preload("res://src/ui/game_font.gd")
 ## 设置面板：音量、画面、存档管理、返回菜单。
 ##
@@ -35,7 +36,15 @@ var _msg_timer := 0.0
 var _clear_pending := false
 
 
+var _armed := -1
+
+func _controller_reset() -> void:
+	_armed = -1
+	_hover = -1
+	queue_redraw()
+
 func _ready() -> void:
+	add_to_group("controller_ui")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	offset_left = 0
 	offset_top = 0
@@ -58,6 +67,7 @@ func _build_rows() -> void:
 
 
 func open() -> void:
+	_controller_reset()
 	_clear_pending = false
 	visible = true
 	set_process(true)
@@ -95,19 +105,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 
-	if event is InputEventJoypadButton and event.pressed:
-		match event.button_index:
-			JOY_BUTTON_DPAD_UP: _selected = posmod(_selected-1,_rows.size())
-			JOY_BUTTON_DPAD_DOWN: _selected = posmod(_selected+1,_rows.size())
-			JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+	var nav := Pad.navigation(event)
+	if nav!=KEY_NONE:
+		match nav:
+			KEY_UP: _selected = posmod(_selected-1,_rows.size())
+			KEY_DOWN: _selected = posmod(_selected+1,_rows.size())
+			KEY_LEFT, KEY_RIGHT:
 				if _rows[_selected]["kind"] == "slider":
-					_volume = clampf(_volume + (0.1 if event.button_index==JOY_BUTTON_DPAD_RIGHT else -0.1),0,1)
+					_volume = clampf(_volume + (0.1 if nav==KEY_RIGHT else -0.1),0,1)
 					volume_changed.emit(_volume)
-			JOY_BUTTON_A: _activate(_selected)
-			JOY_BUTTON_B, JOY_BUTTON_START: close()
-			_: return
 		_hover = -1
+		_clear_pending = false
 		queue_redraw()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_START]:
+		if event.pressed: _armed = event.button_index
+		elif _armed==event.button_index and event.device==Pad.active_device:
+			_armed = -1
+			if event.button_index==JOY_BUTTON_A: _activate(_selected)
+			else: close()
 		get_viewport().set_input_as_handled()
 		return
 
@@ -242,7 +259,7 @@ func _draw() -> void:
 					HORIZONTAL_ALIGNMENT_LEFT, -1, 10, C_ACCENT)
 
 	# 底部提示
-	var hint := "↑↓ 选择   ←→ 调音量   Esc / B 返回"
+	var hint := "↑↓ 选择   ←→ 调音量   %s 返回"%(Pad.glyph(1) if Pad.pad else "Esc")
 	var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
 	draw_string(font, Vector2((vs.x - hw) * 0.5, vs.y - 14), hint,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 9,

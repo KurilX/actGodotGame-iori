@@ -1,5 +1,6 @@
 extends Control
 ## Overlay and controller for the route map, story cards and quick retry.
+const Pad := preload("res://src/ui/controller_input.gd")
 const Village := preload("res://src/campaign/village.gd")
 const VISIT := Rect2(340,34,132,22)
 var village := Village.new()
@@ -37,7 +38,13 @@ var hint_t := 0.0
 var keys := []
 var was_touch := false
 
+func _controller_reset() -> void:
+	pad_armed = -1
+	village.armed = ""
+	queue_redraw()
+
 func _ready() -> void:
+	add_to_group("controller_ui")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font = FontKit.get_font()
@@ -86,6 +93,7 @@ func open(mode: String) -> void:
 	lock = 0.15
 	cursor = 0
 	region = stage.zone
+	_sync_choices()
 	queue_redraw()
 
 func visit(zone: int,physical := false) -> void:
@@ -99,6 +107,8 @@ func visit(zone: int,physical := false) -> void:
 	village.enter(zone,game.village_notes,sprite.sprite_frames,side,unlocked)
 
 func close() -> void:
+	if Pad.pad and is_instance_valid(stage): stage.player.suppress_modal_inputs()
+	pad_armed = -1
 	village.hide()
 	if page!="":
 		game._touch.visible = was_touch
@@ -142,7 +152,7 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if lock>0 or not e.button_index in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_START]: return
 		if e.pressed: pad_armed = e.button_index
-		elif pad_armed==e.button_index:
+		elif pad_armed==e.button_index and e.device==Pad.active_device:
 			pad_armed = -1
 			if e.button_index==JOY_BUTTON_A: _next_shot()
 			else: _finish_reel()
@@ -150,8 +160,34 @@ func _input(e: InputEvent) -> void:
 	var k := KEY_NONE
 	if e is InputEventKey and e.pressed and not e.echo:
 		k = e.keycode
-	elif e is InputEventJoypadButton and e.pressed:
-		k = {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT}.get(e.button_index,KEY_NONE)
+	elif e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		k = Pad.navigation(e)
+		if page=="" and e is InputEventJoypadMotion: return # Looking/moving up must not enter a village.
+		if e is InputEventJoypadButton:
+			var btn: int = e.button_index
+			if page=="":
+				if e.pressed:
+					match btn:
+						JOY_BUTTON_START: k = KEY_M
+						JOY_BUTTON_BACK:
+							open("field")
+							get_viewport().set_input_as_handled()
+							return
+						JOY_BUTTON_LEFT_SHOULDER: k = KEY_F1
+						JOY_BUTTON_RIGHT_SHOULDER: k = KEY_E
+				# East face is dash in the field; never interpret it as back here.
+			elif btn in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_START,JOY_BUTTON_BACK,JOY_BUTTON_LEFT_SHOULDER]:
+				get_viewport().set_input_as_handled()
+				if e.pressed:
+					pad_armed = btn if lock<=0 else -1
+					return
+				if pad_armed!=btn or e.device!=Pad.active_device: return
+				pad_armed = -1
+				k = KEY_ENTER if btn==JOY_BUTTON_A else KEY_ESCAPE
+				if btn==JOY_BUTTON_START and page not in ["failed","ending"]:
+					if stage.pending: open("failed")
+					else: close()
+					return
 	if playing:
 		# Consume both press and release before another overlay or the player can act.
 		get_viewport().set_input_as_handled()
@@ -173,10 +209,15 @@ func _input(e: InputEvent) -> void:
 			open("route")
 			get_viewport().set_input_as_handled()
 		return
-	if not click and k==KEY_NONE: return
 	get_viewport().set_input_as_handled()
+	if not click and k==KEY_NONE: return
 	if lock>0: return
 	if click:
+		if page=="route":
+			for i in 12:
+				if _tab(i).has_point(local_pos):
+					_select("region"+str(i))
+					return
 		for item in keys:
 			if item[0].has_point(local_pos):
 				_select(item[1])
@@ -192,6 +233,7 @@ func _input(e: InputEvent) -> void:
 	if page=="route" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
 		region = posmod(region+(-1 if k in [KEY_LEFT,KEY_A] else 1),12)
 		cursor = 1
+		_sync_choices()
 		return
 	if keys.is_empty(): return
 	if k in [KEY_UP,KEY_W]: cursor = posmod(cursor-1,keys.size())
@@ -212,6 +254,7 @@ func _finish_reel() -> void:
 		keys.clear()
 		cursor = 0
 		lock = 0.18
+		_sync_choices()
 	else: close()
 	queue_redraw()
 
@@ -220,6 +263,7 @@ func _select(action: String) -> void:
 	if action.begins_with("region"):
 		region = int(action.substr(6))
 		cursor = 1
+		_sync_choices()
 		return
 	match action:
 		"visit":
@@ -253,19 +297,63 @@ func _select(action: String) -> void:
 			var id := AudioServer.get_bus_index("BGM")
 			AudioServer.set_bus_mute(id,not AudioServer.is_bus_mute(id))
 
+	if action in ["light","sound","shake"]: _sync_choices()
+
 func _label(s: String,x: float,y: float,size_px := 11,c := PAPER,w := -1.0) -> void:
 	draw_string(font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_CENTER if w>0 else HORIZONTAL_ALIGNMENT_LEFT,w,size_px,c)
 
+var _rows := []
+
+func _tab(i: int) -> Rect2:
+	return Rect2(30+i*35,44,32,21)
+
+func _row(rect: Rect2,label: String,action: String,enabled := true) -> void:
+	_rows.append([rect,label,action,enabled])
+	if enabled: keys.append([rect,action])
+
+func _sync_choices() -> void:
+	keys.clear()
+	_rows.clear()
+	if playing: return
+	match page:
+		"route":
+			var unlocked: bool = region==0 or bool(game.wins & (1<<(region-1)))
+			var done: bool = bool(game.wins & (1<<region))
+			_row(Rect2(28,227,66,23),"继续","resume")
+			_row(Rect2(98,227,66,23),"回访","home",unlocked)
+			_row(Rect2(168,227,66,23),"试炼","trial",unlocked)
+			_row(Rect2(238,227,66,23),"再战","duel",done)
+			_row(Rect2(308,227,66,23),"招式","manual")
+			_row(Rect2(378,227,72,23),"主菜单","menu")
+			if not Village.by_zone(region).is_empty():
+				_row(Rect2(29,181,126,23),"访村  ·  "+str(Village.by_zone(region).name),"visit",unlocked and not stage.pending)
+			_row(Rect2(253,191,63,23),"光影 "+["关","柔和","氛围"][game.chapter_light_grade],"light")
+			_row(Rect2(320,191,63,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
+			_row(Rect2(387,191,64,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
+			_row(Rect2(158,181,92,23),"本室地图","field")
+		"field":
+			_row(Rect2(320,193,105,23),"章节地图","route")
+			_row(Rect2(320,222,105,23),"继续","resume")
+		"manual":
+			_row(Rect2(183,220,114,24),"返回地图","route")
+		"failed":
+			_row(Rect2(92,166,93,26),"重试","again")
+			_row(Rect2(192,166,95,26),"地图","route")
+			_row(Rect2(294,166,94,26),"离开试炼" if stage.room==2 else "主菜单","exit" if stage.room==2 else "menu")
+		"ending":
+			_row(Rect2(128,166,105,26),"回访地图","route")
+			_row(Rect2(247,166,105,26),"主菜单","menu")
+	cursor = clampi(cursor,0,maxi(0,keys.size()-1))
+
 func _button(rect: Rect2,s: String,action: String,enabled := true) -> void:
-	var on := enabled and (keys.size()==cursor or rect.has_point(get_local_mouse_position()))
+	var focused: bool = not keys.is_empty() and keys[clampi(cursor,0,keys.size()-1)][1]==action
+	var on := enabled and (focused or (not Pad.pad and rect.has_point(get_local_mouse_position())))
 	draw_rect(rect,Color("#384158") if on else Color("#121f36"))
 	draw_rect(rect,GOLD if on else Color("#374460"),false,1)
 	_label(s,rect.position.x,rect.get_center().y+4,11,GOLD if on else PAPER if enabled else Color("#69728b"),rect.size.x)
-	if enabled: keys.append([rect,action])
 
 func _draw() -> void:
 	if not is_instance_valid(stage): return
-	keys.clear()
 	if page=="village": return
 	if playing:
 		_draw_reel()
@@ -283,7 +371,10 @@ func _draw() -> void:
 	draw_rect(Rect2(11,23,70,2),Color("#344966"))
 	draw_rect(Rect2(11,23,70*clampf(1-p._dash_cd/0.48,0,1),2),MINT)
 	draw_rect(PAUSE,Color(INK,0.9))
-	_label("地图 M",418,19,10,PAPER,56)
+	var pause_hint := "地图 "+(Pad.glyph(6) if Pad.pad else "M")
+	var pause_size := 10
+	while pause_size>7 and font.get_string_size(pause_hint,HORIZONTAL_ALIGNMENT_LEFT,-1,pause_size).x>54: pause_size -= 1
+	_label(pause_hint,418,19,pause_size,PAPER,56)
 	if battling:
 		draw_rect(Rect2(91,3,321,29),Color(INK,0.89))
 		var callout: String = ("秘技" if b.move=="绝" else b.LABEL.get(b.move,"")) if b.beat==b.Beat.TELL else "破势" if b.beat==b.Beat.STUN else ""
@@ -302,7 +393,8 @@ func _draw() -> void:
 	if stage.zone==0 and stage.room==0 and time_hint():
 		var x: float = p.position.x
 		hint = "A / D 移动   空格跳跃   J 轻击   L 重击   K 闪避" if x<201 else "高台停留进入试炼   ·   沿地面向右走主线" if x<390 else "轻轻重 挑空    重轻 引线    M 查看招式"
-		if game._touch.visible: hint = "左侧移动    右侧跳跃、闪避和轻重攻击" if x<201 else "跳到金色高台停留进入试炼"
+		if Pad.pad: hint = ("摇杆移动  %s 跳  %s 轻击  %s 重击  %s 闪避"%[Pad.glyph(0),Pad.glyph(2),Pad.glyph(3),Pad.glyph(1)]) if x<201 else hint.replace("M 查看招式",Pad.glyph(4)+" 查看招式")
+		elif game._touch.visible: hint = "左侧移动    右侧跳跃、闪避和轻重攻击" if x<201 else "跳到金色高台停留进入试炼"
 	if hint_t>0 or time_hint():
 		var y := 63 if game._touch.visible else 243
 		draw_rect(Rect2(74,y,332,18),Color(INK,0.82))
@@ -310,7 +402,7 @@ func _draw() -> void:
 	if page=="" and Village.at_sign(stage):
 		draw_rect(VISIT,INK)
 		draw_rect(VISIT,GOLD,false,1)
-		_label("访村  E / 上",VISIT.position.x,49,11,GOLD,int(VISIT.size.x))
+		_label(("访村  "+Pad.glyph(5)+" / ↑" if Pad.pad else "访村  E / 上"),VISIT.position.x,49,11,GOLD,int(VISIT.size.x))
 	if page!="":
 		draw_rect(Rect2(0,0,480,270),Color(INK,0.78))
 		match page:
@@ -318,6 +410,9 @@ func _draw() -> void:
 			"route": _route()
 			"manual": _manual()
 			_: _card()
+		for row in _rows: _button(row[0],row[1],row[2],row[3])
+		if Pad.pad and page in ["route","field","manual"]:
+			_label("↑↓ 选择   ←→ 章节   %s 确认  %s 返回"%[Pad.glyph(0),Pad.glyph(1)] if page=="route" else "%s 确认  %s 返回"%[Pad.glyph(0),Pad.glyph(1)],20,266,9,FADE,440)
 	if fade>0: draw_rect(Rect2(0,0,480,270),Color(INK,fade/0.36))
 
 func _draw_reel() -> void:
@@ -349,9 +444,9 @@ func _draw_reel() -> void:
 	Notebook.label(self,font,"%02d / %02d"%[reel.index+1,n],Vector2(266,216),10,Notebook.MUTED)
 	for i in n:
 		draw_rect(Rect2(326+17*i,210,12,2),Notebook.RED if i<=reel.index else Notebook.RULING)
-	var over_skip := SKIP.has_point(get_local_mouse_position())
-	Notebook.action(self,font,NEXT,"下一幕 Enter/A" if reel.index+1<n else "继续 Enter/A",not over_skip and pad_armed!=JOY_BUTTON_B)
-	Notebook.action(self,font,SKIP,"跳过 Esc/B",over_skip or pad_armed==JOY_BUTTON_B)
+	var over_skip := not Pad.pad and SKIP.has_point(get_local_mouse_position())
+	Notebook.action(self,font,NEXT,("下一幕 " if reel.index+1<n else "继续 ")+(Pad.glyph(0) if Pad.pad else "Enter"),not over_skip and pad_armed!=JOY_BUTTON_B)
+	Notebook.action(self,font,SKIP,"跳过 "+(Pad.glyph(1) if Pad.pad else "Esc"),over_skip or pad_armed==JOY_BUTTON_B)
 
 func time_hint() -> bool:
 	return stage.zone==0 and stage.room==0 and stage.time<31
@@ -363,20 +458,14 @@ func _route() -> void:
 	draw_rect(Rect2(16,10,448,250),Color(INK,0.97))
 	_label("针 路    /    %02d  %s"%[region+1,z.name],30,33,15,GOLD)
 	_label("首领  %d / 12     绣片  %d / 12"%[Book.count(game.wins),Book.count(game.trials)],293,32,10,MINT)
-	_button(Rect2(28,227,66,23),"继续","resume")
-	_button(Rect2(98,227,66,23),"回访","home",unlocked)
-	_button(Rect2(168,227,66,23),"试炼","trial",unlocked)
-	_button(Rect2(238,227,66,23),"再战","duel",done)
-	_button(Rect2(308,227,66,23),"招式","manual")
-	_button(Rect2(378,227,72,23),"主菜单","menu")
 	for i in 12:
-		var rect := Rect2(30+i*35,44,32,21)
+		var rect := _tab(i)
 		var c := GOLD if region==i else MINT if game.wins&(1<<i) else FADE
 		draw_rect(rect,Color("#223148"))
 		draw_rect(rect,c,false,1)
 		_label("%02d"%(i+1),rect.position.x,59,11,c,32)
 		if game.trials&(1<<i): draw_rect(Rect2(rect.position.x+4,62,24,2),GOLD)
-		keys.append([rect,"region"+str(i)])
+
 	# The panel and the doors read the same room graph.
 	var nodes := [Vector2(73,110),Vector2(199,84),Vector2(199,133),Vector2(326,110)]
 	var seams: Array[String] = []
@@ -400,14 +489,8 @@ func _route() -> void:
 	_label("/".join(seams),379,109,9,MINT,78)
 	_label(str(Book.atlas().mechanisms[region][1])+"  /  "+str(Book.atlas().mechanisms[region][2]) if unlocked else "击败前一区域的首领，解开此处的线结。",30,156,10)
 	_label(z.memory if game.trials&(1<<region) else "完成当地试炼，收集一片记忆。每四片增加一颗心。",30,169,11,MINT)
-	if not Village.by_zone(region).is_empty():
-		_button(Rect2(29,181,126,23),"访村  ·  "+str(Village.by_zone(region).name),"visit",unlocked and not stage.pending)
 	_label(Book.REWARDS[region] if done else "薄台：下＋跳可落下    门前停步通行",30,218,10,GOLD if done else FADE)
-	_button(Rect2(253,191,63,23),"光影 "+["关","柔和","氛围"][game.chapter_light_grade],"light")
-	_button(Rect2(320,191,63,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
-	_button(Rect2(387,191,64,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
 
-	_button(Rect2(158,181,92,23),"本室地图","field")
 
 func _field() -> void:
 	var f: Dictionary=stage.blueprint
@@ -445,18 +528,15 @@ func _field() -> void:
 		draw_line(m-Vector2(2,0),m+Vector2(2,0),GOLD)
 		draw_line(m-Vector2(0,2),m+Vector2(0,2),GOLD)
 	_label("金色  在此 / 回路    红色  未开",30,228,10,PAPER)
-	_button(Rect2(320,193,105,23),"章节地图","route")
-	_button(Rect2(320,222,105,23),"继续","resume")
 
 func _manual() -> void:
 	draw_rect(Rect2(22,13,436,244),INK)
-	_label("针 法    /    J 轻击     L 重击     K 闪避",38,39,15,GOLD)
+	_label(("针 法  /  %s 轻击  %s 重击  %s 闪避"%[Pad.glyph(2),Pad.glyph(3),Pad.glyph(1)] if Pad.pad else "针 法    /    J 轻击     L 重击     K 闪避"),38,39,15,GOLD)
 	_label("已习得 %d / 12"%Book.count(game.wins),341,38,11,MINT)
 	var rows := [["轻 × 4    重 × 3","按住连打，命中后按跳跃可提前收招"],["轻 重","飞梭  ·  踏步斩，快速贴近"],["轻 轻 重   空中轻","挑月接浮绣  ·  挑起敌人，空中追斩"],["空中重","落针  ·  快速下坠，攻击脚下"],["重 轻   /   重 轻 重","引线拉回小怪，再接断经横扫"],["闪避后攻击","穿梭  ·  完美闪避或弹反后改为返照"],["轻 轻 轻 重","贯穿织  ·  击败守夜人后发射贯穿线"],["重 轻 重","补幕  ·  击败菌冠王后，命中回血，冷却 8 秒"]]
 	for i in rows.size():
 		_label(rows[i][0],39,62+i*20,11,MINT)
 		_label(rows[i][1],163,62+i*20,11)
-	_button(Rect2(183,220,114,24),"返回地图","route")
 
 func _card() -> void:
 	var heading: String = failure
@@ -472,15 +552,3 @@ func _card() -> void:
 	_label(heading,27,93,17,GOLD,426)
 	_label(line,27,121,12,PAPER,426)
 	_label(sub,27,146,10,MINT,426)
-	if page=="failed":
-		_button(Rect2(92,166,93,26),"重试","again")
-		_button(Rect2(192,166,95,26),"地图","route")
-		_button(Rect2(294,166,94,26),"离开试炼" if stage.room==2 else "主菜单","exit" if stage.room==2 else "menu")
-	elif page=="ending":
-		_button(Rect2(128,166,105,26),"回访地图","route")
-		_button(Rect2(247,166,105,26),"主菜单","menu")
-
-func _notebook_choice(rect: Rect2,s: String,action: String) -> void:
-	var active := keys.size()==cursor or rect.has_point(get_local_mouse_position())
-	Notebook.action(self,font,rect,s,active)
-	keys.append([rect,action])

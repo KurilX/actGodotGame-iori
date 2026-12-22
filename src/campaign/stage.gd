@@ -465,7 +465,7 @@ func _physics_process(delta: float) -> void:
 
 func _check_portals(delta: float) -> void:
 	if wait_end_release:
-		if Input.get_axis("move_left","move_right")>0.1 and player.position.x>width-70: return
+		if player.move_axis()>0.1 and player.position.x>width-70: return
 		wait_end_release = false
 	if time<0.42 or end_t>0 or pending: return
 	for i in exits.size():
@@ -485,7 +485,7 @@ func _check_portals(delta: float) -> void:
 			travel_t += delta
 			if travel_t<0.64: return
 		else:
-			var axis := Input.get_axis("move_left","move_right")
+			var axis: float = player.move_axis()
 			if (side=="west" and axis>=-0.1) or (side=="east" and axis<=0.1): continue
 		if room==2 and side=="east" and region.trial=="疾行" and not trial_clear:
 			_win()

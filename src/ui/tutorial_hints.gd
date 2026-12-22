@@ -1,5 +1,6 @@
 ﻿extends Control
 
+const Pad := preload("res://src/ui/controller_input.gd")
 const GameFont := preload("res://src/ui/game_font.gd")
 ## 教程提示：玩家走到教学段时在屏幕下方弹出按键提示。
 ##
@@ -191,7 +192,10 @@ func _draw() -> void:
 
 	# 按键行
 	var yy := y0 + 30.0
-	for line in keys:
+	for raw in keys:
+		var line := str(raw)
+		if Pad.pad:
+			line = line.replace("A / D","摇杆").replace("空格",Pad.glyph(0)).replace("J  ",Pad.glyph(2)+"  ").replace("K  ",Pad.glyph(1)+"  ").replace("L  ",Pad.glyph(3)+"  ")
 		var lw := font.get_string_size(str(line), HORIZONTAL_ALIGNMENT_LEFT,
 									   -1, 10).x
 		draw_string(font, Vector2((vs.x - lw) * 0.5, yy), str(line),

@@ -30,6 +30,7 @@ const C_BG := Color(0.04, 0.05, 0.11, BG_ALPHA)
 const C_GRID := Color(0.14, 0.17, 0.28, 0.55)
 const C_LINE_ON := Color(0.73, 0.95, 1.0, 0.75)
 const C_LINE_OFF := Color(0.24, 0.28, 0.42, 0.55)
+const Pad := preload("res://src/ui/controller_input.gd")
 const C_NODE_ON := Color(0.25, 0.55, 0.48, 1.0)
 const C_NODE_ON_EDGE := Color("#B9F2FF")
 const C_NODE_READY := Color(0.18, 0.22, 0.36, 1.0)
@@ -42,12 +43,20 @@ const C_ACCENT := Color("#FFC46B")
 
 var _tree: Node = null
 var _open := false
+var _prior_pause := false
+var _back_armed := -1
 var _t := 0.0
 var _hover: String = ""
 var _flash: Dictionary = {}      # skill_id -> 剩余闪烁时间
 
 
+func _controller_reset() -> void:
+	_back_armed = -1
+	queue_redraw()
+
 func _ready() -> void:
+	add_to_group("controller_ui")
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	offset_left = 0
 	offset_top = 0
@@ -72,6 +81,15 @@ func _on_unlocked(skill_id: String) -> void:
 
 func toggle() -> void:
 	_open = not _open
+	_back_armed = -1
+	if _open:
+		_prior_pause = get_tree().paused
+		get_tree().paused = true
+	else:
+		var player := get_tree().get_first_node_in_group("player")
+		if Pad.pad and player!=null and player.has_method("suppress_modal_inputs"):
+			player.suppress_modal_inputs()
+		get_tree().paused = _prior_pause
 	visible = _open
 	set_process(_open)
 	if _open:
@@ -101,6 +119,16 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not get_parent().visible: return
+	if event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_LEFT_SHOULDER:
+		toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if _open and event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_B,JOY_BUTTON_START]:
+		if event.pressed: _back_armed = event.button_index
+		elif _back_armed==event.button_index and event.device==Pad.active_device: toggle()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		# **浏览器里 Tab 会被用来切焦点**，Web 导出时按下 Tab
 		# 可能根本不进游戏（或者切走焦点）。所以主键用 F1，
@@ -190,7 +218,7 @@ func _draw() -> void:
 		_draw_node(font, id, sk, pos, unlocked, pre_ok, a)
 
 	# ── 底部提示 ──
-	var hint := "F1 / Tab 关闭"
+	var hint := Pad.glyph(4)+" 关闭" if Pad.pad else "F1 / Tab 关闭"
 	var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
 	draw_string(font, Vector2((vs.x - hw) * 0.5, vs.y - 12), hint,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 9,

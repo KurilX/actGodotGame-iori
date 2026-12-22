@@ -141,7 +141,7 @@ godot --headless --path . --import     # 让 Godot 重新导入
 
 ## 本地工作台
 
-四个单文件工作台 + 标准库 HTTP 服务，都只绑 `127.0.0.1`：
+四个工作台加一个导航页，本地服务默认只绑 `127.0.0.1`。详见[通用序列工作流、批次格式及启动诊断](tools/WORKBENCH_FLOW.md)。PNG 序列 ZIP 可跨工位或离线调整，不会自动写入游戏工程。
 
 | 工作台 | 端口 | 启动 | 用途 |
 |---|---|---|---|
@@ -149,7 +149,7 @@ godot --headless --path . --import     # 让 Godot 重新导入
 | 视频 K 帧 | 8779 | `python tools/video_kframe_server.py --port 8779` | 逐帧挑衔接帧、抠白底、暂存区导出素材序列 |
 | Ark 生图 | 8791 | `python tools/ark_gen_server.py --port 8791` | 参考图 + 提示词经 AgentPlan 生图，自动记账 plan 消耗 |
 | 帧表切帧 | 8778 | `python tools/sheet_studio_server.py --port 8778` | 一张多格规格表 → 自动抠图分帧 → 对位/帧时长/播放 → 导出帧 |
-| 动画帧对齐 | 8777 | `python tools/layout_server.py --port 8777` | 逐帧调缩放/偏移，写 `docs/refs/ai/frame_layout.json` |
+| 动画帧对齐 | 8777 | `python tools/layout_server.py --port 8777` | 打开本次批次或本地 ZIP，调整位置、缩放与 hold，下载 PNG 序列 |
 
 **从导航中心开始**（推荐）：<http://127.0.0.1:8760/>
 

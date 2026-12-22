@@ -20,7 +20,8 @@ function Get-Listeners {
     return $map
 }
 # Only stop processes started by THIS launcher/worktree; PID reuse must not count.
-$key=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Root)).TrimEnd('=').Replace('/','_').Replace('+','-')
+$hash=[Security.Cryptography.SHA256]::Create()
+try {$key=[BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($Root.ToUpperInvariant()))).Replace('-','')} finally {$hash.Dispose()}
 $receipts=Join-Path $env:LOCALAPPDATA ('SequenceWorkbench\'+$key)
 function Get-Owned($b,[int]$processId){
     $path=Join-Path $receipts ($b.Port.ToString()+'.json')
@@ -84,12 +85,22 @@ foreach($b in $Benches){
     if($Check){Write-Output "[ready] $($b.Name): port $port free";continue}
     if((Get-Listeners)[$port]){Write-Output "[keep] $($b.Name): port claimed before start";continue}
     $null=New-Item -ItemType Directory -Path $receipts -Force
-    $proc=Start-Process -FilePath $best -ArgumentList @('-X','utf8',('"'+$script+'"'),'--port',"$port") -WorkingDirectory $Root -WindowStyle Hidden -PassThru
-    $stamp=$proc.StartTime.ToUniversalTime().Ticks.ToString()
-    $record=@{id=$proc.Id;started=$stamp;script=$b.Script}
-    $record|ConvertTo-Json|Set-Content -Encoding UTF8 -LiteralPath (Join-Path $receipts "$port.json")
-    $ready=$false
-    for($i=0;$i -lt 12;$i++){if($proc.HasExited){break};if((Get-Listeners)[$port] -eq $proc.Id){$ready=$true;break};Start-Sleep -Milliseconds 350}
-    if($ready){Write-Output "[up] $($b.Name) http://127.0.0.1:$port/"}else{$fail++;Write-Output "[pending/down] $($b.Name) port $port pid $($proc.Id); inspect before retrying"}
+    $handshake=Join-Path $receipts ([Guid]::NewGuid().ToString('N')+'.pid')
+    $helper=Join-Path $PSScriptRoot '_workbench_process.py'
+    $proc=Start-Process -FilePath $best -ArgumentList @('-X','utf8',('"'+$helper+'"'),('"'+$handshake+'"'),('"'+$script+'"'),'--port',"$port") -WorkingDirectory $Root -WindowStyle Hidden -PassThru
+    $ready=$false;$serverId=0
+    for($i=0;$i -lt 20;$i++){
+        if(!$serverId -and (Test-Path -LiteralPath $handshake)){$serverId=[int](Get-Content -Raw -LiteralPath $handshake)}
+        if($serverId -and (Get-Listeners)[$port] -eq $serverId){$ready=$true;break}
+        if($proc.HasExited){break}
+        Start-Sleep -Milliseconds 300
+    }
+    if(Test-Path -LiteralPath $handshake){Remove-Item -LiteralPath $handshake}
+    if($ready){
+        $serverProcess=Get-Process -Id $serverId
+        $record=@{id=$serverId;started=$serverProcess.StartTime.ToUniversalTime().Ticks.ToString();script=$b.Script}
+        $record|ConvertTo-Json|Set-Content -Encoding UTF8 -LiteralPath (Join-Path $receipts "$port.json")
+        Write-Output "[up] $($b.Name) http://127.0.0.1:$port/ (pid $serverId)"
+    }else{$fail++;Write-Output "[pending/down] $($b.Name) port $port; inspect before retrying"}
 }
 if($fail){exit 2}

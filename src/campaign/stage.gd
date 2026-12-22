@@ -6,7 +6,8 @@ const Stone := preload("res://src/campaign/stone.gd")
 const Scape := preload("res://src/campaign/scape.gd")
 const Hazard := preload("res://src/campaign/hazard.gd")
 const Sparks := preload("res://src/campaign/sparks.gd")
-const Slash := preload("res://src/world/slash_sprite.gd")
+const Feedback := preload("res://src/world/needle_feedback.gd")
+var feedback: Node2D
 const FontKit := preload("res://src/ui/game_font.gd")
 const PLAYER := preload("res://scenes/player/player.tscn")
 signal travel(index: int, map: int, entry: int)
@@ -196,12 +197,10 @@ func _build_player() -> void:
 	player.add_child(eye)
 	eye.make_current()
 	eye.reset_smoothing()
-	var slash := Slash.new()
-	add_child(slash)
-	player.slash_requested.connect(func(at,_a,_b,_c,_d,_e,_f,side,heavy):
-		if heavy: slash.spawn(at,player.get_heavy_index(),side,"heavy",0.056)
-		else: slash.spawn(at,player.get_combo_index(),side))
-	player.shake_requested.connect(eye.shake)
+	feedback = Feedback.new()
+	feedback.name = "NeedleFeedback"
+	add_child(feedback)
+	feedback.bind(player,eye,audio)
 	player.stitch_step.connect(_spin)
 	player.pulse.connect(_pulse)
 	player.hit_landed.connect(_impact)
@@ -287,14 +286,8 @@ func _pulse(at: Vector2,radius: float,power: int) -> void:
 	for target in get_tree().get_nodes_in_group("enemy"):
 		if target.position.distance_to(at)<radius: target.take_hit(power,at.x)
 
-func _impact(foe: Node,damage: int) -> void:
-	var heavy := damage>=4
-	var at := player.position+Vector2(player.facing*18,-23)
-	if foe is Node2D:
-		at.x = clampf(foe.position.x,at.x-16,at.x+16)
-	Sparks.burst(self,at,Color("#ffb663") if heavy else light,1.55 if heavy else 0.92,player.facing)
-	sound("hammer" if heavy else "needle",-4.0 if heavy else -6.5)
-	if heavy: sound("enemy_hurt",-12.0)
+func _impact(_foe: Node,_damage: int) -> void:
+	# A trial counts every confirmed target, independent of cosmetic voice limiting.
 	if room==2 and running:
 		combo += 1
 		gap = 2.3

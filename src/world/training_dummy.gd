@@ -94,9 +94,11 @@ func _draw() -> void:
 	var rope := Color("#E0913F")        # 绑绳（灯笼暗档，暖色点缀）
 
 	if _flash > 0.0:
-		base = Color("#FFFFFF")
-		lit = Color("#FFFFFF")
-		wood = Color("#FFFFFF")
+		var c := get_viewport().get_camera_2d()
+		var reduced: bool = c != null and c.get_script()==preload("res://src/campaign/eye.gd") and not c.get("allow_shake")
+		base = Color("#847575") if reduced else Color("#c6ada0")
+		lit = Color("#ba9987") if reduced else Color("#f8d8b2")
+		wood = Color("#a78a76") if reduced else Color("#ddbb98")
 
 	# ── 石座（和地形同材质的 stone 档，1px 描边）──
 	# 之前木桩直接插在草地上，"孤立悬贴"的观感一半来自没有承重结构。

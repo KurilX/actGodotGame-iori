@@ -399,21 +399,10 @@ func _spawn_player() -> void:
 	player.position = SPAWN
 	add_child(player)
 
-	# 刀光层：预生成贴图 + Sprite2D 播放。
-	# 早期试过 Node2D._draw 画弧线，在 root viewport 下画不出来，
-	# 换成贴图方案后稳定可见（见 src/world/slash_sprite.gd）。
-	var slash_script: GDScript = load("res://src/world/slash_sprite.gd")
-	var slash := Sprite2D.new()
-	slash.set_script(slash_script)
-	slash.name = "SlashLayer"
-	add_child(slash)
-	# 重攻击用不同的贴图前缀（heavy）和更慢的帧速（更"重"的观感）
-	player.slash_requested.connect(
-		func(origin, _d0, _d1, _r, _c, _th, dur, facing, heavy: bool):
-			if heavy:
-				slash.spawn(origin, player.get_heavy_index(), facing, "heavy", 0.075)
-			else:
-				slash.spawn(origin, player.get_combo_index(), facing))
+	var feedback := preload("res://src/world/needle_feedback.gd").new()
+	feedback.name = "NeedleFeedback"
+	add_child(feedback)
+	feedback.bind(player, null, get_tree().root.find_child("AudioMgr",true,false))
 
 	# 训练木桩保留一个（用来试连段手感，不会还手）
 	# 训练木桩放在轻攻击教学段旁边，玩家想练连段随时可以过来

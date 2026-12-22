@@ -99,7 +99,7 @@ func take_hit(damage: int, from_x: float) -> void:
 	flash = 0.115
 	frozen = 0.052 if damage>=4 else 0.025
 	if hp<=0:
-		Sparks.burst(level,position-Vector2(0,hit_height/2),glow,2.6 if boss else 1.2)
+		if level.eye.allow_shake: Sparks.burst(level,position-Vector2(0,hit_height/2),glow,1.55 if boss else .7)
 		level.sound("enemy_die")
 		died.emit(self)
 		if boss: boss_died.emit()
@@ -121,8 +121,7 @@ func take_hit(damage: int, from_x: float) -> void:
 			beat = Beat.STUN
 			timer = 0.67
 			sequence = ""
-			level.sound("fracture",-4.0)
-			level.eye.shake(4.2,0.17)
+			level.feedback.armor_break(self)
 			level.notice("破势   ·   追击",0.65)
 	elif not braced and (beat!=Beat.STRIKE or damage>=4):
 		velocity.x += signf(position.x-from_x)*(75 if damage<4 else 124)
@@ -138,7 +137,8 @@ func _physics_process(dt: float) -> void:
 	if not is_instance_valid(player) or hp<=0: return
 	time += dt
 	flash = maxf(0,flash-dt)
-	body.modulate = Color(3.8,3.4,3.0) if flash>0 else Color(1.16,0.93,0.92) if beat==Beat.TELL else Color.WHITE
+	var hit_tint := Color(1.45,1.21,1.06) if level.eye.allow_shake else Color(1.09,1.02,.93)
+	body.modulate = hit_tint if flash>0 else Color(1.16,0.93,0.92) if beat==Beat.TELL else Color.WHITE
 	if frozen>0:
 		frozen -= dt
 		return

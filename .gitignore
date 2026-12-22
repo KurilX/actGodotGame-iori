@@ -72,3 +72,6 @@ dist-server/
 dist-pages/
 bench-pages/
 bench-server/
+
+# Local game-only licensed music; never publish the standalone source recordings.
+/assets/audio/maou/

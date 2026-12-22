@@ -6,16 +6,8 @@
   · BgmPlayer   AudioStreamPlayer，bus=BGM，场景切换时 crossfade
   · SfxPool     8 个 AudioStreamPlayer 池（同一 SFX 连发不互相打断），bus=SFX
 
-## 场景 → BGM 映射
-
-  教程庭院（x < 1560）  → bgm_courtyard
-  BOSS 房（x >= 1560）  → bgm_boss_ambient
-  菜单                  → bgm_piano_a
-
-## 用法
-
-  AudioMgr.play_sfx("swing_light")
-  AudioMgr.set_zone("boss")     # / "courtyard" / "menu"
+## BGM：魔王魂官方循环版，仅在游戏内播放；详见 docs/MUSIC-SCORE.md。
+## SFX 与 BGM 独立，缺少曲库不会影响音效。
 """
 
 extends Node
@@ -35,19 +27,16 @@ const SFX := {
     "parry": "res://assets/audio/sfx/sfx_parry.wav",
 }
 
-const BGM := {
-    "courtyard": "res://assets/audio/bgm/bgm_courtyard.mp3",
-    "boss": "res://assets/audio/bgm/bgm_boss_ambient.ogg",
-    "menu": "res://assets/audio/bgm/bgm_piano_a.ogg",
-}
-
+const Score := preload("res://src/systems/music_score.gd")
 const FADE := 1.2        # BGM 交叉淡入淡出秒数
 const SFX_POOL := 8
 
 var _bgm_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_streams := {}
-var _bgm_streams := {}
+var _music_id := ""
+var _story_music := false
+var _missing_tracks := {}
 var _current_zone := ""
 var _fade_tween: Tween
 var _outgoing: AudioStreamPlayer
@@ -87,13 +76,7 @@ func _ready() -> void:
 		print("audio: sfx ", key, " exists=", ok)
 		if ok:
 			_sfx_streams[key] = load(SFX[key])
-	for key in BGM:
-		var ok2 := ResourceLoader.exists(BGM[key])
-		print("audio: bgm ", key, " exists=", ok2)
-		if ok2:
-			_bgm_streams[key] = load(BGM[key])
-	print("audio: sfx loaded=", _sfx_streams.size(),
-		  " bgm loaded=", _bgm_streams.size())
+	print("audio: sfx loaded=", _sfx_streams.size(), " | ", Score.CREDIT)
 
 
 func play_sfx(key: String, volume_db: float = 0.0) -> void:
@@ -118,15 +101,28 @@ func play_sfx(key: String, volume_db: float = 0.0) -> void:
 func set_zone(zone: String) -> void:
 	if zone == _current_zone:
 		return
-	var stream: AudioStream = _bgm_streams.get(zone)
-	if zone == "menu" or zone.begins_with("land") or zone.begins_with("duel"):
-		var path := "res://assets/audio/thread/%s.ogg" % ("title" if zone == "menu" else zone)
-		if ResourceLoader.exists(path):
-			stream = load(path)
-			stream.loop = true
-	if stream == null:
+	var id := Score.track_for(zone)
+	# Adjacent rooms that share a leitmotif continue at the same bar.
+	if id != "" and id == _music_id:
+		_current_zone = zone
 		return
+	var path := Score.path_for(id)
+	if path.is_empty() or not ResourceLoader.exists(path):
+		# No remote music requests, stale previous music, or legacy fallback.
+		stop_bgm()
+		_current_zone = zone
+		if not id.is_empty() and not _missing_tracks.has(id):
+			_missing_tracks[id] = true
+			push_warning("Missing local licensed BGM %s; see docs/MUSIC-SCORE.md." % id)
+		return
+	var stream := ResourceLoader.load(path) as AudioStreamOggVorbis
+	if stream == null:
+		stop_bgm()
+		_current_zone = zone
+		return
+	stream.loop = true
 	_current_zone = zone
+	_music_id = id
 	if _fade_tween and _fade_tween.is_valid():
 		_fade_tween.kill()
 	var spare := _outgoing
@@ -134,14 +130,19 @@ func set_zone(zone: String) -> void:
 	_bgm_player = spare
 	_bgm_player.stop()
 	_bgm_player.stream = stream
-	_bgm_player.volume_db = -38.0
+	_bgm_player.volume_db = -58.0
 	_bgm_player.play()
 	_fade_tween = create_tween().set_parallel()
-	_fade_tween.tween_property(_outgoing, "volume_db", -44.0, FADE)
-	_fade_tween.tween_property(_bgm_player, "volume_db", -7.0, FADE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_fade_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS if _story_music else Tween.TWEEN_PAUSE_BOUND)
+	_fade_tween.tween_property(_outgoing,"volume_db",-58.0,FADE)
+	_fade_tween.tween_property(_bgm_player,"volume_db",float(Score.GAIN_DB[id]),FADE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_fade_tween.chain().tween_callback(_outgoing.stop)
 
+func is_ending_music() -> bool:
+	return _current_zone.begins_with("ending_")
+
 func set_story_playback(on: bool) -> void:
+	_story_music = on
 	# Only the music follows the storyboard. Gameplay SFX stay paused with the room.
 	var mode := Node.PROCESS_MODE_ALWAYS if on else Node.PROCESS_MODE_INHERIT
 	_bgm_player.process_mode = mode
@@ -150,6 +151,7 @@ func set_story_playback(on: bool) -> void:
 		_fade_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS if on else Tween.TWEEN_PAUSE_BOUND)
 
 func stop_bgm() -> void:
+	_music_id = ""
 	_current_zone = ""
 	if _fade_tween: _fade_tween.kill()
 	_bgm_player.stop()

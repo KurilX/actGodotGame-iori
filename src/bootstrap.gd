@@ -177,6 +177,9 @@ func _url_has_autoplay() -> bool:
 
 func _process(_delta: float) -> void:
 	# BGM 场景切换：玩家跨过 BOSS 房分界线时换曲（节流到每 0.5s 检查一次）
+	# Returning from the ending route choice (without changing rooms) restores the field cue.
+	if campaign and audio != null and audio.is_ending_music() and not get_tree().paused and is_instance_valid(_room):
+		audio.set_zone("land"+str(_room.zone))
 	if campaign or _mode != Mode.GAME or _player == null or audio == null:
 		return
 	_zone_check_t += _delta
@@ -326,6 +329,7 @@ func _go(index: int,map: int,side := 0,replay := false) -> void:
 	if index==12:
 		_room.pending = false
 		_room.wait_end_release = true
+		audio.set_zone("ending_home" if trials==4095 else "ending_alone")
 		journal.open("ending")
 		_write_save()
 		return

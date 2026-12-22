@@ -15,7 +15,7 @@ def run(root, exe, suite, work, env):
         args += ["--import"]
     else:
         args += ["--script","tools/verify_"+suite+".gd","--quit-after","150000"]
-        if not suite.startswith("thread") and suite not in ("save","audio_chain"):
+        if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score"):
             args += ["--","--autoplay"]
     try:
         r = subprocess.run(args,env=env,cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=155)
@@ -55,12 +55,10 @@ def main():
     missed={c for c in txt if ord(c)>127} - bench.font_chars()
     if missed: raise ValueError("字库未收录 "+"".join(sorted(missed)))
     for i in range(12):
-        for key in ("duel","land"):
-            assert (root/f"assets/audio/thread/{key}{i}.ogg").is_file()
         for key in ["lords","pose0","pose1","pose2","mob0","mob1","mob2"]+[f"m{role}p{pose}" for role in range(3) for pose in range(2)]:
             assert (root/f"art/thread/{key}_{i:02}.png").is_file()
     print("ok 12 regions / 48 maps / 12 bosses / 36 mobs / story glyphs",flush=True)
-    tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route"]
+    tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route","music_score"]
     if opt.full:
         tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim audio_chain".split()
     with tempfile.TemporaryDirectory(prefix="thread-check-") as d:

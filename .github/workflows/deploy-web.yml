@@ -35,10 +35,25 @@ env:
 jobs:
   # ---------- 1. 构建 Godot Web 游戏 ----------
   build-game:
-    runs-on: ubuntu-latest
+    # The composer's loop masters cannot be committed as standalone assets.
+    # A trusted Linux build runner can supply legally obtained files outside the checkout.
+    runs-on: ${{ vars.IORI_GAME_BUILD_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Install licensed game BGM (local files only)
+        env:
+          MUSIC_SOURCE: ${{ vars.IORI_MUSIC_SOURCE_DIR }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$MUSIC_SOURCE" ]]; then
+            python3 tools/maou_music.py install "$MUSIC_SOURCE"
+          fi
+          python3 tools/maou_music.py verify || {
+            echo "::error::Music masters missing or invalid. See docs/MUSIC-SCORE.md before publishing."
+            exit 1
+          }
 
       - name: Install Godot and export templates
         run: |

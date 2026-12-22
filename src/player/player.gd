@@ -279,6 +279,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if state != State.DEAD and (state != State.HURT or _hurt_timer < 0.1):
 		_queue_inputs()
+		if Input.is_action_pressed("ui_down") and Input.is_action_just_pressed("jump"):
+			_drop_from_gallery()
 	if _hitstop > 0.0:
 		_tick_hitstop(delta)
 		return
@@ -343,6 +345,31 @@ func _handle_horizontal(delta: float) -> void:
 		if habitat==3 and is_on_floor(): decel *= 0.29
 		velocity.x = move_toward(velocity.x, 0.0, decel * delta)
 
+
+# Only authored one-way gallery bodies opt in. Never disable the floor or the player's mask.
+func _drop_from_gallery() -> void:
+	if not is_on_floor(): return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var body := hit.get_collider() as PhysicsBody2D
+		if body==null or not body.has_meta("atlas_one_way") or hit.get_normal().y> -0.65: continue
+		add_collision_exception_with(body)
+		_jump_buffer = 0.0
+		_coyote = 0.0
+		velocity.y = 78.0
+		global_position.y += 2
+		var ref: WeakRef = weakref(body)
+		get_tree().create_timer(.38,false,true).timeout.connect(func():
+			var old: PhysicsBody2D = ref.get_ref()
+			if is_instance_valid(old): remove_collision_exception_with(old))
+		return
+
+## External traversal impulses are independent of the optional short-hop button release.
+func launch_from_field(speed: float) -> void:
+	velocity.y = -absf(speed)
+	_jump_cut_done = true
+	_coyote = 0.0
+	state = State.JUMP
 
 func _handle_jump(delta: float) -> void:
 	var can_jump := is_on_floor() or _coyote > 0.0

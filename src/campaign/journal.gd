@@ -44,6 +44,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(village)
 	village.departed.connect(close)
+	village.crossed.connect(func(z: int,r: int):
+		close()
+		game._go(z,r,3))
 	village.recorded.connect(func(mask: int):
 		game.village_notes = mask
 		game._write_save())
@@ -85,12 +88,15 @@ func open(mode: String) -> void:
 	region = stage.zone
 	queue_redraw()
 
-func visit(zone: int) -> void:
+func visit(zone: int,physical := false) -> void:
 	if stage.pending or game.switching or not Village.available(zone,game.wins): return
 	open("village")
 	game.audio.set_story_playback(true)
 	var sprite: AnimatedSprite2D = stage.player.get_node("Visual/AnimatedSprite2D")
-	village.enter(zone,game.village_notes,sprite.sprite_frames)
+	var side := -1
+	if physical: side = 0 if stage.room==int(Village.by_zone(zone).room) else 1
+	var unlocked: bool = side==1 or bool((game.knot_paths|game.trials|game.wins) & (1<<zone))
+	village.enter(zone,game.village_notes,sprite.sprite_frames,side,unlocked)
 
 func close() -> void:
 	village.hide()
@@ -158,7 +164,7 @@ func _input(e: InputEvent) -> void:
 		return
 	if page=="":
 		if Village.at_sign(stage) and ((click and VISIT.has_point(local_pos)) or k in [KEY_E,KEY_UP]):
-			visit(stage.zone)
+			visit(stage.zone,true)
 			get_viewport().set_input_as_handled()
 		elif k in [KEY_F1,KEY_TAB]:
 			open("manual")
@@ -180,7 +186,7 @@ func _input(e: InputEvent) -> void:
 		if page=="route" and stage.pending: open("failed")
 		elif page=="failed": _select("again")
 		elif page=="ending": _select("menu")
-		elif page=="manual" and not k in [KEY_F1,KEY_TAB]: open("route")
+		elif page=="field" or (page=="manual" and not k in [KEY_F1,KEY_TAB]): open("route")
 		else: close()
 		return
 	if page=="route" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
@@ -218,6 +224,7 @@ func _select(action: String) -> void:
 	match action:
 		"visit":
 			if page=="route": visit(region)
+		"field": open("field")
 		"manual": open("manual")
 		"route": open("route")
 		"resume": close()
@@ -235,7 +242,7 @@ func _select(action: String) -> void:
 			if action=="exit": where = 0
 			if action in ["home","duel","trial"]: z = region
 			close()
-			game._go(z,where,2 if action=="exit" else 0,action=="duel" or (action=="again" and stage.replay))
+			game._go(z,where,2 if action=="exit" else stage.entry if action=="again" else 0,action=="duel" or (action=="again" and stage.replay))
 		"shake":
 			game.shake_on = not game.shake_on
 			stage.eye.allow_shake = game.shake_on
@@ -304,6 +311,7 @@ func _draw() -> void:
 	if page!="":
 		draw_rect(Rect2(0,0,480,270),Color(INK,0.78))
 		match page:
+			"field": _field()
 			"route": _route()
 			"manual": _manual()
 			_: _card()
@@ -366,24 +374,75 @@ func _route() -> void:
 		_label("%02d"%(i+1),rect.position.x,59,11,c,32)
 		if game.trials&(1<<i): draw_rect(Rect2(rect.position.x+4,62,24,2),GOLD)
 		keys.append([rect,"region"+str(i)])
-	if unlocked:
-		draw_line(Vector2(79,88),Vector2(397,88),FADE,1)
-		draw_line(Vector2(79,88),Vector2(79,118),FADE,1)
+	# The panel and the doors read the same room graph.
+	var nodes := [Vector2(73,110),Vector2(199,84),Vector2(199,133),Vector2(326,110)]
+	var seams: Array[String] = []
 	for i in 4:
-		var x: int = [29,182,29,335][i]
-		var y := 108 if i==2 else 78
+		for door in Book.field(region,i).doors:
+			var to := int(door.to)
+			if to>=48: continue
+			var target := int(to/4)
+			if target==region:
+				if i<to%4: draw_line(nodes[i],nodes[to%4],MINT if unlocked else FADE,1)
+			elif door.gate=="region":
+				var chapter := "%02d"%(target+1)
+				if chapter not in seams: seams.append(chapter)
+	for i in 4:
+		var box: Rect2 = Rect2(nodes[i]-Vector2(48,8),Vector2(96,17))
 		var here: bool = stage.zone==region and stage.room==i
-		draw_rect(Rect2(x,y,115,21),Color("#344058") if here else INK)
-		draw_rect(Rect2(x,y,115,21),GOLD if here else FADE,false,1)
-		_label(("在此 · " if here else "试炼 · " if i==2 else "")+z.rooms[i],x,y+15,10,GOLD if here else PAPER,115)
-	_label("支路  /  "+z.trial+"       首领  /  "+z.boss,154,122,11,GOLD)
-	_label(z.intro if unlocked else "击败前一区域的首领，解开此处的线结。",30,149,11)
+		draw_rect(box,Color("#344058") if here else INK)
+		draw_rect(box,GOLD if here else FADE,false,1)
+		_label(("在此 · " if here else "试炼 · " if i==2 else "")+z.rooms[i],box.position.x,box.position.y+12,10,GOLD if here else PAPER,96)
+	_label("跨章",391,90,10,GOLD)
+	_label("/".join(seams),379,109,9,MINT,78)
+	_label(str(Book.atlas().mechanisms[region][1])+"  /  "+str(Book.atlas().mechanisms[region][2]) if unlocked else "击败前一区域的首领，解开此处的线结。",30,156,10)
 	_label(z.memory if game.trials&(1<<region) else "完成当地试炼，收集一片记忆。每四片增加一颗心。",30,169,11,MINT)
 	if not Village.by_zone(region).is_empty():
 		_button(Rect2(29,181,126,23),"访村  ·  "+str(Village.by_zone(region).name),"visit",unlocked and not stage.pending)
-	_label(Book.REWARDS[region] if done else "左右选章    上下选项    确认 Enter",30,218,10,GOLD if done else FADE)
+	_label(Book.REWARDS[region] if done else "薄台：下＋跳可落下    门前停步通行",30,218,10,GOLD if done else FADE)
 	_button(Rect2(260,191,90,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
 	_button(Rect2(356,191,94,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
+
+	_button(Rect2(158,181,92,23),"本室地图","field")
+
+func _field() -> void:
+	var f: Dictionary=stage.blueprint
+	var g: Dictionary=f.geometry
+	draw_rect(Rect2(16,10,448,250),Color(INK,.98))
+	_label("%02d  /  %s"%[stage.zone+1,f.name],30,33,15,GOLD)
+	var area:=Rect2(29,47,280,164)
+	draw_rect(area,INK)
+	var scale_px:=minf((area.size.x-8)/float(g.width),(area.size.y-8)/float(g.height))
+	var offset:=area.get_center()-Vector2(g.width,g.height)*scale_px*.5-Vector2(0,g.origin[1])*scale_px
+	for b in g.beds:
+		var cell:=Vector2(g.cell[0],g.cell[1])
+		var corner:=Vector2(b[0],b[1])*cell+Vector2(0,g.origin[1])
+		draw_rect(Rect2(offset+corner*scale_px,cell*scale_px),stage.mid.lerp(stage.light,.19))
+	for step in 2:
+		var seq: Array=g.solids if step==0 else g.rungs
+		for s in seq:
+			var box:=Rect2(offset+Vector2(s[0],s[1])*scale_px,Vector2(s[2],s[3])*scale_px)
+			if step==1: box.size.y=maxf(box.size.y,.8)
+			draw_rect(box,stage.light if step==1 else INK)
+	for i in stage.exits.size():
+		var d: Dictionary=stage.exits[i]
+		var col:=MINT if stage.gate_open(d) else RED
+		var mark: Vector2=offset+(Vector2(d.at)-Vector2(0,16))*scale_px
+		draw_circle(mark,3,col)
+		_label(str(i+1),mark.x+4,mark.y,8,col)
+		_label("%d. %s"%[i+1,d.label],319,65+19*i,10,col)
+	_label("出口",319,48,10,GOLD)
+	var at: Vector2=offset+(stage.player.position-Vector2(0,17))*scale_px
+	draw_arc(at,4.7,0,TAU,16,GOLD,1.3)
+	draw_circle(at,1.7,GOLD)
+	var latch: Dictionary=g.shortcut
+	if not latch.is_empty():
+		var m:=offset+Vector2(latch.lever[0],latch.lever[1]-18)*scale_px
+		draw_line(m-Vector2(2,0),m+Vector2(2,0),GOLD)
+		draw_line(m-Vector2(0,2),m+Vector2(0,2),GOLD)
+	_label("金色  在此 / 回路    红色  未开",30,228,10,PAPER)
+	_button(Rect2(320,193,105,23),"章节地图","route")
+	_button(Rect2(320,222,105,23),"继续","resume")
 
 func _manual() -> void:
 	draw_rect(Rect2(22,13,436,244),INK)

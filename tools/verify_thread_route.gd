@@ -57,7 +57,7 @@ func leave_right() -> void:
 	var room = game._room
 	var p = game._player
 	room.time = maxf(room.time,1)
-	p.position = room.point(room.pattern.length()-1)
+	p.position = room.anchor("east")
 	Input.action_press("move_right")
 	await frames(6)
 	Input.action_release("move_right")
@@ -103,7 +103,11 @@ func run() -> void:
 	await frames(24)
 	await tap(game.journal.SKIP.get_center())
 	test(not paused,"touch skips fragment")
-	await leave_right()
+	game._player.position = game._room.anchor("west")
+	Input.action_press("move_left")
+	await frames(8)
+	Input.action_release("move_left")
+	await frames(5)
 	test(game._room.room==0 and game.journal.page=="","return from trial without repeating chapter intro")
 	for z in 12:
 		if paused:
@@ -147,6 +151,8 @@ func run() -> void:
 		await frames(75)
 		test(bool(save.get_data().thread.wins&(1<<z)),"persist win")
 		if z==2:
+			game.shortcuts |= 1<<47
+			game._write_save()
 			var code := save.export_payload()
 			game._return_to_menu()
 			await frames(3)
@@ -154,6 +160,7 @@ func run() -> void:
 			test(save.import_payload(code),"save code round trip")
 			game._on_continue()
 			await frames(5)
+			test(bool(game.shortcuts & (1<<47)),"48th latch survives portable save")
 			test(not paused and game._room.boss_won and game._room.zone==2 and game._player.mend_enabled,"continue without duplicate cutscene")
 			Input.action_press("jump")
 			await frames(15)

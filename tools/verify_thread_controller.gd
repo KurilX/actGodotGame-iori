@@ -136,13 +136,26 @@ func run() -> void:
 	check(p.position.y>floor_y+1,"analog down + south drops through one-way floor")
 	await axis(JOY_AXIS_LEFT_Y,0)
 	await tap(JOY_BUTTON_START,23)
-	check(journal.page=="route" and paused and not journal.keys.is_empty(),"start pauses and route is navigable before draw")
+	check(journal.page=="pause" and paused and not journal.keys.is_empty(),"start opens a navigable pause page")
+	for i in 3: await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A,23)
+	check(journal.page=="route" and paused,"gamepad can enter chapter map from pause")
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	check(journal.region==1,"right pages to next chapter")
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await axis(JOY_AXIS_LEFT_Y,.8)
 	check(journal.cursor==2,"map stick moves focused action")
 	await axis(JOY_AXIS_LEFT_Y,0)
+	# The world atlas is an actual option with 12 navigable chapters.
+	for i in 20:
+		if journal.keys[journal.cursor][1]=="world": break
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A,23)
+	check(journal.page=="world" and journal.keys.size()==13,"gamepad opens 12-chapter world atlas")
+	await axis(JOY_AXIS_LEFT_X,.86)
+	await axis(JOY_AXIS_LEFT_X,0)
+	await tap(JOY_BUTTON_A,23)
+	check(journal.page=="route" and journal.region==1,"world atlas stick and confirm preview a chapter")
 	# Hold an attack throughout close; it must be silent after resuming.
 	await button(JOY_BUTTON_Y,true)
 	await tap(JOY_BUTTON_START,8)

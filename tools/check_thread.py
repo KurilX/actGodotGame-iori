@@ -18,7 +18,7 @@ def run(root, exe, suite, work, env, licensed_music):
     else:
         args += ["--script","tools/verify_"+suite+".gd","--quit-after","480000" if suite=="thread_atlas" else "150000"]
         game_flags = ["--iori-licensed-music"] if licensed_music else []
-        if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score","hollow_integration","chapter_light","foe_score"):
+        if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score","hollow_integration","chapter_light","foe_score","copper_ui"):
             game_flags.append("--autoplay")
         if suite=="foe_score": game_flags.append("--require-foe-art")
         if game_flags:
@@ -69,7 +69,7 @@ def main():
         for key in ["lords","pose0","pose1","pose2","mob0","mob1","mob2"]+[f"m{role}p{pose}" for role in range(3) for pose in range(2)]:
             assert (root/f"art/thread/{key}_{i:02}.png").is_file()
     print("ok 12 regions / 48 maps / 12 bosses / 36 mobs / story glyphs",flush=True)
-    tests=(["import"] if opt.import_assets else [])+["thread","thread_controller","thread_input","thread_route","thread_village","music_score"]
+    tests=(["import"] if opt.import_assets else [])+["thread","thread_controller","thread_input","thread_route","thread_village","copper_ui","music_score"]
     if opt.full:
         tests += ["thread_atlas","hollow_integration","chapter_light","foe_score"]
         tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim ori_motion audio_chain".split()

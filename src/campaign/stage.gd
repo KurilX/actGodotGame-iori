@@ -320,7 +320,7 @@ func _features() -> void:
 			if room==0 and i==3: continue
 			danger(self,point(i).x,32,80 if zone in [8,10] else 27,0.86+0.12*(i%3),true,point(i).y)
 
-func danger(source: Node,x: float,w: float,h: float,delay: float,repeats := false, near_y := INF) -> void:
+func danger(source: Node,x: float,w: float,h: float,delay: float,repeats := false, near_y := INF) -> Node2D:
 	var d := Hazard.new()
 	d.source = source
 	d.player = player
@@ -330,6 +330,7 @@ func danger(source: Node,x: float,w: float,h: float,delay: float,repeats := fals
 	d.color = light
 	d.z_index = 7
 	add_child(d)
+	return d
 
 func _spin(at: Vector2) -> void:
 	var silk := preload("res://src/campaign/bridge.gd").new()

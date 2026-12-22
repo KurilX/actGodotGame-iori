@@ -7,12 +7,17 @@ var age := 0.0
 var player: Node2D
 var color: Color
 var source: Node
+var held := false
 var struck := false
 var repeats := false
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(source) or not is_instance_valid(player):
 		queue_free()
+		return
+	if held:
+		age = minf(delay-0.001,age+delta)
+		queue_redraw()
 		return
 	age += delta
 	if age >= delay+duration:

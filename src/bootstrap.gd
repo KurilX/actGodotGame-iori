@@ -42,6 +42,17 @@ const ParrySpark := preload("res://src/skills/parry_spark.gd")
 const CartoonFilter := preload("res://src/ui/cartoon_filter.gd")
 const AudioManager := preload("res://src/systems/audio_manager.gd")
 
+const CampaignStage := preload("res://src/campaign/stage.gd")
+const Journal := preload("res://src/campaign/journal.gd")
+const Book := preload("res://src/campaign/book.gd")
+var journal: Control
+var campaign := false
+var wins := 0
+var trials := 0
+var visited := 0
+var shake_on := true
+var switching := false
+var preview := false
 var skill_tree: Node
 var save: Node
 var audio: Node = null
@@ -131,6 +142,9 @@ func _ready() -> void:
 								 "TutorialHints")
 	_touch = _make_game_layer("TouchLayer", 100, TouchControls, "TouchControls")
 	_panel.bind(skill_tree)
+	journal = _make_game_layer("Journal",105,Journal,"Journal")
+	journal.game = self
+	journal.visible = false
 
 	# 进菜单，或按参数直接进游戏。
 	#
@@ -139,7 +153,14 @@ func _ready() -> void:
 	# 正常启动仍然停在菜单。
 	#
 	# 另外 URL 参数 ?autoplay=1 也给 Web 端留了口子（方便手动测某个状态）。
-	if "--autoplay" in OS.get_cmdline_user_args() or _url_has_autoplay():
+	var args := OS.get_cmdline_user_args()
+	if "--thread-preview" in args and args.find("--thread-preview")+2<args.size():
+		var i := args.find("--thread-preview")
+		preview = true
+		wins = 4095
+		skill_tree.from_save_array(["seam","pierce_weave","mend_veil"])
+		_campaign_room(clampi(int(args[i+1]),0,11),clampi(int(args[i+2]),0,3),0,true)
+	elif "--autoplay" in args or _url_has_autoplay():
 		_enter_game(false)
 	else:
 		_enter_menu()
@@ -156,7 +177,7 @@ func _url_has_autoplay() -> bool:
 
 func _process(_delta: float) -> void:
 	# BGM 场景切换：玩家跨过 BOSS 房分界线时换曲（节流到每 0.5s 检查一次）
-	if _mode != Mode.GAME or _player == null or audio == null:
+	if campaign or _mode != Mode.GAME or _player == null or audio == null:
 		return
 	_zone_check_t += _delta
 	if _zone_check_t < 0.5:
@@ -171,6 +192,14 @@ var _zone_check_t := 0.0
 # ─────────────── 状态切换 ───────────────
 
 func _enter_menu() -> void:
+	if journal.page!="": journal.close()
+	if _bt._active: _bt._stop()
+	if _panel.visible: _panel.toggle()
+	_touch._release_all()
+	journal.visible = false
+	campaign = false
+	preview = false
+	_panel.set_process_unhandled_input(false)
 	_mode = Mode.MENU
 	_menu.visible = true
 	_menu.refresh()
@@ -242,12 +271,15 @@ func _set_game_ui_visible(on: bool) -> void:
 # ─────────────── 存档 ───────────────
 
 func _write_save() -> void:
-	if _player == null or not is_instance_valid(_player):
+	if preview or _player == null or not is_instance_valid(_player):
 		return
 	var d: Dictionary = _player.to_save_dict()
 	d["skills"] = skill_tree.to_save_array()
 	d["boss_defeated"] = _boss_defeated
 	d["phase"] = 1
+	if campaign:
+		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited}
+		d["boss_defeated"] = bool(wins & 1)
 	save.write_snapshot(d)
 
 
@@ -272,13 +304,110 @@ var _boss_defeated := false
 func _on_start_new() -> void:
 	save.clear()
 	_boss_defeated = false
-	_enter_game(false)
-
+	wins = 0
+	trials = 0
+	visited = 0
+	skill_tree.from_save_array([])
+	_campaign_room(0,0)
 
 func _on_continue() -> void:
 	if not save.has_save():
 		return
-	_enter_game(true)
+	var d: Dictionary = save.get_data()
+	var route: Dictionary = d.get("thread",{})
+	wins = int(route.get("wins",1 if d.get("boss_defeated",false) else 0)) & 4095
+	trials = int(route.get("trials",0)) & 4095
+	visited = int(route.get("visited",0)) & 4095
+	skill_tree.from_save_array(d.get("skills",[]))
+	_campaign_room(clampi(int(route.get("zone",1 if wins else 0)),0,11),clampi(int(route.get("room",0)),0,3))
+
+func _go(index: int,map: int,side := 0,replay := false) -> void:
+	if switching or not campaign: return
+	if index==12:
+		_room.pending = false
+		_room.wait_end_release = true
+		journal.open("ending")
+		_write_save()
+		return
+	switching = true
+	var introduce: bool = not preview and not replay and map==3 and _room.room==1 and _room.zone==index and not (wins & (1<<index))
+	_campaign_room.call_deferred(index,map,side,replay,introduce)
+
+func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := false) -> void:
+	switching = false
+	if journal.page!="": journal.close()
+	if _bt._active: _bt._stop()
+	if _room!=null:
+		remove_child(_room)
+		_room.queue_free()
+	else:
+		_touch.visible = _touch._want_visible()
+	campaign = true
+	_mode = Mode.GAME
+	_menu.visible = false
+	_settings.visible = false
+	_set_game_ui_visible(true)
+	_filter.visible = false
+	_tutorial.visible = false
+	_bossbar.hide_boss()
+	_combo.reset_combo()
+	_room = CampaignStage.new()
+	_room.zone = index
+	_room.room = map
+	_room.entry = side
+	_room.cleared = bool(wins & (1<<index))
+	_room.replay = replay
+	_room.audio = audio
+	add_child(_room)
+	_room.eye.allow_shake = shake_on
+	_player = _room.player
+	_player.patterns = wins
+	_player.max_life = 5+int(Book.count(trials)/4)
+	_player.heal(99)
+	_player.mend_enabled = skill_tree.is_unlocked("mend_veil")
+	skill_tree.bind_chain(_player.get_chain())
+	_pierce_fx = PierceWeaveFx.new()
+	_room.add_child(_pierce_fx)
+	_connect_player(_room)
+	_room.travel.connect(_go)
+	_room.failed.connect(func(reason):
+		journal.failure = reason
+		journal.open("failed"))
+	_room.completed.connect(_crown)
+	_room.challenge_won.connect(_ribbon)
+	audio.set_zone(("duel" if map==3 and not _room.boss_won else "land")+str(index))
+	var first := not bool(visited & (1<<index))
+	# Visiting an unlocked trial first must not consume the chapter entrance.
+	if map==0: visited |= 1<<index
+	journal.visible = true
+	journal.attach(_room,first and map==0 and not preview)
+	if introduce: journal.open("duel_intro")
+	_write_save()
+
+func _crown() -> void:
+	var index: int = _room.zone
+	wins |= 1<<index
+	_player.patterns = wins
+	if index==0: skill_tree.try_unlock("pierce_weave")
+	if index==1:
+		skill_tree.try_unlock("mend_veil")
+		_player.mend_enabled = true
+	audio.set_zone("land"+str(index))
+	_player.play_gain_anim()
+	_write_save()
+	var room := _room
+	await get_tree().create_timer(0.95,false).timeout
+	if is_instance_valid(room) and room==_room: journal.open("victory")
+
+func _ribbon() -> void:
+	var first: bool = not (trials & (1<<_room.zone))
+	trials |= 1<<_room.zone
+	_player.patterns = wins
+	_player.max_life = 5+int(Book.count(trials)/4)
+	_player.heal(99)
+	_player.play_gain_anim()
+	_write_save()
+	if first and not preview: journal.open("memory")
 
 
 func _on_open_settings() -> void:
@@ -409,7 +538,7 @@ func _connect_player(room: Node) -> void:
 		_combo.reset_combo()
 		skill_tree.reset_sequence()
 		# 受伤立刻存档，避免"掉了血退出后血又满了"
-		_write_save())
+		if not campaign: _write_save())
 
 	_player.attack_segment_done.connect(_on_segment_done)
 
@@ -423,7 +552,7 @@ func _connect_player(room: Node) -> void:
 	# 三层：震屏（力度感）+ 连击加成（正反馈）+ 弹幕变金色飞回去（因果可见）。
 	_player.parried.connect(func(proj: Node) -> void:
 		var cam2 := _find_camera(_player)
-		if cam2 != null:
+		if cam2 != null and cam2.has_method("shake"):
 			cam2.shake(5.0, 0.18)
 		_combo.register_perfect_dodge()
 		# 弹反点爆闪：用一个短命的自绘节点，比开新场景/粒子省事
@@ -461,8 +590,7 @@ func _check_cast() -> void:
 	var facing: int = _player.get("facing")
 	var origin: Vector2 = _player.global_position + Vector2(0, -20)
 	_pierce_fx.fire(origin, facing)
-	# 释放技能也算一次进度，存一下
-	_write_save()
+	if not campaign: _write_save()
 
 
 const PIERCE_COMBO := ["light", "light", "light", "heavy"]

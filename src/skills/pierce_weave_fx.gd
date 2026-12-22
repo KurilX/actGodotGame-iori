@@ -70,7 +70,13 @@ func _deal_damage() -> void:
 		if absf(d.x) > BEAM_LEN:
 			continue
 		# 垂直距离在光束宽度内
-		if absf(d.y) > half_h:
+		# Enemy positions are at the feet. Test the vertical hurtbox interval.
+		var height := 34.0
+		if e is CollisionObject2D:
+			var collider := e.get_node_or_null("CollisionShape2D") as CollisionShape2D
+			if collider and collider.shape:
+				height = collider.shape.get_rect().size.y
+		if d.y < -half_h or d.y-height > half_h:
 			continue
 		_hit_targets.append(e)
 		e.take_hit(DAMAGE, _origin.x)

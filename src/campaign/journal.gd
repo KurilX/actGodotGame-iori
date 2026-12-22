@@ -1,0 +1,364 @@
+extends Control
+## Overlay and controller for the route map, story cards and quick retry.
+const Book := preload("res://src/campaign/book.gd")
+const Cinematic := preload("res://src/campaign/cutscene.gd")
+const NEXT := Rect2(282,239,88,25)
+const SKIP := Rect2(376,239,90,25)
+var reel := Cinematic.new()
+var playing := false
+var pad_armed := -1
+const FontKit := preload("res://src/ui/game_font.gd")
+const INK := Color("#0a1023")
+const PAPER := Color("#fff2d8")
+const GOLD := Color("#ffd189")
+const FADE := Color("#acbdd7")
+const MINT := Color("#92efe3")
+const RED := Color("#ff8b97")
+const PAUSE := Rect2(418,5,56,21)
+var game: Node
+var stage: Node
+var page := ""
+var cursor := 0
+var region := 0
+var fade := 0.0
+var msg := ""
+var msg_t := 0.0
+var lock := 0.0
+var clock := 0.0
+var failure := ""
+var font: Font
+var hint := ""
+var hint_t := 0.0
+var keys := []
+var was_touch := false
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	font = FontKit.get_font()
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+
+func attach(room: Node,start: bool) -> void:
+	stage = room
+	page = ""
+	region = stage.zone
+	playing = false
+	fade = 0.36
+	msg_t = 0
+	stage.message.connect(say)
+	hint = ["收集两枚丝结  ·  金色高台停留进入试炼","击败金印守卫   ·   高处双灯可代破一印","左门可随时离开  ·  失败可重试","蓝弹可挥刀弹反  ·  红弹需闪避"][stage.room]
+	hint_t = 4.2
+	if start: open("story")
+
+func say(label: String,seconds: float) -> void:
+	msg = label
+	msg_t = seconds
+
+func open(mode: String) -> void:
+	if not is_instance_valid(stage): return
+	if page=="":
+		was_touch = game._touch.visible
+		game._touch._release_all()
+		game._touch.visible = false
+		game._panel.set_process_unhandled_input(false)
+	page = mode
+	pad_armed = -1
+	keys.clear()
+	playing = mode in ["story","duel_intro","victory","memory","ending"]
+	game.audio.set_story_playback(playing)
+	if playing:
+		reel.start(mode,stage.zone,game.trials==4095)
+		fade = 0.0
+	game.get_tree().paused = true
+	lock = 0.15
+	cursor = 0
+	region = stage.zone
+	queue_redraw()
+
+func close() -> void:
+	if page!="":
+		game._touch.visible = was_touch
+		game._panel.set_process_unhandled_input(true)
+	page = ""
+	playing = false
+	keys.clear()
+	get_tree().paused = false
+	game.audio.set_story_playback(false)
+	queue_redraw()
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree(): return
+	clock += delta
+	lock = maxf(0,lock-delta)
+	fade = maxf(0,fade-delta)
+	if playing and reel.tick(delta): _finish_reel()
+	if page=="":
+		msg_t = maxf(0,msg_t-delta)
+		hint_t = maxf(0,hint_t-delta)
+	queue_redraw()
+
+func _input(e: InputEvent) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(stage): return
+	if game._panel.visible: return
+	var click: bool = (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed) or (e is InputEventScreenTouch and e.pressed)
+	if playing and e is InputEventJoypadButton:
+		# A/B also map to jump/dash. Hand back control on release, never on press.
+		get_viewport().set_input_as_handled()
+		if lock>0 or not e.button_index in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_START]: return
+		if e.pressed: pad_armed = e.button_index
+		elif pad_armed==e.button_index:
+			pad_armed = -1
+			if e.button_index==JOY_BUTTON_A: _next_shot()
+			else: _finish_reel()
+		return
+	var k := KEY_NONE
+	if e is InputEventKey and e.pressed and not e.echo:
+		k = e.keycode
+	elif e is InputEventJoypadButton and e.pressed:
+		k = {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT}.get(e.button_index,KEY_NONE)
+	if playing:
+		# Consume both press and release before another overlay or the player can act.
+		get_viewport().set_input_as_handled()
+		if lock>0: return
+		if click:
+			var local_pos: Vector2 = make_input_local(e).position
+			if SKIP.has_point(local_pos): _finish_reel()
+			elif NEXT.has_point(local_pos): _next_shot()
+		elif k==KEY_ESCAPE: _finish_reel()
+		elif k in [KEY_ENTER,KEY_RIGHT]: _next_shot()
+		return
+	if page=="":
+		if k in [KEY_F1,KEY_TAB]:
+			open("manual")
+			get_viewport().set_input_as_handled()
+		elif k in [KEY_ESCAPE,KEY_M] or (click and PAUSE.has_point(e.position)):
+			open("route")
+			get_viewport().set_input_as_handled()
+		return
+	if not click and k==KEY_NONE: return
+	get_viewport().set_input_as_handled()
+	if lock>0: return
+	if click:
+		for item in keys:
+			if item[0].has_point(e.position):
+				_select(item[1])
+				return
+		return
+	if k in [KEY_ESCAPE,KEY_M,KEY_TAB,KEY_F1]:
+		if page=="route" and stage.pending: open("failed")
+		elif page=="failed": _select("again")
+		elif page=="ending": _select("menu")
+		elif page=="manual" and not k in [KEY_F1,KEY_TAB]: open("route")
+		else: close()
+		return
+	if page=="route" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
+		region = posmod(region+(-1 if k in [KEY_LEFT,KEY_A] else 1),12)
+		cursor = 1
+		return
+	if keys.is_empty(): return
+	if k in [KEY_UP,KEY_W]: cursor = posmod(cursor-1,keys.size())
+	if k in [KEY_DOWN,KEY_S]: cursor = posmod(cursor+1,keys.size())
+	if k in [KEY_ENTER,KEY_SPACE,KEY_J]: _select(keys[clampi(cursor,0,keys.size()-1)][1])
+
+func _next_shot() -> void:
+	if reel.advance(): _finish_reel()
+	else: lock = 0.16
+	queue_redraw()
+
+func _finish_reel() -> void:
+	if not playing: return
+	playing = false
+	if page=="ending":
+		game.audio.set_story_playback(false)
+		# The cinematic must hand control to an actual choice, not the final portal.
+		keys.clear()
+		cursor = 0
+		lock = 0.18
+	else: close()
+	queue_redraw()
+
+func _select(action: String) -> void:
+	if action=="resume" and stage.pending: action = "again"
+	if action.begins_with("region"):
+		region = int(action.substr(6))
+		cursor = 1
+		return
+	match action:
+		"manual": open("manual")
+		"route": open("route")
+		"resume": close()
+		"menu":
+			close()
+			game._return_to_menu()
+		"again","home","duel","exit","trial":
+			if action in ["home","trial"] and region>0 and not (game.wins & (1<<(region-1))): return
+			if action=="duel" and not (game.wins & (1<<region)): return
+			var where := int(stage.room)
+			var z := int(stage.zone)
+			if action=="home": where = 0
+			if action=="duel": where = 3
+			if action=="trial": where = 2
+			if action=="exit": where = 0
+			if action in ["home","duel","trial"]: z = region
+			close()
+			game._go(z,where,2 if action=="exit" else 0,action=="duel" or (action=="again" and stage.replay))
+		"shake":
+			game.shake_on = not game.shake_on
+			stage.eye.allow_shake = game.shake_on
+		"sound":
+			var id := AudioServer.get_bus_index("BGM")
+			AudioServer.set_bus_mute(id,not AudioServer.is_bus_mute(id))
+
+func _label(s: String,x: float,y: float,size_px := 11,c := PAPER,w := -1.0) -> void:
+	draw_string(font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_CENTER if w>0 else HORIZONTAL_ALIGNMENT_LEFT,w,size_px,c)
+
+func _button(rect: Rect2,s: String,action: String,enabled := true) -> void:
+	var on := enabled and (keys.size()==cursor or rect.has_point(get_local_mouse_position()))
+	draw_rect(rect,Color("#384158") if on else Color("#121f36"))
+	draw_rect(rect,GOLD if on else Color("#374460"),false,1)
+	_label(s,rect.position.x,rect.get_center().y+4,11,GOLD if on else PAPER if enabled else Color("#69728b"),rect.size.x)
+	if enabled: keys.append([rect,action])
+
+func _draw() -> void:
+	if not is_instance_valid(stage): return
+	keys.clear()
+	if playing:
+		_draw_reel()
+		return
+	var p: Node = stage.player
+	var z: Dictionary = stage.region
+	var b: Node = stage.boss if is_instance_valid(stage.boss) else null
+	var battling: bool = b!=null and not stage.boss_won
+	draw_rect(Rect2(6,5,80,23),Color(INK,0.86))
+	for i in p.max_life:
+		var x: int = 14+i*9
+		var c := RED if i<p.get_hearts() else Color("#495171")
+		draw_colored_polygon(PackedVector2Array([Vector2(x-4,14),Vector2(x,9),Vector2(x+4,14),Vector2(x,20)]),c)
+		draw_rect(Rect2(x-1,12,1,2),PAPER)
+	draw_rect(Rect2(11,23,70,2),Color("#344966"))
+	draw_rect(Rect2(11,23,70*clampf(1-p._dash_cd/0.48,0,1),2),MINT)
+	draw_rect(PAUSE,Color(INK,0.9))
+	_label("地图 M",418,19,10,PAPER,56)
+	if battling:
+		draw_rect(Rect2(91,3,321,29),Color(INK,0.89))
+		var callout: String = ("秘技" if b.move=="绝" else b.LABEL.get(b.move,"")) if b.beat==b.Beat.TELL else "破势" if b.beat==b.Beat.STUN else ""
+		_label("%s   /   %s   %s"%[z.boss,["壹","贰","叁"][b.phase-1],callout],91,16,11,GOLD,321)
+		draw_rect(Rect2(100,21,302,5),Color("#623545"))
+		draw_rect(Rect2(100,21,302*b.hp/float(b.max_hp),5),RED)
+		for x in [200,301]: draw_rect(Rect2(x,21,2,5),INK)
+	else:
+		draw_rect(Rect2(91,5,320,21),Color(INK,0.78))
+		_label("%02d  %s · %s"%[stage.zone+1,z.name,z.rooms[stage.room]],98,19,10,stage.light)
+		_label(stage.goal,248,19,10,GOLD,161)
+	if msg_t>0:
+		var w := minf(452,font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x+26)
+		draw_rect(Rect2(240-w/2,37,w,19),Color(INK,0.88))
+		_label(msg,0,50,11,GOLD,480)
+	if stage.zone==0 and stage.room==0 and time_hint():
+		var x: float = p.position.x
+		hint = "A / D 移动   空格跳跃   J 轻击   L 重击   K 闪避" if x<201 else "高台停留进入试炼   ·   沿地面向右走主线" if x<390 else "轻轻重 挑空    重轻 引线    M 查看招式"
+		if game._touch.visible: hint = "左侧移动    右侧跳跃、闪避和轻重攻击" if x<201 else "跳到金色高台停留进入试炼"
+	if hint_t>0 or time_hint():
+		var y := 63 if game._touch.visible else 243
+		draw_rect(Rect2(74,y,332,18),Color(INK,0.82))
+		_label(hint,74,y+13,10,PAPER,332)
+	if page!="":
+		draw_rect(Rect2(0,0,480,270),Color(INK,0.78))
+		match page:
+			"route": _route()
+			"manual": _manual()
+			_: _card()
+	if fade>0: draw_rect(Rect2(0,0,480,270),Color(INK,fade/0.36))
+
+func _draw_reel() -> void:
+	reel.paint(self)
+	_label("针路    /    %02d"%[stage.zone+1],15,14,10,FADE)
+	var n := reel.shots.size()
+	for i in n:
+		var w := 58.0/maxi(1,n)
+		draw_rect(Rect2(407+i*w,9,w-3,2),stage.light if i<=reel.index else FADE)
+	_label(reel.heading(),16,202,15,GOLD)
+	var s := reel.caption()
+	# Workbench-authored lines can be longer than the shipped lines.
+	draw_multiline_string(font,Vector2(16,220),s,HORIZONTAL_ALIGNMENT_LEFT,448,11,2,PAPER)
+	_label("%d / %d"%[reel.index+1,n],16,254,10,FADE)
+	_reel_button(NEXT,"下一幕 Enter/A" if reel.index+1<n else "继续 Enter/A")
+	_reel_button(SKIP,"跳过 Esc/B")
+
+func _reel_button(box: Rect2,label: String) -> void:
+	draw_rect(box,Color("#253044"))
+	draw_rect(box,Color("#526078"),false,1)
+	_label(label,box.position.x,box.position.y+16,10,PAPER,box.size.x)
+
+func time_hint() -> bool:
+	return stage.zone==0 and stage.room==0 and stage.time<31
+
+func _route() -> void:
+	var z := Book.zone(region)
+	var unlocked: bool = region==0 or bool(game.wins & (1<<(region-1)))
+	var done := bool(game.wins & (1<<region))
+	draw_rect(Rect2(16,10,448,250),Color(INK,0.97))
+	_label("针 路    /    %02d  %s"%[region+1,z.name],30,33,15,GOLD)
+	_label("首领  %d / 12     绣片  %d / 12"%[Book.count(game.wins),Book.count(game.trials)],293,32,10,MINT)
+	_button(Rect2(28,227,66,23),"继续","resume")
+	_button(Rect2(98,227,66,23),"回访","home",unlocked)
+	_button(Rect2(168,227,66,23),"试炼","trial",unlocked)
+	_button(Rect2(238,227,66,23),"再战","duel",done)
+	_button(Rect2(308,227,66,23),"招式","manual")
+	_button(Rect2(378,227,72,23),"主菜单","menu")
+	for i in 12:
+		var rect := Rect2(30+i*35,44,32,21)
+		var c := GOLD if region==i else MINT if game.wins&(1<<i) else FADE
+		draw_rect(rect,Color("#223148"))
+		draw_rect(rect,c,false,1)
+		_label("%02d"%(i+1),rect.position.x,59,11,c,32)
+		if game.trials&(1<<i): draw_rect(Rect2(rect.position.x+4,62,24,2),GOLD)
+		keys.append([rect,"region"+str(i)])
+	if unlocked:
+		draw_line(Vector2(79,88),Vector2(397,88),FADE,1)
+		draw_line(Vector2(79,88),Vector2(79,118),FADE,1)
+	for i in 4:
+		var x: int = [29,182,29,335][i]
+		var y := 108 if i==2 else 78
+		var here: bool = stage.zone==region and stage.room==i
+		draw_rect(Rect2(x,y,115,21),Color("#344058") if here else INK)
+		draw_rect(Rect2(x,y,115,21),GOLD if here else FADE,false,1)
+		_label(("在此 · " if here else "试炼 · " if i==2 else "")+z.rooms[i],x,y+15,10,GOLD if here else PAPER,115)
+	_label("支路  /  "+z.trial+"       首领  /  "+z.boss,154,122,11,GOLD)
+	_label(z.intro if unlocked else "击败前一区域的首领，解开此处的线结。",30,149,11)
+	_label(z.memory if game.trials&(1<<region) else "完成当地试炼，收集一片记忆。每四片增加一颗心。",30,169,11,MINT)
+	_label(Book.REWARDS[region] if done else "左右选章    上下选项    确认 Enter",30,207,10,GOLD if done else FADE)
+	_button(Rect2(260,191,90,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
+	_button(Rect2(356,191,94,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
+
+func _manual() -> void:
+	draw_rect(Rect2(22,13,436,244),INK)
+	_label("针 法    /    J 轻击     L 重击     K 闪避",38,39,15,GOLD)
+	_label("已习得 %d / 12"%Book.count(game.wins),341,38,11,MINT)
+	var rows := [["轻 × 4    重 × 3","按住连打，命中后按跳跃可提前收招"],["轻 重","飞梭  ·  踏步斩，快速贴近"],["轻 轻 重   空中轻","挑月接浮绣  ·  挑起敌人，空中追斩"],["空中重","落针  ·  快速下坠，攻击脚下"],["重 轻   /   重 轻 重","引线拉回小怪，再接断经横扫"],["闪避后攻击","穿梭  ·  完美闪避或弹反后改为返照"],["轻 轻 轻 重","贯穿织  ·  击败守夜人后发射贯穿线"],["重 轻 重","补幕  ·  击败菌冠王后，命中回血，冷却 8 秒"]]
+	for i in rows.size():
+		_label(rows[i][0],39,62+i*20,11,MINT)
+		_label(rows[i][1],163,62+i*20,11)
+	_button(Rect2(183,220,114,24),"返回地图","route")
+
+func _card() -> void:
+	var heading: String = failure
+	var line := "从这张地图重新开始，已获得的绣片与能力会保留。"
+	var sub := "也可以回到地图，回访之前的区域。"
+	if page=="ending":
+		var full: bool = game.trials==4095
+		heading = "双针同归" if full else "晨光入城"
+		line = "十二片记忆完整了。她们终于一起回家。" if full else "天亮了。织的掌心，还留着一截温热的红线。"
+		sub = "回访地图，或返回主菜单。" if full else "回访试炼，集齐十二片记忆后再走过最后的门。"
+	draw_rect(Rect2(23,57,434,157),Color(INK,0.97))
+	draw_rect(Rect2(27,61,426,149),Color(stage.light,0.43),false,1)
+	_label(heading,27,93,17,GOLD,426)
+	_label(line,27,121,12,PAPER,426)
+	_label(sub,27,146,10,MINT,426)
+	if page=="failed":
+		_button(Rect2(92,166,93,26),"重试","again")
+		_button(Rect2(192,166,95,26),"地图","route")
+		_button(Rect2(294,166,94,26),"离开试炼" if stage.room==2 else "主菜单","exit" if stage.room==2 else "menu")
+	elif page=="ending":
+		_button(Rect2(128,166,105,26),"回访地图","route")
+		_button(Rect2(247,166,105,26),"主菜单","menu")

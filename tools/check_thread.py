@@ -64,7 +64,7 @@ def main():
     print("ok 12 regions / 48 maps / 12 bosses / 36 mobs / story glyphs",flush=True)
     tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route","music_score"]
     if opt.full:
-        tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim audio_chain".split()
+        tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim ori_motion audio_chain".split()
     with tempfile.TemporaryDirectory(prefix="thread-check-") as d:
         env=os.environ.copy()
         env.update(APPDATA=d,LOCALAPPDATA=d,XDG_DATA_HOME=d,XDG_CONFIG_HOME=d,XDG_CACHE_HOME=d)

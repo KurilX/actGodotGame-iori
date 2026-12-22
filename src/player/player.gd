@@ -103,6 +103,7 @@ var _coyote := 0.0
 var _jump_buffer := 0.0
 var _jump_held := false
 var _jump_cut_done := false
+const LAND_POSE_TIME := 0.08 # Visual sampling shares the existing landing window.
 var _land_timer := 0.0
 var _hurt_timer := 0.0
 var _invuln := 0.0
@@ -287,6 +288,7 @@ func _physics_process(delta: float) -> void:
 	_weave_cd = maxf(0,_weave_cd-delta)
 	_anim.modulate.a = 0.54 if _invuln>0 and int(_invuln*17)%2 else 1.0
 	if state in [State.DEAD, State.HURT]:
+		_sample_pose("defeat" if state == State.DEAD else "hurt", 1.0 - _hurt_timer / HURT_STUN)
 		velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
 		velocity.x = move_toward(velocity.x, 0.0, DECEL_AIR * delta)
 		move_and_slide()
@@ -609,11 +611,12 @@ func play_gain_anim() -> void:
 	不应该阻塞移动/攻击逻辑。如果塞进状态机，玩家在原地看动画时
 	会有"输入没反应"的卡顿感。
 	"""
+	if state in [State.DEAD, State.HURT, State.DASH, State.ATTACK]:
+		return
 	if _anim == null or not _anim.sprite_frames.has_animation("gain"):
 		return
 	_gain_anim_timer = GAIN_ANIM_DUR
-	_anim.play("gain")
-	_anim.frame = 0
+	_sample_pose("gain", 0.0)
 
 
 # ─────────────── 存档接口 ───────────────
@@ -742,6 +745,7 @@ func start_dash() -> void:
 
 
 func _start_dash() -> void:
+	_gain_anim_timer = 0.0
 	_parry_window = 0
 	_perfect = false
 	_dash_queue = 0
@@ -802,13 +806,10 @@ func _tick_timers(delta: float) -> void:
 	# 获得道具动画：独立推进，优先级高于常规动画
 	if _gain_anim_timer > 0.0:
 		_gain_anim_timer = maxf(_gain_anim_timer - delta, 0.0)
-		if _anim and _anim.sprite_frames.has_animation("gain"):
-			var p := 1.0 - _gain_anim_timer / GAIN_ANIM_DUR
-			_anim.pause()
-			_anim.frame = clampi(int(p * 6.0), 0, 5)
-			if _gain_anim_timer <= 0.0:
-				# 结束后恢复常规范式
-				_anim.play("idle")
+		if _gain_anim_timer > 0.0:
+			_sample_pose("gain", 1.0 - _gain_anim_timer / GAIN_ANIM_DUR)
+		else:
+			_current_anim = "" # Let the real locomotion state resume, including a held run.
 
 	_parry_window = maxf(_parry_window - delta, 0.0)
 
@@ -881,7 +882,7 @@ func _sync_animation() -> void:
 			_anim.frame = clampi(3+int(velocity.y/125),3,5)
 			_anim.pause()
 		State.LAND:
-			_play_anim("land")
+			_sample_pose("land", 1.0 - _land_timer / LAND_POSE_TIME)
 		_:
 			_play_anim("idle")
 
@@ -947,8 +948,19 @@ func _animate_heavy(progress: float) -> void:
 	_anim.frame = f
 
 
+# Drive short, non-looping poses by the existing gameplay clock rather than
+# their default playback rate. Physics, input buffering and hit windows stay independent.
+func _sample_pose(clip: String, progress: float) -> void:
+	_play_anim(clip)
+	if _anim.animation != clip:
+		return
+	var count := _anim.sprite_frames.get_frame_count(clip)
+	_anim.pause()
+	_anim.frame = clampi(int(clampf(progress, 0.0, 1.0) * count), 0, count - 1)
+
+
 func _play_anim(name: String) -> void:
-	if _current_anim == name:
+	if _current_anim == name and _anim.animation == name:
 		return
 	_current_anim = name
 	if not _anim.sprite_frames.has_animation(name):
@@ -957,7 +969,7 @@ func _play_anim(name: String) -> void:
 
 
 func _on_landed() -> void:
-	_land_timer = 0.08
+	_land_timer = LAND_POSE_TIME
 	state = State.LAND
 
 
@@ -982,6 +994,8 @@ func take_damage(amount: int, from_x: float) -> void:
 	damaged.emit(amount)
 	_hurt_timer = HURT_STUN
 	state = State.HURT
+	_gain_anim_timer = 0.0
+	_sample_pose("hurt", 0.0)
 
 	# 受击音效
 	var audio := get_tree().root.find_child("AudioMgr", true, false)
@@ -997,6 +1011,7 @@ func take_damage(amount: int, from_x: float) -> void:
 	if _hearts <= 0:
 		_hearts = 0
 		state = State.DEAD
+		_sample_pose("defeat", 0.0)
 
 
 func try_perfect_dodge() -> bool:

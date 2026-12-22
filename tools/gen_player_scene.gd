@@ -11,18 +11,20 @@ func _init() -> void:
 	var anims := [
 		{"name": "idle", "prefix": "ori_idle", "count": 8, "loop": true, "fps": 8.0},
 		{"name": "run", "prefix": "ori_run", "count": 8, "loop": true, "fps": 12.0},
-		{"name": "jump", "prefix": "ori_jump", "count": 3, "loop": false, "fps": 8.0},
+		{"name": "jump", "prefix": "ori_jump", "count": 6, "loop": false, "fps": 8.0},
 		{"name": "land", "prefix": "ori_land", "count": 6, "loop": false, "fps": 0.0},
 		{"name": "atk1", "prefix": "ori_atk1", "count": 6, "loop": false, "fps": 0.0},
 		{"name": "atk2", "prefix": "ori_atk2", "count": 6, "loop": false, "fps": 0.0},
 		{"name": "atk3", "prefix": "ori_atk3", "count": 6, "loop": false, "fps": 0.0},
 		{"name": "atk4", "prefix": "ori_atk4", "count": 6, "loop": false, "fps": 0.0},
-{"name": "dash", "prefix": "ori_dash", "count": 3, "loop": false, "fps": 0.0},
+{"name": "dash", "prefix": "ori_dash", "count": 4, "loop": false, "fps": 0.0},
 		{"name": "heavy1", "prefix": "ori_heavy1", "count": 8, "loop": false, "fps": 0.0},
 		{"name": "heavy2", "prefix": "ori_heavy2", "count": 8, "loop": false, "fps": 0.0},
 {"name": "heavy3", "prefix": "ori_heavy3", "count": 8, "loop": false, "fps": 0.0},
 		# 获得道具动画：抬手接住（6 帧，非循环）
 		{"name": "gain", "prefix": "ori_gain", "count": 6, "loop": false, "fps": 0.0},
+		{"name": "hurt", "prefix": "ori_hurt", "count": 4, "loop": false, "fps": 0.0},
+		{"name": "defeat", "prefix": "ori_defeat", "count": 5, "loop": false, "fps": 0.0},
 	]
 
 	# 收集所有帧，生成 ext_resource 与 SpriteFrames
@@ -47,7 +49,7 @@ func _init() -> void:
 		frame_map[a["name"]] = frames
 
 	# 计算 load_steps = ext 数 + 2 个 sub_resource + 1
-	var load_steps := eid + 3
+	var load_steps := ext.size() + 7
 
 	lines.append('[gd_scene load_steps=%d format=3 uid="uid://bqorip1ayer00"]' % load_steps)
 	lines.append("")
@@ -96,6 +98,7 @@ func _init() -> void:
 	lines.append('[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="Visual"]')
 	lines.append("texture_filter = 1")
 	lines.append("position = Vector2(0, -40)")
+	lines.append("scale = Vector2(0.266667, 0.266667)")
 	lines.append('sprite_frames = SubResource("SpriteFrames_ori")')
 	lines.append('animation = &"idle"')
 	lines.append('autoplay = "idle"')

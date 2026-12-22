@@ -1,4 +1,4 @@
-[gd_scene load_steps=87 format=3 uid="uid://bqorip1ayer00"]
+[gd_scene load_steps=102 format=3 uid="uid://bqorip1ayer00"]
 
 [ext_resource type="Script" path="res://src/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://src/player/shadow.gd" id="17_shadow"]
@@ -85,6 +85,19 @@
 [ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_gain_3.png" id="t81"]
 [ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_gain_4.png" id="t82"]
 [ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_gain_5.png" id="t83"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_jump_3.png" id="t84"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_jump_4.png" id="t85"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_jump_5.png" id="t86"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_dash_3.png" id="t87"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_hurt_0.png" id="t88"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_hurt_1.png" id="t89"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_hurt_2.png" id="t90"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_hurt_3.png" id="t91"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_defeat_0.png" id="t92"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_defeat_1.png" id="t93"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_defeat_2.png" id="t94"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_defeat_3.png" id="t95"]
+[ext_resource type="Texture2D" path="res://art/characters/ori/frames/ori_defeat_4.png" id="t96"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
 size = Vector2(24, 40)
@@ -162,6 +175,15 @@ animations = [
 }, {
 "duration": 1.0,
 "texture": ExtResource("t20")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t84")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t85")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t86")
 }],
 "loop": false,
 "name": &"jump",
@@ -291,6 +313,9 @@ animations = [
 }, {
 "duration": 1.0,
 "texture": ExtResource("t53")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t87")
 }],
 "loop": false,
 "name": &"dash",
@@ -404,6 +429,43 @@ animations = [
 }],
 "loop": false,
 "name": &"gain",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("t88")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t89")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t90")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t91")
+}],
+"loop": false,
+"name": &"hurt",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("t92")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t93")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t94")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t95")
+}, {
+"duration": 1.0,
+"texture": ExtResource("t96")
+}],
+"loop": false,
+"name": &"defeat",
 "speed": 1.0
 }
 ]

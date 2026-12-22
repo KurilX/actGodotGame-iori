@@ -13,6 +13,9 @@
 extends Node
 
 const SFX := {
+    "foe_armor_tell": "res://assets/audio/heavy_armor/boss_tell.wav",
+    "foe_armor_land": "res://assets/audio/heavy_armor/boss_land.wav",
+    "silk_step": "res://assets/audio/sfx/sfx_parry.wav",
     "foe_chime": "res://assets/audio/thread/foe_chime.wav",
     "foe_draw": "res://assets/audio/thread/foe_draw.wav",
     "foe_rush": "res://assets/audio/thread/foe_rush.wav",
@@ -21,18 +24,18 @@ const SFX := {
     "foe_ground": "res://assets/audio/thread/foe_ground.wav",
     "foe_weave": "res://assets/audio/thread/foe_weave.wav",
     "foe_arc": "res://assets/audio/thread/foe_arc.wav",
-    "needle": "res://assets/audio/thread/hit_stitch.wav",
-    "hammer": "res://assets/audio/thread/hit_weft.wav",
+    "needle": "res://assets/audio/heavy_armor/hit_light.wav",
+    "hammer": "res://assets/audio/heavy_armor/hit_heavy.wav",
     "fracture": "res://assets/audio/thread/hit_unravel.wav",
     "foot": "res://assets/audio/thread/foot.wav",
-    "swing_light": "res://assets/audio/thread/silk_light.wav",
-    "swing_heavy": "res://assets/audio/thread/silk_heavy.wav",
+    "swing_light": "res://assets/audio/heavy_armor/swing_light.wav",
+    "swing_heavy": "res://assets/audio/heavy_armor/swing_heavy.wav",
     "dash": "res://assets/audio/thread/silk_dash.wav",
-    "hurt_player": "res://assets/audio/sfx/sfx_hurt_player.wav",
+    "hurt_player": "res://assets/audio/heavy_armor/hurt_player.wav",
     "enemy_hurt": "res://assets/audio/sfx/sfx_enemy_hurt.wav",
     "enemy_die": "res://assets/audio/sfx/sfx_enemy_die.wav",
     "pickup": "res://assets/audio/sfx/sfx_pickup.wav",
-    "parry": "res://assets/audio/sfx/sfx_parry.wav",
+    "parry": "res://assets/audio/heavy_armor/parry.wav",
 }
 
 const Score := preload("res://src/systems/music_score.gd")

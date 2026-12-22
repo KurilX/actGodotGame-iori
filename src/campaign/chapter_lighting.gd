@@ -72,6 +72,7 @@ func install(stage, mode: int) -> void:
 		relief.set_shader_parameter("shell_high",Color(profile[3]))
 		relief.set_shader_parameter("glazing",Color(profile[4]))
 		relief.set_shader_parameter("relief_scale",[1.0,.90,1.14,1.60][i])
+		relief.set_shader_parameter("authored_ink",1.0)
 		creature.append(relief)
 	source_tints.assign([actor,scenery])
 	source_tints.append_array(creature)

@@ -1,15 +1,17 @@
 extends CharacterBody2D
-## A score is a string of actions. Each action locks its aim before impact.
+## Combat reads an authored graph at move boundaries; actions lock aim before impact.
 ## Chains can only switch phase during recovery, never in the middle of a tell.
 const Book := preload("res://src/campaign/book.gd")
 const Shot := preload("res://src/enemies/projectile.gd")
 const Sparks := preload("res://src/campaign/sparks.gd")
-enum Beat { STALK, TELL, STRIKE, REST, STUN }
+const Score := preload("res://src/campaign/foe_score.gd")
+const Gesture := preload("res://src/campaign/foe_gesture.gd")
+enum Beat { STALK, TELL, STRIKE, REST, STUN, LINK }
 signal died(foe: Node)
 signal boss_died
 signal skill_started(move: String)
 const Signature := preload("res://src/campaign/signature.gd")
-const LABEL := {"突":"穿阵","扫":"横斩","波":"地波","闪":"背袭","震":"裂地","种":"荆种","跃":"坠击","扇":"扇射","环":"星环","雨":"落雨","吸":"牵引"}
+const LABEL := {"突":"穿阵","扫":"横斩","波":"地波","闪":"背袭","震":"裂地","种":"荆种","跃":"坠击","扇":"扇射","环":"星环","雨":"落雨","吸":"牵引","咬":"咬","rake":"回身扫","vault":"弧跃","brace":"守势突进","glide":"低空掠袭"}
 const SECOND := ["咬","追","扫","跃","扇","夹","刺","波","突","追","雨","闪"]
 var level: Node2D
 var player: CharacterBody2D
@@ -19,7 +21,12 @@ var zone: int
 var title: String
 var boss := false
 var phase := 1
-var _last_phase := 0
+var score := Score.new()
+var gesture: Node2D
+var motion_frames := {}
+var outcome := "miss"
+var held_marks: Array[Node2D] = []
+var cue_after := 0.0
 var hp := 1
 var max_hp := 1
 var body: Sprite2D
@@ -36,6 +43,7 @@ var flash := 0.0
 var cooldown := 0.0
 var frozen := 0.0
 var target: Vector2
+var landing: Vector2
 var wind := 0.0
 var length := 0.0
 var struck := false
@@ -74,6 +82,14 @@ func _ready() -> void:
 	body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	body.position.y = -body.texture.get_height()/2.0
 	add_child(body)
+	for key in ["coil","follow","recover"]:
+		var path := "res://art/thread/foe_motion/z%02d_r%d_%s.png"%[zone,role,key]
+		if ResourceLoader.exists(path): motion_frames[key] = load(path)
+	gesture = Gesture.new()
+	gesture.z_index = 1
+	gesture.use_parent_material = false
+	add_child(gesture)
+	if boss: score.bind(zone,region.chains)
 	var shape := CollisionShape2D.new()
 	var box := RectangleShape2D.new()
 	hit_height = body.texture.get_height()*0.89
@@ -100,6 +116,7 @@ func take_hit(damage: int, from_x: float) -> void:
 	frozen = 0.052 if damage>=4 else 0.025
 	if hp<=0:
 		if level.eye.allow_shake: Sparks.burst(level,position-Vector2(0,hit_height/2),glow,1.55 if boss else .7)
+		_clear_marks()
 		level.sound("enemy_die")
 		died.emit(self)
 		if boss: boss_died.emit()
@@ -111,7 +128,7 @@ func take_hit(damage: int, from_x: float) -> void:
 			shift = true
 			timer = 0.22
 			beat = Beat.REST
-			sequence = ""
+			_cancel_chain()
 			cooldown = 0
 			armor = 0
 			velocity.x = signf(position.x-from_x)*156
@@ -120,10 +137,11 @@ func take_hit(damage: int, from_x: float) -> void:
 			armor = 0
 			beat = Beat.STUN
 			timer = 0.67
-			sequence = ""
+			_cancel_chain()
 			level.feedback.armor_break(self)
 			level.notice("破势   ·   追击",0.65)
 	elif not braced and (beat!=Beat.STRIKE or damage>=4):
+		_cancel_chain()
 		velocity.x += signf(position.x-from_x)*(75 if damage<4 else 124)
 		beat = Beat.STUN
 		timer = 0.14 if damage<4 else 0.32
@@ -166,11 +184,12 @@ func _physics_process(dt: float) -> void:
 					velocity.x = -facing*speed
 		Beat.TELL:
 			velocity.x = 0
-			if move=="吸":
-				player.velocity.x += signf(-dx)*1300*dt
 			if timer<=0: _fire()
 		Beat.STRIKE:
 			_strike(dt)
+		Beat.LINK:
+			velocity.x = move_toward(velocity.x,0,710*dt)
+			if timer<=0: _next()
 		Beat.STUN,Beat.REST:
 			velocity.x = move_toward(velocity.x,0,620*dt)
 			if timer<=0:
@@ -196,6 +215,8 @@ func _physics_process(dt: float) -> void:
 	body.flip_h = facing>0
 	body.position.y = -body.texture.get_height()*0.5+roundf(sin(time*3.6)*1.3)
 	body.position.x = -facing*4 if beat==Beat.TELL else facing*5 if beat==Beat.STRIKE else 0
+	Gesture.pose(self)
+	gesture.queue_redraw()
 	queue_redraw()
 
 func _begin_chain() -> void:
@@ -207,49 +228,89 @@ func _begin_chain() -> void:
 			shift = false
 			break_cd = 2.35
 			level.eye.shake(3,0.21)
-			Sparks.burst(level,position-Vector2(0,46),glow,2.5)
-		sequence = region.chains[phase-1]
-		if cycle%2==0: sequence = sequence.substr(1)+sequence[0]
-		if phase>=2 and cycle%3==0: sequence = "闪"+sequence
-		if phase>1 and (phase==3 or cycle%2==0 or phase!=_last_phase):
-			sequence = "绝"+sequence
-		_last_phase = phase
+			if level.eye.allow_shake: Sparks.burst(level,position-Vector2(0,46),glow,2.5)
+		_start_move(score.begin(phase,cycle,time,absf(player.position.x-position.x),_airborne()))
 	else:
-		sequence = region.ai[role]
-		if cycle%2==0 and role!=1: sequence = SECOND[zone]
-		if role==2 and zone>=5: sequence += "扫"
-	_next()
+		var dx := absf(player.position.x-position.x)
+		sequence = ""
+		# Teach the native action first. Every third turn exposes an anatomy-
+		# specific alternate, not merely a faster copy of the same hit.
+		var opening: String = region.ai[role]
+		if cycle%3==0:
+			opening = ["vault","glide","brace"][role]
+		elif cycle%3==2 and role==0:
+			opening = SECOND[zone] if dx>46 else "rake"
+		elif cycle%3==2 and role==1:
+			opening = "追" if dx>100 else "扇"
+		elif cycle%3==2 and role==2 and zone>=4:
+			sequence = "扫"
+		_start_move(opening)
+
+func _airborne() -> bool:
+	return player.position.y < position.y-32.0
+
+func _clear_marks() -> void:
+	for mark in held_marks:
+		if is_instance_valid(mark): mark.queue_free()
+	held_marks.clear()
+
+func _cancel_chain() -> void:
+	score.cancel()
+	sequence = ""
+	_clear_marks()
 
 func _next() -> void:
-	if sequence.is_empty():
+	var action := ""
+	if boss:
+		action = score.advance(time,absf(player.position.x-position.x),_airborne(),outcome)
+	elif not sequence.is_empty():
+		action = sequence[0]
+		sequence = sequence.substr(1)
+	if action.is_empty():
 		beat = Beat.REST
 		timer = 1.02-0.10*phase if boss else 0.86
 		return
-	move = sequence[0]
-	sequence = sequence.substr(1)
+	_start_move(action)
+
+func _start_move(action: String) -> void:
+	move = action
+	outcome = "miss"
 	beat = Beat.TELL
 	target = player.position
-	if boss and absf(target.x-position.x)>172 and move=="扫": move = "突"
 	if move=="闪":
-		Sparks.burst(level,position-Vector2(0,35),glow)
+		if level.eye.allow_shake: Sparks.burst(level,position-Vector2(0,35),glow)
 		position.x = clampf(target.x+signf(target.x-position.x)*(68 if boss else 36),36,level.width-36)
 		position.y = level.ground(position.x,target.y)
 	facing = 1 if target.x>=position.x else -1
 	wind = (0.55-phase*0.055 if boss else 0.52)-zone*0.006
 	if move in ["震","雨","吸","爆","跃"]: wind += 0.18
+	if move in ["brace","vault","glide"]: wind += 0.10
+	wind = maxf(wind,0.42 if boss else 0.46)
 	if move=="绝":
 		wind = 0.79
 		level.notice(Signature.NAMES[zone]+"    ·    "+("终式" if phase==3 else "变招"),0.86)
 	timer = wind
 	reach = 86 if boss else 42
 	if move=="夹": reach = 62
+	if move=="rake": reach = 64 if boss else 38
+	if move=="brace": reach = 72 if boss else 48
 	if move in ["震","爆","刺"]: reach = 74 if boss else 48
 	dash_len = clampf(absf(target.x-position.x)+38,60,224 if boss else 147)
+	landing = target
+	if move in ["跃","vault"]:
+		var travel := 166.4 if move=="跃" else 84.13
+		landing.x = clampf(position.x+clampf(target.x-position.x,-travel,travel),22,level.width-22)
+		landing.y = level.ground(landing.x,position.y)
+	if move=="glide": dash_len = minf(dash_len,116 if boss else 80)
 	if move in ["种","雨"]:
 		var n := 3 if boss else 1
 		for j in n:
 			var x := clampf(target.x+(j-int(n/2))*68,18,level.width-18)
-			level.danger(self,x,35 if move=="种" else 24,46 if move=="种" else 195,wind+j*0.15)
+			var mark: Node2D = level.danger(self,x,35 if move=="种" else 24,46 if move=="种" else 195,wind+j*0.15)
+			mark.held = true
+			held_marks.append(mark)
+	if boss:
+		level.sound("foe_chime" if move=="绝" else "foe_draw",-11 if move=="绝" else -14)
 	skill_started.emit(move)
 
 func _shoot(angle: float, red := false, floor_shot := false) -> void:
@@ -262,11 +323,30 @@ func _shoot(angle: float, red := false, floor_shot := false) -> void:
 func _fire() -> void:
 	beat = Beat.STRIKE
 	struck = false
+	for mark in held_marks:
+		if is_instance_valid(mark):
+			mark.age = wind
+			mark.held = false
+	held_marks.clear()
 	length = 0.20
 	match move:
 		"绝":
 			Signature.cast(self)
 			length = 0.52
+		"rake":
+			length = 0.25
+			velocity.x = facing*(95 if boss else 78)
+		"brace":
+			length = 0.25
+			velocity.x = facing*(117 if boss else 80)
+		"glide":
+			length = 0.40
+			velocity.x = facing*dash_len/length
+			velocity.y = clampf((target.y-position.y-24)/length-192,-225,42)
+		"vault":
+			length = 0.47
+			velocity.y = -245
+			velocity.x = clampf((target.x-position.x)/length,-179,179)
 		"突","滚","俯":
 			length = 0.31
 			velocity.x = facing*dash_len/length
@@ -290,7 +370,7 @@ func _fire() -> void:
 		"吸":
 			_shoot(0)
 		"震","爆","刺":
-			Sparks.burst(level,position,glow,2)
+			if level.eye.allow_shake: Sparks.burst(level,position,glow,2)
 			level.eye.shake(2.4,0.16)
 		"种","雨": pass
 		"夹":
@@ -305,26 +385,37 @@ func _fire() -> void:
 		_:
 			velocity.x = facing*47
 	timer = length
-	if boss: level.sound("swing_heavy" if move in ["扫","震","跃"] else "swing_light",-7)
+	# Per foe and shared pool bounds: ambient foes never drown a boss warning.
+	if boss or (absf(player.position.x-position.x)<170 and time>=cue_after):
+		cue_after = time+1.20
+		level.sound("foe_"+Gesture.family(move),-5 if boss else -13)
 
 func _area() -> Rect2:
-	if move in ["跃","突","滚","俯"]:
+	if move in ["跃","突","滚","俯","glide","vault"]:
 		return Rect2(position-Vector2(26,43),Vector2(52,45))
 	if move in ["震","爆","刺"]:
 		return Rect2(position-Vector2(reach,34),Vector2(reach*2,36))
 	return Rect2(position+Vector2(-reach if facing<0 else 0,-47 if boss else -33),Vector2(reach,47 if boss else 33))
 
 func _melee() -> bool:
-	return move in ["突","滚","俯","跃","震","爆","刺","闪","扫","夹","咬","扛"]
+	return move in ["突","滚","俯","跃","震","爆","刺","闪","扫","夹","咬","扛","rake","brace","vault","glide"]
 
-func _strike(_dt: float) -> void:
+func _strike(dt: float) -> void:
+	if move=="吸": player.velocity.x += signf(position.x-player.position.x)*850*dt
 	if not struck and _melee() and _area().intersects(Rect2(player.position-Vector2(10,38),Vector2(20,38))):
 		struck = true
-		if not player.try_perfect_dodge():
+		if player.try_perfect_dodge():
+			outcome = "evaded"
+		else:
+			var before: int = player.get_hearts()
 			player.take_damage(2 if boss and move=="震" else 1,position.x)
+			outcome = "touched" if player.get_hearts()<before else "evaded"
 	if timer<=0:
 		velocity.x = 0
-		_next()
+		# Dead space before the next telegraph; a dodge/whiff cannot cause
+		# an instant damaging branch. Actual aim is frozen in _start_move.
+		beat = Beat.LINK
+		timer = (0.18 if boss else 0.20) if outcome!="miss" else 0.27
 
 func _draw() -> void:
 	if not body: return
@@ -342,14 +433,24 @@ func _draw() -> void:
 		var c := Vector2(0,-hit_height-7)
 		draw_arc(c,6,0,TAU,14,Color("#341632"),3)
 		draw_arc(c,6,-PI/2,TAU*k-PI/2,16,Color("#ffdd84"),2)
-		if move in ["突","滚","俯"]:
+		if move in ["突","滚","俯","glide"]:
 			draw_dashed_line(Vector2(0,-10),Vector2(facing*dash_len,-10),Color("#ff7794"),2,5)
-		elif move=="跃":
-			draw_arc(target-position,26,PI,TAU,18,Color("#ff7794"),2)
+		elif move in ["跃","vault"]:
+			var delta_x := landing.x-position.x
+			var prev := Vector2(0,-22)
+			var duration := 0.47 if move=="vault" else 0.52
+			var up := -245.0 if move=="vault" else -305.0
+			for seg in range(1,9):
+				var u := seg/8.0
+				var sec := duration*u
+				var here := Vector2(delta_x*u,-22+up*sec+600.0*sec*sec).round()
+				if seg%2==1: draw_line(prev,here,Color("#ff7794"),1)
+				prev = here
+			draw_arc(landing-position,26,PI,TAU,18,Color("#ff7794"),2)
 		elif move=="绝":
 			draw_arc(Vector2(0,-50),37+11*k,-TAU*k,TAU*k,32,glow,2)
 			for i in 6:
-				var v := Vector2(0,-50)+Vector2.from_angle(time*3+i*TAU/6)*42
+				var v := Vector2(0,-50)+Vector2.from_angle((time*3 if level.eye.allow_shake else 0.0)+i*TAU/6)*42
 				draw_rect(Rect2(v.round(),Vector2(4,4)),Color("#fff5b1"))
 		elif _melee():
 			var rect := _area()
@@ -359,7 +460,22 @@ func _draw() -> void:
 		else:
 			draw_circle(Vector2(0,-hit_height*0.58),4+k*6,Color(glow,0.75))
 	elif beat==Beat.STRIKE and _melee():
-		var c := Vector2(0,-24)
-		var a := (0.0 if facing>0 else PI)+facing*(0.85-1.7*timer/length)
-		for i in 3:
-			draw_arc(c,reach*(0.75+i*0.08),a-0.82,a+0.82,20,Color(glow,0.35+i*0.3),2)
+		# Keep the stroke inside the *actual* moving damage box. A short air
+		# tackle must not display the same 86-pixel swing as a long sweep.
+		var rect := _area()
+		rect.position -= position
+		var mid := rect.get_center()
+		var edge := rect.end.x-2 if facing>0 else rect.position.x+2
+		var near_x := rect.position.x+3 if facing>0 else rect.end.x-3
+		var pulse := clampf(timer/maxf(0.01,length),0,1)
+		var light := Color(glow,0.65+0.28*pulse)
+		match Gesture.family(move):
+			"rush":
+				for j in [0.30,0.64]: draw_line(Vector2(near_x,rect.position.y+rect.size.y*j),Vector2(edge,mid.y),light,2)
+			"vault":
+				draw_polyline(PackedVector2Array([Vector2(mid.x-facing*9,mid.y-3),Vector2(mid.x,rect.end.y-4),Vector2(mid.x+facing*9,mid.y-3)]),light,2)
+			"weight":
+				draw_line(Vector2(near_x,rect.end.y-3),Vector2(edge,rect.end.y-3),light,2)
+				draw_line(Vector2(edge,rect.end.y-3),Vector2(edge,rect.end.y-12),light,2)
+			_:
+				draw_polyline(PackedVector2Array([Vector2(near_x,rect.position.y+4),Vector2(mid.x,rect.position.y+7),Vector2(edge,mid.y),Vector2(edge-facing*5,rect.end.y-2)]),light,2)

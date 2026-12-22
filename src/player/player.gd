@@ -11,7 +11,7 @@ extends CharacterBody2D
 
 # ── 手感数值（游戏像素/秒，v0.4 定稿，勿随意改） ──
 const RUN_SPEED := 144.0          # 跑速
-const ACCEL := 1700.0             # 加速度 → 约 0.107s 到满速
+const ACCEL := 1350.0             # 加速度 → 约 0.107s 到满速
 const DECEL_GROUND := 1650.0      # 地面松手减速度（响应优先于物理真实）
 const DECEL_AIR := 900.0          # 空中减速稍缓，保留一点惯性
 const GRAVITY := 1350.0           # 重力
@@ -78,13 +78,13 @@ const DASH_SPEED := 300.0
 const DASH_DURATION := 0.20
 const DASH_COOLDOWN := 0.28
 const DASH_INVULN := 0.16         # 无敌帧比位移短，落地后恢复可被打
-const DASH_FRAMES := 4
+const DASH_FRAMES := 3
 const PERFECT_WINDOW := 0.12      # 受击前这段时间内闪避 = 完美闪避
 const BULLET_TIME_SCALE := 0.35   # 子弹时间倍率
 const BULLET_TIME_DUR := 0.60
 
 # ── 受击 ──
-const HURT_STUN := 0.28           # 受击硬直
+const HURT_STUN := 0.45           # 受击硬直
 # v2（用户实测：0.90s 硬直"等太久"，硬直结束前 INVULN 也在倒计时，
 # 恢复行动瞬间就可能吃第二下）。动作游戏惯例：玩家硬直应明显短于
 # 受击无敌，让玩家恢复行动时还保有保护窗口。
@@ -193,61 +193,6 @@ const SLASH_FX := [
 ]
 
 var _current_anim := ""
-signal technique(label: String)
-var move_name := ""
-var _strike := {}
-var _riposte := 0.0
-var _dash_cut := 0.0
-var _dash_queue := 0.0
-var _followup := ""
-var _perfect := false
-var _swing_fired := false
-var _air_hits := 0
-var _weave_cd := 0.0
-var mend_enabled := false
-var max_life := MAX_HEARTS
-const SilkBridge := preload("res://src/campaign/bridge.gd")
-var habitat := -1
-var patterns := 0
-var _air_stitch := true
-var _air_wind := true
-var _plunging := false
-signal stitch_step(at: Vector2)
-signal pulse(at: Vector2, radius: float, damage: int)
-func learned(index: int) -> bool:
-	return bool(patterns & (1<<index))
-
-var _echo_t := 0.0
-var _last_end := -10.0
-
-func _ghost() -> void:
-	var echo := Sprite2D.new()
-	echo.texture = _anim.sprite_frames.get_frame_texture(_anim.animation,_anim.frame)
-	echo.flip_h = _anim.flip_h
-	echo.scale = _anim.scale
-	echo.position = position + _anim.position
-	echo.z_index = -1
-	echo.modulate = Color(0.45,0.94,1.0,0.48)
-	get_parent().add_child(echo)
-	var tween := echo.create_tween()
-	tween.tween_property(echo,"modulate:a",0.0,0.15)
-	tween.tween_callback(echo.queue_free)
-
-func _queue_inputs() -> void:
-	# Preserve the second tap if it arrives before the first cancel window.
-	for key in ["attack","heavy"]:
-		if Input.is_action_just_pressed(key):
-			if _combo_buffer or _heavy_buffer:
-				_followup = key
-			else:
-				_combo_buffer = key=="attack"
-				_heavy_buffer = key=="heavy"
-	if Input.is_action_just_pressed("dash"):
-		_dash_queue = 0.11
-	if Input.is_action_just_pressed("jump"):
-		_jump_buffer = JUMP_BUFFER
-	_jump_held = Input.is_action_pressed("jump")
-
 
 
 func _ready() -> void:
@@ -262,8 +207,6 @@ func _ready() -> void:
 	_hitbox.hit_landed.connect(_on_hit_landed)
 	# 弹反信号转发到玩家层，供 UI 与连击条使用
 	_hitbox.parried.connect(func(proj: Node) -> void:
-		_riposte = 1.0 if learned(10) else 0.65
-		if learned(4): proj._reflected_damage = proj.damage*4
 		parried.emit(proj))
 
 	# 初始化连段链：把各链的上限与接段窗口注入
@@ -276,52 +219,72 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if state != State.DEAD and (state != State.HURT or _hurt_timer < 0.1):
-		_queue_inputs()
-	if _hitstop > 0.0:
-		_tick_hitstop(delta)
-		return
 	_tick_timers(delta)
-	_riposte = maxf(0,_riposte-delta)
-	_dash_cut = maxf(0,_dash_cut-delta)
-	_weave_cd = maxf(0,_weave_cd-delta)
-	_anim.modulate.a = 0.54 if _invuln>0 and int(_invuln*17)%2 else 1.0
-	if state in [State.DEAD, State.HURT]:
+
+	if state == State.DEAD:
+		velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
+		move_and_slide()
+		return
+
+	if state == State.HURT:
 		velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
 		velocity.x = move_toward(velocity.x, 0.0, DECEL_AIR * delta)
 		move_and_slide()
 		return
-	if _dash_queue>0 and _dash_cd<=0:
-		_start_dash()
-		var audio := get_tree().root.find_child("AudioMgr",true,false)
-		if audio: audio.play_sfx("dash",-5)
-	_dash_queue = maxf(0,_dash_queue-delta)
+
 	if state == State.DASH:
 		_update_dash(delta)
-		_echo_t -= delta
-		if _echo_t<=0:
-			_echo_t = 0.035
-			_ghost()
 		move_and_slide()
 		return
-	var landed := not is_on_floor() and velocity.y > 80
+
+	_handle_input(delta)
 	if state == State.ATTACK:
 		_update_attack(delta)
 	else:
 		_handle_jump(delta)
 		_handle_horizontal(delta)
 	_apply_gravity(delta)
+
 	move_and_slide()
-	if is_on_floor():
-		_air_hits = 0
-		if _plunging and learned(5): pulse.emit(position,66.0,3)
-		_plunging = false
-		if not get_last_slide_collision() or not get_last_slide_collision().get_collider() is SilkBridge:
-			_air_stitch = true
-			_air_wind = true
-		if landed and state != State.ATTACK:
-			_on_landed()
 	_update_state()
+
+
+# ────────────────────────────── 输入 ──────────────────────────────
+
+func _handle_input(_delta: float) -> void:
+	# 轻攻击输入：**just_pressed 置缓存**（一次点按 = 恰好一段）。
+	#
+	# ## 为什么不能用 is_action_pressed（v2 修复的 bug）
+	#
+	# 旧版用 is_action_pressed：物理 120Hz 下一次点按持续 2~4 帧，
+	# 每帧都把 _combo_buffer 置 true。第 1 帧消费出段 1 后，
+	# 攻击进行中 buffer 又被置回 true → 段 1 取消窗口（385 行）消费
+	# buffer 接段 2 → **点一下 J 打出两段**（用户实测）。
+	#
+	# 「按住连打」的手感不受影响：段 1 进行中玩家仍按着键，
+	# 取消窗口处（385 行改为实时读 is_action_pressed）自然接段 2——
+	# 连打的判定挪到了「消费时键还按着」，而不是「置位时键按着」。
+	#
+	# 重攻击同理（旧版同款 bug，一起修）。
+	if Input.is_action_just_pressed("attack"):
+		_combo_buffer = true
+
+	if Input.is_action_just_pressed("heavy"):
+		_heavy_buffer = true
+
+	# 闪避优先于一切（除了受击/死亡）
+	if Input.is_action_just_pressed("dash") and _dash_cd <= 0.0:
+		_start_dash()
+		var audio := get_tree().root.find_child("AudioMgr", true, false)
+		if audio != null:
+			audio.play_sfx("dash", -6.0)
+
+	if Input.is_action_just_pressed("jump"):
+		_jump_buffer = JUMP_BUFFER
+		_jump_held = true
+		_jump_cut_done = false
+	elif not Input.is_action_pressed("jump"):
+		_jump_held = false
 
 
 func _handle_horizontal(delta: float) -> void:
@@ -333,21 +296,14 @@ func _handle_horizontal(delta: float) -> void:
 		# 反向输入：先按 TURN_BOOST 急刹，再重新加速。没有这一步角色会「滑冰」
 		if signf(velocity.x) != signf(dir) and absf(velocity.x) > 1.0:
 			accel *= TURN_BOOST
-		if habitat==3 and is_on_floor(): accel *= 0.65
-		var terrain_speed := 0.85 if habitat==5 and is_on_floor() else 1.0
-		velocity.x = move_toward(velocity.x,dir*RUN_SPEED*terrain_speed,accel*delta)
+		velocity.x = move_toward(velocity.x, dir * RUN_SPEED, accel * delta)
 	else:
 		var decel := DECEL_GROUND if is_on_floor() else DECEL_AIR
-		if habitat==3 and is_on_floor(): decel *= 0.29
 		velocity.x = move_toward(velocity.x, 0.0, decel * delta)
 
 
 func _handle_jump(delta: float) -> void:
 	var can_jump := is_on_floor() or _coyote > 0.0
-	if _jump_buffer>0 and not can_jump and learned(2) and _air_stitch:
-		_air_stitch = false
-		stitch_step.emit(position+Vector2(0,3))
-		can_jump = true
 	if _jump_buffer > 0.0 and can_jump:
 		velocity.y = JUMP_VELOCITY
 		_jump_buffer = 0.0
@@ -367,10 +323,8 @@ func _handle_jump(delta: float) -> void:
 
 func _apply_gravity(delta: float) -> void:
 	var mul := GRAVITY_RISE_MUL if velocity.y < 0.0 else GRAVITY_FALL_MUL
-	if habitat==4: mul *= 0.68
-	if habitat==7 and velocity.y>0: mul *= 0.74
 	velocity.y = minf(velocity.y + GRAVITY * mul * delta, MAX_FALL)
-	if is_on_floor() and velocity.y>=0:
+	if is_on_floor():
 		_coyote = COYOTE_TIME
 
 
@@ -378,7 +332,6 @@ func _apply_gravity(delta: float) -> void:
 
 func _current_seg() -> Dictionary:
 	"""取当前段的参数表，轻/重共用同一套推进逻辑。"""
-	if not _strike.is_empty(): return _strike
 	return HEAVY_COMBO[_heavy_index] if is_heavy_attack else COMBO[_combo_index]
 
 
@@ -394,63 +347,82 @@ func _get_attack_timer() -> float:
 
 
 func _update_attack(delta: float) -> void:
-	var seg := _current_seg()
-	var t := _get_attack_timer()+delta
-	_set_attack_timer(t)
-	var progress := t/float(seg.dur)
-	var hit := t>=float(seg.hit_on) and t<=float(seg.hit_off)
-	if hit and not _swing_fired:
-		_swing_fired = true
-		_fire_slash_fx()
-		velocity.x = facing * float(seg.lunge)*5.0
-		var audio := get_tree().root.find_child("AudioMgr",true,false)
-		if audio: audio.play_sfx("swing_heavy" if is_heavy_attack else "swing_light")
-		if move_name == "挑月":
-			velocity.y = -280
-		elif move_name == "落针":
-			velocity.y = 385
-			_plunging = true
-		elif move_name=="返照" and learned(9):
-			pulse.emit(position,56,3)
-		elif not is_on_floor() and _air_hits<3:
-			velocity.y = minf(velocity.y,0.0)
-			_air_hits += 1
-	var drift := Input.get_axis("move_left","move_right") * (42 if is_on_floor() else 86)
-	velocity.x = move_toward(velocity.x,drift,DECEL_AIR*delta)
-	var opened: bool = hit and not _hitbox.can_strike
-	_hitbox.can_strike = hit
-	_hitbox.can_parry = _parry_window>0
-	if _hitbox.active != (hit or _hitbox.can_parry):
-		_hitbox.set_active(hit or _hitbox.can_parry)
-	elif opened:
-		_hitbox._scan_overlaps()
-	_animate_attack(progress)
-	var mixed := _combo_buffer if is_heavy_attack else _heavy_buffer
-	var held := Input.is_action_pressed("heavy" if is_heavy_attack else "attack")
-	var last := _heavy_index==HEAVY_MAX-1 if is_heavy_attack else _combo_index==COMBO_MAX-1
-	var follow := mixed or ((held or _heavy_buffer or _combo_buffer) and not last)
-	var cancel := 0.66 if is_heavy_attack else 0.56
-	if is_heavy_attack and not mixed: cancel = 0.84
-	var jump_cancel := _jump_buffer>0 and is_on_floor() and _hit_this_swing and progress>=0.48
-	if progress<1 and not jump_cancel and not (follow and progress>=cancel):
+	var seg: Dictionary = _current_seg()
+	_set_attack_timer(_get_attack_timer() + delta)
+
+	# 攻击期间保留惯性，逐渐减速
+	velocity.x = move_toward(velocity.x, 0.0, DECEL_AIR * delta)
+
+	# 判定框开关。
+	#
+	# 有两个窗口：
+	#   · 弹反窗口 _parry_window：起手就开，专用于打回弹幕
+	#   · 伤害窗口 hit_on..hit_off：正常命中敌人
+	# 取并集，任一有效就开判定框。
+	var t := _get_attack_timer()
+	var should_hit: bool = t >= float(seg["hit_on"]) and t <= float(seg["hit_off"])
+	var in_parry: bool = _parry_window > 0.0
+	if should_hit or in_parry:
+		if not _hitbox.active:
+			_hitbox.set_active(true)
+	elif _hitbox.active:
+		_hitbox.set_active(false)
+
+	# 段内结束
+	if t >= float(seg["dur"]):
+		_hitbox.set_active(false)
+		_set_attack_timer(0.0)
+		# 空挥判定：这一段打完了但一个目标都没碰到。
+		# 必须在这里判断（段结束时 _hit_targets 还没清空），
+		# 清空之后就再也拿不到"是否命中过"的信息了。
+		if _hit_targets.is_empty():
+			whiffed.emit(is_heavy_attack)
+		# 通知技能树：这一段打完了。放在这里是因为无论命中与否
+		# 都算"完成了一个动作"，连招判定看的是动作序列而非命中。
+		attack_segment_done.emit(is_heavy_attack)
+		_hit_this_swing = false
+		_hit_targets.clear()
+		state = State.IDLE
+		if is_heavy_attack:
+			_heavy_idle = 0.0
+			is_heavy_attack = false
+			_try_next_heavy()
+		else:
+			_combo_idle = 0.0
+			_try_next_combo()
 		return
-	_last_end = _chain_time
-	_hitbox.set_active(false)
-	_hitbox.can_strike = false
-	if not _hit_this_swing: whiffed.emit(is_heavy_attack)
-	attack_segment_done.emit(is_heavy_attack)
-	state = State.IDLE
-	_set_attack_timer(0)
-	var was_heavy := is_heavy_attack
-	is_heavy_attack = false
-	if jump_cancel:
-		_handle_jump(delta)
-	elif was_heavy and not mixed:
-		_try_next_heavy()
-	elif _heavy_buffer:
-		start_heavy_attack()
-	elif _combo_buffer or (not was_heavy and held and not mixed):
-		start_attack()
+
+	var progress: float = t / float(seg["dur"])
+
+	# 取消窗口：轻攻击过半可取消；重攻击几乎不能（HEAVY_CANCEL_AFTER=0.92）
+	# 「按住连打」在这里判定：段进行中**攻击键仍被按住** → 接下一段。
+	# （v2：置位挪到 just_pressed 后，连打的意图改由消费时实时读键承担——
+	#   否则一次点按会因多帧置位而打出两段，实测 bug。）
+	var cancel_after := HEAVY_CANCEL_AFTER if is_heavy_attack else COMBO_CANCEL_AFTER
+	var hold_key := Input.is_action_pressed("heavy") if is_heavy_attack \
+			else Input.is_action_pressed("attack")
+	var buf := _heavy_buffer if is_heavy_attack else _combo_buffer
+	var max_n := HEAVY_MAX if is_heavy_attack else COMBO_MAX
+	var idx := _heavy_index if is_heavy_attack else _combo_index
+
+	if (buf or hold_key) and progress >= cancel_after and idx < max_n - 1:
+		_hitbox.set_active(false)
+		# 取消进下一段：同样走链，保证链与段号一致
+		if is_heavy_attack:
+			_heavy_timer = 0.0
+			_heavy_buffer = false
+			_heavy_index = _chain_push(ComboChain.KIND_HEAVY)
+		else:
+			_combo_timer = 0.0
+			_combo_buffer = false
+			_combo_index = _chain_push(ComboChain.KIND_LIGHT)
+		_hit_this_swing = false
+		_hit_targets.clear()
+		_begin_swing()
+		return
+
+	_animate_attack(progress)
+
 
 func _sync_from_chain() -> void:
 	"""把链里的段号同步到兼容变量。
@@ -464,77 +436,53 @@ func _sync_from_chain() -> void:
 
 func _chain_push(kind: String) -> int:
 	"""把一次动作推进链，返回段号。"""
-	if _chain_time-_last_end>(HEAVY_INPUT_WINDOW if _chain.last_kind()=="heavy" else COMBO_INPUT_WINDOW): _chain.clear()
-	# 连段按收招后的空闲时间计时，蓄力和命中停顿不吃窗口。
-	var idx: int = _chain.push(kind, _chain_time,true)
+	var idx: int = _chain.push(kind, _chain_time)
 	_sync_from_chain()
 	return idx
 
 
-func _try_next_heavy() -> bool:
-	if _chain.current_index(ComboChain.KIND_HEAVY)>=HEAVY_MAX-1:
-		_heavy_buffer = false
-		_heavy_index = 0
-		return false
-	if not _heavy_buffer and not Input.is_action_pressed("heavy"): return false
-	start_heavy_attack()
-	return true
+func _try_next_combo() -> bool:
+	"""轻攻击一段结束后尝试接下一段。
 
-func _choose_technique() -> void:
-	_strike = {}
-	move_name = ""
-	# 按优先级处理，较长的配方不会被短后缀抢走。
-	if _riposte>0:
-		move_name = "返照"
-		_riposte = 0
-		_dash_cut = 0
-		_invuln = maxf(_invuln,0.22)
-	elif _dash_cut>0:
-		move_name = "穿梭"
-		_dash_cut = 0
-	elif _chain.matches(["light","light","light","heavy"]):
-		return
-	elif _chain.matches(["heavy","light","heavy"]):
-		move_name = "补幕" if mend_enabled and _weave_cd<=0 else "断经"
-	elif _chain.matches(["light","light","heavy"]):
-		move_name = "挑月"
-	elif not is_on_floor() and is_heavy_attack:
-		move_name = "落针"
-	elif _chain.matches(["heavy","light"]):
-		move_name = "引线"
-	elif _chain.matches(["light","heavy"]):
-		move_name = "飞梭"
-	elif not is_on_floor():
-		move_name = "浮绣"
-	else:
-		return
-	# 时长、出手、收刀、伤害、前移、判定框。
-	var recipes := {
-		"挑月":[0.34,0.09,0.25,6,15,Vector4(46,66,16,-24)],
-		"落针":[0.31,0.04,0.27,7,9,Vector4(58,55,6,-8)],
-		"浮绣":[0.22,0.04,0.17,3,19,Vector4(44,44,13,-19)],
-		"返照":[0.26,0.035,0.18,9,38,Vector4(72,48,21,-22)],
-		"引线":[0.24,0.06,0.18,3,6,Vector4(78,42,31,-19)],
-		"穿梭":[0.24,0.045,0.17,5,42,Vector4(60,40,18,-20)],
-		"飞梭":[0.35,0.12,0.23,5,48,Vector4(50,40,21,-20)],
-		"断经":[0.46,0.17,0.31,9,20,Vector4(84,60,8,-23)],
-		"补幕":[0.46,0.17,0.31,9,20,Vector4(84,60,8,-23)]
-	}
-	var a: Array = recipes[move_name]
-	_strike = {"dur":a[0],"hit_on":a[1],"hit_off":a[2],"dmg":a[3],"lunge":a[4],"box":a[5]}
-	technique.emit(move_name)
+	第 4 段打完后**循环回第 1 段**（链满整体清空），
+	这样按住攻击键可以无限连打。
+	（v2：自然结束的接段也接受"键仍按住"——与取消窗口同语义，
+	按住连打不依赖多帧置位。）
+	"""
+	if _combo_buffer or Input.is_action_pressed("attack"):
+		_combo_buffer = false
+		is_heavy_attack = false
+		var idx := _chain_push(ComboChain.KIND_LIGHT)
+		# 链已经在回环时清空过，idx 就是正确的段号
+		_combo_index = idx
+		_begin_swing()
+		return true
+	return false
+
+
+func _try_next_heavy() -> bool:
+	"""重攻击一段结束后尝试接下一段。
+
+	与轻攻击的差别：**第 3 段打完不回第 1 段**，而是收招结束。
+	重攻击是「一套打完」的爆发，循环回去会变成无脑连按。
+	"""
+	if _heavy_buffer or Input.is_action_pressed("heavy"):
+		_heavy_buffer = false
+		# 已经是第 3 段（index 达到上限）→ 收招，不再接
+		var cur: int = _chain.current_index(ComboChain.KIND_HEAVY)
+		if cur >= HEAVY_MAX - 1:
+			_heavy_index = 0
+			_heavy_idle = 999.0
+			return false
+		is_heavy_attack = true
+		var idx := _chain_push(ComboChain.KIND_HEAVY)
+		_heavy_index = idx
+		_begin_swing()
+		return true
+	return false
 
 
 func _begin_swing() -> void:
-	_gain_anim_timer = 0
-	_swing_fired = false
-	_combo_buffer = _followup=="attack"
-	_heavy_buffer = _followup=="heavy"
-	_followup = ""
-	var dir := Input.get_axis("move_left","move_right")
-	if absf(dir)>0.1: facing = int(signf(dir))
-	_anim.flip_h = facing<0
-	_choose_technique()
 	var seg: Dictionary = _current_seg()
 	state = State.ATTACK
 	_set_attack_timer(0.0)
@@ -551,10 +499,30 @@ func _begin_swing() -> void:
 	# 这里用不同的系数保持手感区分：
 	#   轻攻击 ×6（起步快、位移短）
 	#   重攻击 ×4（起步稍慢、但基数大，整体位移更远）
+	var mul := 4.0 if is_heavy_attack else 6.0
+	velocity.x = facing * float(seg["lunge"]) * mul
+
+	# ── 弹反窗口 ──
+	# 攻击起手瞬间就开启判定框，持续 PARry_WINDOW 秒，之后再交给
+	# 正常的 hit_on/hit_off 窗口。
+	#
+	# **为什么需要单独的弹反窗口**：实测弹幕从进入身体范围到消失只要
+	# 2 帧，而正常攻击判定要 0.06s（7 帧）后才开 —— 弹反根本来不及。
+	# 动作游戏里"格挡/弹反"本来就应该比"出伤害"更早生效。
 	_parry_window = PARRY_WINDOW
+
+	# 挥击音效：轻/重不同 whoosh（AudioMgr 是 bootstrap 的子节点，
+	# 从任意节点都能 get_node("/root/BootstrapName/AudioMgr") —— 用组查找更稳）
+	var audio := get_tree().root.find_child("AudioMgr", true, false)
+	if audio != null:
+		audio.play_sfx("swing_heavy" if is_heavy_attack else "swing_light")
+
 	_play_attack_anim()
+	_fire_slash_fx()
 
 
+# 重攻击三连的刀光参数：(起始角, 终止角, 半径, 粗细)
+# 比轻攻击明显更"重"：半径更大（覆盖更广）、更粗、颜色更暖
 const HEAVY_SLASH_FX := [
 	Vector4(-70, 75, 32, 5.0),      # 第1段 蓄力横扫：大横弧
 	Vector4(85, -105, 30, 5.5),     # 第2段 上挑重斩：从下扫到头顶
@@ -596,9 +564,33 @@ func _fire_slash_fx() -> void:
 
 
 func start_attack() -> void:
-	if state in [State.ATTACK, State.DASH, State.HURT, State.DEAD]: return
-	is_heavy_attack = false
-	_combo_index = _chain_push(ComboChain.KIND_LIGHT)
+	"""供外部/测试调用：发起一段攻击。
+
+	连段规则：
+	  - 若上一段结束不久（COMBO_INPUT_WINDOW 内）且未到第 4 段 → 接下一段
+	  - 否则从第 1 段重来
+	"""
+	if state == State.ATTACK or state == State.DASH:
+		return
+	if state == State.HURT or state == State.DEAD:
+		return
+
+	# 接段条件：距上一段结束不超过窗口，且还没打满
+	var can_chain: bool = _combo_idle <= COMBO_INPUT_WINDOW \
+		and _combo_index < COMBO_MAX - 1 \
+		and _combo_idle < 900.0
+	if can_chain:
+		var idx := _chain_push(ComboChain.KIND_LIGHT)
+		_combo_index = idx
+	else:
+		# 不能再接：从第 1 段重新开始。
+		# 段号来自链，所以必须让链也"重开"（push 出新的一段 index=0），
+		# 否则 _next_index() 会接着旧记录累加。
+		_combo_buffer = false
+		is_heavy_attack = false
+		_combo_index = _chain_push(ComboChain.KIND_LIGHT)
+		_begin_swing()
+		return
 	_begin_swing()
 
 
@@ -622,14 +614,14 @@ func to_save_dict() -> Dictionary:
 	"""导出可存档的状态。"""
 	return {
 		"hearts": _hearts,
-		"max_hearts": max_life,
+		"max_hearts": MAX_HEARTS,
 		"player_pos": [global_position.x, global_position.y],
 	}
 
 
 func from_save_dict(d: Dictionary) -> void:
 	"""从存档恢复状态。缺字段就用默认值，不报错。"""
-	_hearts = clampi(int(d.get("hearts", MAX_HEARTS)), 1, max_life)
+	_hearts = clampi(int(d.get("hearts", MAX_HEARTS)), 1, MAX_HEARTS)
 	_invuln = 0.0
 	_hurt_timer = 0.0
 	state = State.IDLE
@@ -669,9 +661,25 @@ func get_heavy_index() -> int:
 
 
 func start_heavy_attack() -> void:
-	if state in [State.ATTACK, State.DASH, State.HURT, State.DEAD]: return
+	"""供外部/测试调用：发起重攻击。
+
+	连段规则与轻攻击一致（窗口内可接段），但第 3 段打完不回第 1 段。
+	"""
+	if state == State.ATTACK or state == State.DASH:
+		return
+	if state == State.HURT or state == State.DEAD:
+		return
+
+	var can_chain: bool = _heavy_idle <= HEAVY_INPUT_WINDOW \
+		and _heavy_index < HEAVY_MAX - 1 \
+		and _heavy_idle < 900.0
+	if can_chain:
+		_heavy_index = _chain_push(ComboChain.KIND_HEAVY)
+	else:
+		# 同 light：必须让链也重开，段号以链为准
+		_heavy_index = _chain_push(ComboChain.KIND_HEAVY)
+	_heavy_buffer = false
 	is_heavy_attack = true
-	_heavy_index = _chain_push(ComboChain.KIND_HEAVY)
 	_begin_swing()
 
 
@@ -690,11 +698,6 @@ func _on_hit_landed(target: Node, damage: int, _from_x: float) -> void:
 	if target in _hit_targets:
 		return
 	_hit_targets.append(target)
-	if learned(6) and not is_heavy_attack and _combo_index==3: _dash_cd = 0
-	if move_name=="补幕" and _weave_cd<=0 and target.is_in_group("enemy"):
-		heal(1)
-		_weave_cd = 5 if learned(8) else 8
-	if target.has_method("displace"): target.displace(move_name,global_position.x)
 
 	if target.has_method("take_hit"):
 		target.take_hit(damage, global_position.x)
@@ -714,12 +717,12 @@ func _emit_hit_feedback() -> void:
 		var seg: Dictionary = HEAVY_COMBO[_heavy_index]
 		var stop: float = float(seg.get("hitstop", 0.08))
 		var shake: float = float(seg.get("shake", 2.5))
-		_hitstop = maxf(_hitstop, minf(stop,0.085))
+		_hitstop = maxf(_hitstop, stop)
 		hitstop_requested.emit(stop)
 		shake_requested.emit(shake, 0.18)
 	else:
 		# 轻攻击：极短的顿帧，只够"顿一下"
-		_hitstop = maxf(_hitstop, 0.032)
+		_hitstop = maxf(_hitstop, 0.04)
 		hitstop_requested.emit(0.04)
 		shake_requested.emit(1.2, 0.10)
 
@@ -742,18 +745,10 @@ func start_dash() -> void:
 
 
 func _start_dash() -> void:
-	_parry_window = 0
-	_perfect = false
-	_dash_queue = 0
-	_echo_t = 0
-	_chain.clear()
 	state = State.DASH
 	_dash_timer = DASH_DURATION
 	_dash_cd = DASH_COOLDOWN + DASH_DURATION
 	_dash_invuln = DASH_INVULN
-	if learned(7) and _air_wind and not is_on_floor():
-		_air_stitch = true
-		_air_wind = false
 	_hitbox.set_active(false)
 
 	# 有方向输入时按方向闪，否则按朝向
@@ -762,7 +757,6 @@ func _start_dash() -> void:
 		facing = 1 if dir > 0.0 else -1
 	velocity = Vector2(facing * DASH_SPEED, 0.0)
 
-	_anim.flip_h = facing<0
 	_play_anim("dash")
 	_anim.frame = 0
 
@@ -782,7 +776,6 @@ func _update_dash(delta: float) -> void:
 	if _dash_timer <= 0.0:
 		state = State.IDLE
 		_dash_timer = 0.0
-		_dash_cut = 0.21
 		_combo_idle = 999.0
 
 
@@ -821,14 +814,13 @@ func _tick_timers(delta: float) -> void:
 		_combo_idle += delta
 		_heavy_idle += delta
 	# 顿帧倒计时（无论什么状态都要推进，否则会卡住）
+	_tick_hitstop(delta)
 	if _land_timer > 0.0:
 		_land_timer -= delta
 	if _hurt_timer > 0.0:
 		_hurt_timer -= delta
 		if _hurt_timer <= 0.0:
 			state = State.IDLE
-			if not _heavy_buffer and Input.is_action_pressed("attack"):
-				_combo_buffer = true
 
 
 func _update_state() -> void:
@@ -874,11 +866,11 @@ func _sync_animation() -> void:
 			_play_anim("run")
 		State.JUMP:
 			_play_anim("jump")
-			_anim.frame = clampi(int((velocity.y+360)/128),0,2)
+			_anim.frame = 0
 			_anim.pause()
 		State.FALL:
 			_play_anim("jump")
-			_anim.frame = clampi(3+int(velocity.y/125),3,5)
+			_anim.frame = 2
 			_anim.pause()
 		State.LAND:
 			_play_anim("land")
@@ -968,15 +960,6 @@ func take_damage(amount: int, from_x: float) -> void:
 	if _invuln > 0.0 or state == State.DEAD:
 		return
 
-	_parry_window = 0
-	_hitbox.active = false
-	_hitbox.set_deferred("monitoring",false)
-	_hitbox.get_node("CollisionShape2D").set_deferred("disabled",true)
-	_combo_buffer = false
-	_heavy_buffer = false
-	_dash_queue = 0
-	_followup = ""
-	_chain.clear()
 	_hearts -= amount
 	_invuln = INVULN_TIME
 	damaged.emit(amount)
@@ -1002,17 +985,13 @@ func take_damage(amount: int, from_x: float) -> void:
 func try_perfect_dodge() -> bool:
 	"""由外部在即将受击时调用：若正在闪避则判定完美闪避。"""
 	if _dash_invuln > 0.0:
-		if not _perfect:
-			_perfect = true
-			if learned(3): _dash_cd = 0
-			_riposte = 1.0 if learned(10) else 0.6
-			perfect_dodge.emit()
+		perfect_dodge.emit()
 		return true
 	return false
 
 
 func heal(amount: int) -> void:
-	_hearts = mini(_hearts + amount, max_life)
+	_hearts = mini(_hearts + amount, MAX_HEARTS)
 
 
 func get_hearts() -> int:

@@ -156,8 +156,7 @@ func _checksum(d: Dictionary) -> String:
 	if d.has("thread"):
 		for key in ["zone","room","wins","trials","visited"]:
 			parts.append(str(int(d.thread.get(key,0))))
-		if d.thread.has("village_notes"):
-			parts.append(str(int(d.thread.village_notes)))
+		# Optional village memories are outside the v1 core record, so a rollback can still load it.
 	var raw := "|".join(parts)
 	# 简易 FNV-1a 32 位
 	var h := 2166136261

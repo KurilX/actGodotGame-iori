@@ -234,20 +234,38 @@ func _ghost() -> void:
 	tween.tween_property(echo,"modulate:a",0.0,0.15)
 	tween.tween_callback(echo.queue_free)
 
+# Consuming an event in a Control does not clear Godot's polled Input state.
+# Suppress only actions actually held/pressed on leaving a modal, until released.
+var _blocked := {}
+
+func suppress_modal_inputs() -> void:
+	for action in ["jump","dash","attack","heavy","move_left","move_right"]:
+		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
+			_blocked[action] = true
+
+func _held(action: String) -> bool:
+	return not _blocked.has(action) and Input.is_action_pressed(action)
+
+func _fresh(action: String) -> bool:
+	return not _blocked.has(action) and Input.is_action_just_pressed(action)
+
+func move_axis() -> float:
+	return (0.0 if _blocked.has("move_right") else Input.get_action_strength("move_right")) - (0.0 if _blocked.has("move_left") else Input.get_action_strength("move_left"))
+
 func _queue_inputs() -> void:
 	# Preserve the second tap if it arrives before the first cancel window.
 	for key in ["attack","heavy"]:
-		if Input.is_action_just_pressed(key):
+		if _fresh(key):
 			if _combo_buffer or _heavy_buffer:
 				_followup = key
 			else:
 				_combo_buffer = key=="attack"
 				_heavy_buffer = key=="heavy"
-	if Input.is_action_just_pressed("dash"):
+	if _fresh("dash"):
 		_dash_queue = 0.11
-	if Input.is_action_just_pressed("jump"):
+	if _fresh("jump"):
 		_jump_buffer = JUMP_BUFFER
-	_jump_held = Input.is_action_pressed("jump")
+	_jump_held = _held("jump")
 
 
 
@@ -277,9 +295,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	for action in _blocked.keys():
+		if not Input.is_action_pressed(action) and not Input.is_action_just_pressed(action): _blocked.erase(action)
 	if state != State.DEAD and (state != State.HURT or _hurt_timer < 0.1):
 		_queue_inputs()
-		if Input.is_action_pressed("ui_down") and Input.is_action_just_pressed("jump"):
+		if (Input.is_action_pressed("ui_down") or Input.is_action_pressed("pad_down")) and _fresh("jump"):
 			_drop_from_gallery()
 	if _hitstop > 0.0:
 		_tick_hitstop(delta)
@@ -329,7 +349,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _handle_horizontal(delta: float) -> void:
-	var dir := Input.get_axis("move_left", "move_right")
+	var dir := move_axis()
 
 	if absf(dir) > 0.01:
 		facing = 1 if dir > 0.0 else -1
@@ -444,7 +464,7 @@ func _update_attack(delta: float) -> void:
 		elif not is_on_floor() and _air_hits<3:
 			velocity.y = minf(velocity.y,0.0)
 			_air_hits += 1
-	var drift := Input.get_axis("move_left","move_right") * (42 if is_on_floor() else 86)
+	var drift := move_axis() * (42 if is_on_floor() else 86)
 	velocity.x = move_toward(velocity.x,drift,DECEL_AIR*delta)
 	var opened: bool = hit and not _hitbox.can_strike
 	_hitbox.can_strike = hit
@@ -455,7 +475,7 @@ func _update_attack(delta: float) -> void:
 		_hitbox._scan_overlaps()
 	_animate_attack(progress)
 	var mixed := _combo_buffer if is_heavy_attack else _heavy_buffer
-	var held := Input.is_action_pressed("heavy" if is_heavy_attack else "attack")
+	var held := _held("heavy" if is_heavy_attack else "attack")
 	var last := _heavy_index==HEAVY_MAX-1 if is_heavy_attack else _combo_index==COMBO_MAX-1
 	var follow := mixed or ((held or _heavy_buffer or _combo_buffer) and not last)
 	var cancel := 0.66 if is_heavy_attack else 0.56
@@ -505,7 +525,7 @@ func _try_next_heavy() -> bool:
 		_heavy_buffer = false
 		_heavy_index = 0
 		return false
-	if not _heavy_buffer and not Input.is_action_pressed("heavy"): return false
+	if not _heavy_buffer and not _held("heavy"): return false
 	start_heavy_attack()
 	return true
 
@@ -560,7 +580,7 @@ func _begin_swing() -> void:
 	_combo_buffer = _followup=="attack"
 	_heavy_buffer = _followup=="heavy"
 	_followup = ""
-	var dir := Input.get_axis("move_left","move_right")
+	var dir := move_axis()
 	if absf(dir)>0.1: facing = int(signf(dir))
 	_anim.flip_h = facing<0
 	_choose_technique()
@@ -788,7 +808,7 @@ func _start_dash() -> void:
 	_hitbox.set_active(false)
 
 	# 有方向输入时按方向闪，否则按朝向
-	var dir := Input.get_axis("move_left", "move_right")
+	var dir := move_axis()
 	if absf(dir) > 0.01:
 		facing = 1 if dir > 0.0 else -1
 	velocity = Vector2(facing * DASH_SPEED, 0.0)
@@ -855,7 +875,7 @@ func _tick_timers(delta: float) -> void:
 		_hurt_timer -= delta
 		if _hurt_timer <= 0.0:
 			state = State.IDLE
-			if not _heavy_buffer and Input.is_action_pressed("attack"):
+			if not _heavy_buffer and _held("attack"):
 				_combo_buffer = true
 
 

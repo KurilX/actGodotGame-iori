@@ -1,5 +1,6 @@
 extends Control
 
+const Pad := preload("res://src/ui/controller_input.gd")
 const GameFont := preload("res://src/ui/game_font.gd")
 const Book := preload("res://src/campaign/book.gd")
 const Paper := preload("res://src/ui/journal_style.gd")
@@ -32,7 +33,13 @@ var _cancel_focused := false
 var _pad_armed := -1
 var _touch_at := -10000
 
+func _controller_reset() -> void:
+	_pad_armed = -1
+	_hover = -1
+	queue_redraw()
+
 func _ready() -> void:
+	add_to_group("controller_ui")
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_PASS
 	_import_box = LineEdit.new()
@@ -161,21 +168,24 @@ func _settings_open() -> bool:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _settings_open(): return
 	# The LineEdit processes its own characters and Enter; Esc/joypad are modal.
-	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_A,JOY_BUTTON_B]:
+	var nav := Pad.navigation(event)
+	if nav!=KEY_NONE:
+		get_viewport().set_input_as_handled()
+		if _import_open or not _confirm.is_empty(): _cancel_focused = not _cancel_focused
+		else: _move(-1 if nav in [KEY_UP,KEY_LEFT] else 1)
+		queue_redraw()
+		return
+	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_A,JOY_BUTTON_B]:
 		get_viewport().set_input_as_handled()
 		var button: int = event.button_index
-		if button in [JOY_BUTTON_A,JOY_BUTTON_B]:
-			if event.pressed: _pad_armed = button
-			elif _pad_armed == button:
-				_pad_armed = -1
-				if button==JOY_BUTTON_B: _dismiss()
-				elif _import_open or not _confirm.is_empty():
-					if _cancel_focused: _dismiss()
-					else: _accept()
-				else: _activate(_selected)
-		elif event.pressed:
-			if _import_open or not _confirm.is_empty(): _cancel_focused = not _cancel_focused
-			else: _move(-1 if button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT] else 1)
+		if event.pressed: _pad_armed = button
+		elif _pad_armed == button and event.device==Pad.active_device:
+			_pad_armed = -1
+			if button==JOY_BUTTON_B: _dismiss()
+			elif _import_open or not _confirm.is_empty():
+				if _cancel_focused: _dismiss()
+				else: _accept()
+			else: _activate(_selected)
 		queue_redraw()
 		return
 	if _import_open and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
@@ -278,7 +288,7 @@ func _draw() -> void:
 	for i in 3:
 		var idx := i+3
 		Paper.action(self,font,_save_rect(i),SAVE_LABELS[i],idx==_selected or idx==_hover,_available(idx))
-	Paper.label(self,font,"↑ ↓ 选择   Enter / A 确认",Vector2(310,254),10,Paper.MUTED)
+	Paper.label(self,font,("%s 选择  %s 确认"%["摇杆",Pad.glyph(0)] if Pad.pad else "轻点选择" if Pad.touch else "↑ ↓ 选择   Enter 确认"),Vector2(310,254),10,Paper.MUTED)
 	if _import_open or not _confirm.is_empty():
 		draw_rect(Rect2(Vector2.ZERO,size),Color("#25191b",0.58))
 		Paper.card(self,MODAL)
@@ -290,7 +300,7 @@ func _draw() -> void:
 		var ok := "导入" if _import_open else "确认"
 		Paper.action(self,font,OK,ok,not _cancel_focused)
 		Paper.action(self,font,CANCEL,"取消",_cancel_focused)
-		Paper.label(self,font,"Enter / A   Esc / B",Vector2(58,192),10,Paper.MUTED)
+		Paper.label(self,font,("%s 确认  %s 返回"%[Pad.glyph(0),Pad.glyph(1)] if Pad.pad else "Enter / Esc"),Vector2(58,192),10,Paper.MUTED)
 		if not _import_msg.is_empty():
 			Paper.label(self,font,_import_msg,Vector2(58,168),10,Paper.RED)
 	elif not _import_msg.is_empty():

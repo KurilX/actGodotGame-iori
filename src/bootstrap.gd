@@ -26,6 +26,7 @@ extends Node
 
 enum Mode { MENU, GAME }
 
+const ControllerInput := preload("res://src/ui/controller_input.gd")
 const TouchControls := preload("res://src/ui/touch_controls.gd")
 const ComboMeter := preload("res://src/ui/combo_meter.gd")
 const BulletTimeFx := preload("res://src/ui/bullet_time_fx.gd")
@@ -158,6 +159,7 @@ func _ready() -> void:
 	# 正常启动仍然停在菜单。
 	#
 	# 另外 URL 参数 ?autoplay=1 也给 Web 端留了口子（方便手动测某个状态）。
+	add_child(ControllerInput.new())
 	var args := OS.get_cmdline_user_args()
 	if "--thread-preview" in args and args.find("--thread-preview")+2<args.size():
 		var i := args.find("--thread-preview")
@@ -224,6 +226,7 @@ func _enter_menu() -> void:
 
 
 func _enter_game(from_save: bool) -> void:
+	_panel.set_process_unhandled_input(true)
 	_mode = Mode.GAME
 	_menu.visible = false
 	_settings.visible = false

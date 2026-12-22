@@ -13,6 +13,8 @@ const GROUP_HURTABLE := "hurtable"
 
 var damage := 1
 var active := false
+var can_strike := false
+var can_parry := false
 
 @onready var _shape: CollisionShape2D = $CollisionShape2D
 
@@ -27,7 +29,7 @@ func _ready() -> void:
 	#   训练木桩 Area2D     → 1<<3（第4层）
 	# 原来只写了 1<<3，结果玩家**只打得到木桩，打不到任何敌人**
 	# （血条不掉、无受击反馈，看起来像"攻击穿过去了"）。
-	collision_mask = (1 << 2) | (1 << 3)
+	collision_mask = (1 << 2) | (1 << 3) | (1 << 6)
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(_on_body_entered)
 
@@ -71,7 +73,7 @@ func _on_area_entered(area: Area2D) -> void:
 	# 弹幕优先：攻击判定碰到可弹反的弹幕时，把它打回去。
 	# 注意要「优先」处理 —— 弹幕和敌人可能同时重叠，
 	# 如果先走 _emit，弹幕会被当成普通目标忽略掉。
-	if _try_parry(area):
+	if can_parry and _try_parry(area):
 		return
 	if area.is_in_group(GROUP_HURTABLE):
 		_emit(area)
@@ -99,7 +101,7 @@ func _try_parry(node: Node) -> bool:
 func _on_body_entered(body: Node2D) -> void:
 	if not active:
 		return
-	if _try_parry(body):
+	if can_parry and _try_parry(body):
 		return
 	if body.is_in_group(GROUP_HURTABLE):
 		_emit(body)
@@ -109,6 +111,7 @@ func _emit(target: Node) -> void:
 	# 命中的可能不是「可受击实体」本身，而是它的碰撞子节点
 	# （比如木桩把 Area2D 作为子节点挂在自己身上）。
 	# 所以要向上找到真正带受击方法的节点，否则信号发出去了也会被静默丢弃。
+	if not can_strike: return
 	var real := _resolve_hurtable(target)
 	if real == null:
 		return

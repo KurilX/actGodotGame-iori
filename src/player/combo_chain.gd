@@ -88,31 +88,19 @@ func _prune(t: float) -> void:
 	用「最近一个同类元素」的时间判断，而不是每个元素各自比 ——
 	因为连招的语义是"连续接上"，中间夹一个超时的就算断了。
 	"""
-	var last_t := {KIND_LIGHT: -INF, KIND_HEAVY: -INF}
-	# 从后往前找每个类型的最后时间
-	for i in range(_chain.size() - 1, -1, -1):
-		var e = _chain[i]
-		if last_t[e.kind] == -INF:
-			last_t[e.kind] = e.t
-	# 再过一遍，删掉超窗的
-	var kept: Array = []
-	for e in _chain:
-		var lt: float = last_t[e.kind]
-		if lt - e.t <= _window_of[e.kind] + 0.0001:
-			kept.append(e)
-	_chain = kept
-	# 超过总容量就从最老的丢
+	if not _chain.is_empty() and t-_chain[-1].t>_window_of[_chain[-1].kind]:
+		_chain.clear()
 	while _chain.size() > MAX_ENTRIES:
 		_chain.pop_front()
 
 
-func push(kind: String, t: float) -> int:
+func push(kind: String, t: float, in_sequence := false) -> int:
 	"""追加一次动作。**返回本次的段号**。
 
 	注意返回类型必须是 int —— 曾经误写成 `-> void`，
 	调用方拿到的值是 null，导致段号永远是 0，回环逻辑完全失效。
 	"""
-	_prune(t)
+	if not in_sequence: _prune(t)
 	var idx := _next_index(kind)
 	# 回环：同类段数达到上限 → 整体清空重开，新段号从 0 开始。
 	# 用"清空"而不是"游标归零"，这样链内容与段号天然一致。

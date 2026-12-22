@@ -8,15 +8,18 @@ import sys
 import tempfile
 import thread_bench as bench
 
-def run(root, exe, suite, work, env):
+def run(root, exe, suite, work, env, licensed_music):
     log = work/(suite + ".log")
     args = [exe,"--path",str(root),"--log-file",str(log),"--headless","--fixed-fps","120"]
     if suite=="import":
         args += ["--import"]
     else:
         args += ["--script","tools/verify_"+suite+".gd","--quit-after","150000"]
-        if not suite.startswith("thread") and suite not in ("save","audio_chain"):
-            args += ["--","--autoplay"]
+        game_flags = ["--iori-licensed-music"] if licensed_music else []
+        if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score"):
+            game_flags.append("--autoplay")
+        if game_flags:
+            args += ["--"] + game_flags
     try:
         r = subprocess.run(args,env=env,cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=155)
     except subprocess.TimeoutExpired:
@@ -42,6 +45,7 @@ def main():
     p.add_argument("--godot",default=bench.find_godot())
     p.add_argument("--full",action="store_true",help="also test the classic room and play all 12 bosses")
     p.add_argument("--import-assets",action="store_true")
+    p.add_argument("--licensed-music",action="store_true",help="test with all five verified local Maou Damashii tracks")
     opt=p.parse_args()
     if not opt.godot: p.error("Use --godot PATH, or set GODOT")
     root=bench.ROOT
@@ -55,19 +59,17 @@ def main():
     missed={c for c in txt if ord(c)>127} - bench.font_chars()
     if missed: raise ValueError("字库未收录 "+"".join(sorted(missed)))
     for i in range(12):
-        for key in ("duel","land"):
-            assert (root/f"assets/audio/thread/{key}{i}.ogg").is_file()
         for key in ["lords","pose0","pose1","pose2","mob0","mob1","mob2"]+[f"m{role}p{pose}" for role in range(3) for pose in range(2)]:
             assert (root/f"art/thread/{key}_{i:02}.png").is_file()
     print("ok 12 regions / 48 maps / 12 bosses / 36 mobs / story glyphs",flush=True)
-    tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route"]
+    tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route","music_score"]
     if opt.full:
         tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim audio_chain".split()
     with tempfile.TemporaryDirectory(prefix="thread-check-") as d:
         env=os.environ.copy()
         env.update(APPDATA=d,LOCALAPPDATA=d,XDG_DATA_HOME=d,XDG_CONFIG_HOME=d,XDG_CACHE_HOME=d)
         if sys.platform=="darwin": env["HOME"]=d
-        failed=[n for n in tests if not run(root,opt.godot,n,Path(d),env)]
+        failed=[n for n in tests if not run(root,opt.godot,n,Path(d),env,opt.licensed_music)]
     if failed:
         print("FAILED",", ".join(failed))
         return 1

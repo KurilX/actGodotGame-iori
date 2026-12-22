@@ -951,9 +951,11 @@ def bundle_manifest(bundle: str | Path) -> dict | None:
         return None
     try:
         data = json.loads(f.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001 - 坏清单就当没有，走兜底
-        return None
-    return data if isinstance(data, dict) else None
+    except (ValueError, OSError) as exc:
+        raise ValueError("invalid sequence durations.json") from exc
+    if not isinstance(data, dict) or not data:
+        raise ValueError("empty or invalid sequence manifest")
+    return data
 
 
 def bundle_frames(bundle: str | Path) -> list[Path]:
@@ -1016,14 +1018,12 @@ def bundle_order(bundle: str | Path) -> list[tuple[str, str, int]]:
     order: list[tuple[str, str, int]] = []
     if manifest:
         for gname, g in manifest.items():
-            if not isinstance(g, dict):
-                continue
+            if not isinstance(g, dict) or not g.get("frames"):
+                raise ValueError("invalid sequence group")
             for item in (g.get("frames") or []):
                 fname = str((item or {}).get("file") or "")
-                if not fname:
-                    continue
-                if bundle_file_path(b, fname) is None:
-                    continue
+                if not fname or bundle_file_path(b, fname) is None:
+                    raise ValueError("missing declared frame: " + fname)
                 order.append((str(gname), fname,
                               max(1, int((item or {}).get("hold") or 1))))
     if not order:
@@ -1056,12 +1056,15 @@ def analyze_bundle(path: str | Path) -> dict:
     frames: list[dict] = []
     cells_by_group: dict[str, list[int]] = {}
     group_names: list[str] = []
+    if len(order) > BUNDLE_MAX:
+        raise ValueError(f"sequence exceeds {BUNDLE_MAX} frames")
+    sizes = set()
     for gname, fname, hold in order:
-        if len(frames) >= BUNDLE_MAX:
-            break
+        with Image.open(bundle_file_path(b, fname)) as raw:
+            sizes.add(raw.size)
         cut = load_frame_cut(b, fname)
         if cut is None:
-            continue
+            raise ValueError("empty source frame: " + fname)
         if gname not in cells_by_group:
             cells_by_group[gname] = []
             group_names.append(gname)
@@ -1085,6 +1088,7 @@ def analyze_bundle(path: str | Path) -> dict:
     maxh = max((f["cuth"] for f in frames), default=1)
     return {
         "kind": "bundle",
+        "source_canvas": list(next(iter(sizes))) if len(sizes) == 1 else None,
         "size": [int(maxw), int(maxh)],
         "grid": {"rows": 1, "cols": max(1, len(frames)), "cells": [],
                  "style": "frame-bundle"},
@@ -1123,6 +1127,24 @@ def build_durations(layout: dict) -> dict:
             "total_ms": round(1000.0 * total / fps, 1),
         }
     return out
+
+
+def original_frame(bundle, name, size, scale=1, x=0, y=0):
+    """Keep the source canvas registration and full RGBA, including transparent edges."""
+    path = bundle_file_path(bundle, name)
+    if not path:
+        raise ValueError("missing source frame: " + str(name))
+    with Image.open(path) as image:
+        rgba = image.convert("RGBA")
+    if rgba.size != size:
+        raise ValueError("source texture dimensions changed; choose a new batch/canvas")
+    if scale == 1 and not (x or y):
+        return rgba
+    resized = rgba.resize((max(1, round(size[0]*scale)), max(1, round(size[1]*scale))),
+                          Image.Resampling.NEAREST)
+    canvas = Image.new("RGBA", size)
+    canvas.paste(resized, ((size[0]-resized.width)//2+x, size[1]-resized.height+y))
+    return canvas
 
 
 def render_layout(layout: dict, sheet_path: str | Path, out_dir: str | Path,
@@ -1201,8 +1223,11 @@ def render_layout(layout: dict, sheet_path: str | Path, out_dir: str | Path,
             scale = base * float(f.get("scale", 1.0))
             ox = int(f.get("offsetX", 0))
             oy = int(f.get("offsetY", 0))
-            frame = compose_frame(got["rgba"], scale, ox, oy, grid, cx, foot, edge,
-                                  downsample=down, palette=palette, grid_h=grid_h)
+            if is_bun and target.get("size_mode") == "source":
+                frame = original_frame(sheet_path, f["file"], (grid, grid_h), scale, ox, oy)
+            else:
+                frame = compose_frame(got["rgba"], scale, ox, oy, grid, cx, foot, edge,
+                                      downsample=down, palette=palette, grid_h=grid_h)
             name = f"{gname}_{i}.png"
             if not dry:
                 out_dir.mkdir(parents=True, exist_ok=True)

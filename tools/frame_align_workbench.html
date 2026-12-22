@@ -65,6 +65,18 @@
 </style>
 </head>
 <body>
+<section id="sequenceStation" hidden style="max-width:920px;margin:auto">
+  <h1>序列图对齐</h1><p>载入切帧台的批次，或打开下载过的序列 ZIP。调整只在浏览器中进行，不写入游戏或项目。</p>
+  <div class="card"><label>打开本地序列包 <input id="seqFile" type="file" accept=".zip"></label>
+    <p id="seqInfo" role="status">尚未选择批次。</p><a href="?profile=reference">可选：查看本仓库素材规格与对位参考</a></div>
+  <div class="card"><label>序列帧 <select id="seqFrame"></select></label>
+    <label>偏移 X / px <input id="seqX" type="number"></label> <label>Y / px <input id="seqY" type="number"></label>
+    <label>缩放 <input id="seqScale" type="number" min="0.1" max="8" step="0.01"></label>
+    <label>停留 ticks <input id="seqHold" type="number" min="1" max="60000"></label>
+    <p>hold 只控制序列预览；如果目标游戏用进度驱动动作，不会改变命中时机。</p>
+    <canvas id="seqCanvas" width="1" height="1" style="max-width:100%;max-height:60vh;image-rendering:pixelated;background:#303038"></canvas></div>
+  <button id="seqPlay" disabled>播放当前动作</button> <button id="seqOut" disabled>下载对齐后的 PNG 序列 ZIP</button>
+</section><div id="referenceStation" hidden><a href="?">← 返回通用序列图工作台</a>
 
 <h1>动画帧对齐工作台</h1>
 <div class="sub">
@@ -84,7 +96,7 @@
   </label>
   <button class="ghost" id="resetFrameBtn">重置当前帧</button>
   <button class="ghost" id="resetAnimBtn">重置当前动画</button>
-  <button class="primary" id="saveBtn">保存到文件</button>
+  <button class="primary" id="saveBtn">下载参考布局</button>
   <span id="saveState" style="color:var(--dim); font-size:11.5px;"></span>
 </div>
 
@@ -110,7 +122,7 @@
         <label>X 偏移 <input type="number" id="offX" value="0" step="1" style="width:64px"></label>
         <label>Y 偏移 <input type="number" id="offY" value="0" step="1" style="width:64px"></label>
         <button class="ghost" id="centerBtn">水平居中</button>
-        <button class="ghost" id="footBtn">脚底对齐 78</button>
+        <button class="ghost" id="footBtn">脚底对齐（显示单位 78）</button>
       </div>
       <div class="row">
         <button class="ghost" id="scaleAnimBtn">缩放应用到本动画</button>
@@ -146,15 +158,13 @@
 </div>
 
 <div class="card" style="margin-top:10px">
-  <h2>保存位置</h2>
-  <div id="jsonHint">
-    固定写入 <code>docs/refs/ai/frame_layout.json</code>（相对仓库根目录）。
-    保存后助手可直接读取并回写到游戏帧。
-  </div>
+  <h2>下载位置</h2>
+  <div id="jsonHint">参考布局作为 JSON 下载到浏览器指定的位置；不向项目写入。通用 PNG 序列请使用上方的返回入口。</div>
 </div>
 
 <div id="toast"></div>
 
+</div><script src="sequence_editor.js"></script>
 <script>
 const GRID = 80, FOOT = 78, CX = 40;
 const $ = s => document.querySelector(s);
@@ -180,15 +190,18 @@ function toast(msg) {
 function frameKey(anim, idx) { return anim + '_' + idx; }
 
 async function loadImage(url) {
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  return img;
+  const r=await fetch(url);if(!r.ok)throw Error("参考素材未部署："+r.status);
+  const img=new Image(), object=URL.createObjectURL(await r.blob());
+  try{img.src=object;await img.decode();return img;}finally{URL.revokeObjectURL(object);}
 }
 
 /* ---------- 初始化 ---------- */
 async function boot() {
+  const params=new URLSearchParams(location.search);
+  if(params.has("batch")||params.get("profile")!=="reference")return genericSequenceEditor();
+  $("#referenceStation").hidden=false;
   const manifest = await (await fetch('/api/manifest')).json();
+  if(!manifest.animations || !Object.keys(manifest.animations).length)throw Error("参考素材未部署；可返回通用序列台打开本地 ZIP");
   state.manifest = manifest;
   const anims = Object.keys(manifest.animations);
   const sel = $('#animSel');
@@ -285,7 +298,7 @@ async function buildStrip() {
   }
   await Promise.all(idxs.map(async idx => {
     const f = state.frames[frameKey(state.anim, idx)];
-    if (!f.img) f.img = await loadImage('/frames/' + f.name);
+    if (!f.img) f.img = await loadImage('/api/frame/' + f.name);
   }));
   paintStrip();
 }
@@ -310,7 +323,8 @@ function paintStrip() {
 /* 在 ctx 上绘制帧 f：以 scale 缩放、offset 平移，单位 = 目标像素/帧像素 */
 function drawFrame(ctx, f, unit, extraX, extraY) {
   const s = unit * f.scale;
-  const w = GRID * s, h = GRID * s;
+  const display=state.manifest.display_scale || [GRID/f.img.naturalWidth,GRID/f.img.naturalHeight];
+  const w=f.img.naturalWidth*display[0]*s,h=f.img.naturalHeight*display[1]*s;
   // 以 (CX, FOOT) 为缩放锚点
   const ax = (CX + f.offX) * unit + extraX;
   const ay = (FOOT + f.offY) * unit + extraY;
@@ -323,9 +337,9 @@ function drawFrame(ctx, f, unit, extraX, extraY) {
 async function selectFrame(f) {
   if (!f) return;
   state.curKey = frameKey(f.anim, f.idx);
-  if (!f.img) f.img = await loadImage('/frames/' + f.name);
+  if (!f.img) f.img = await loadImage('/api/frame/' + f.name);
   $('#curName').textContent = f.name;
-  $('#curMeta').textContent = `原生 80x80`;
+  $('#curMeta').textContent = `${f.img.naturalWidth}×${f.img.naturalHeight} 纹理像素 · 显示比例 ${state.manifest.display_scale?.join(" × ") || "未声明"} · ${state.manifest.animations[f.anim].length} 帧；hold 不改变进度驱动判定`;
   $('#scaleR').value = Math.round(f.scale * 100);
   $('#scaleVal').textContent = f.scale.toFixed(2) + 'x';
   $('#offX').value = f.offX;
@@ -594,23 +608,13 @@ function collectLayout() {
 
 $('#saveBtn').onclick = async () => {
   const layout = collectLayout();
-  const res = await fetch('/api/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(layout),
-  });
-  const data = await res.json();
-  if (data.ok) {
-    $('#saveState').textContent = `已保存 ${data.bytes} 字节 → ${data.path}`;
-    toast('已保存到 docs/refs/ai/frame_layout.json');
-  } else {
-    toast('保存失败');
-  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(layout,null,2)],{type:"application/json"}));
+  a.download="reference-layout.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  $("#saveState").textContent="已下载参考布局；未写入项目";
 };
 
 boot().catch(err => {
-  document.body.insertAdjacentHTML('beforeend',
-    `<div style="color:#ff7777; padding:12px">初始化失败：${err.message}</div>`);
+  const msg=document.createElement("p");msg.textContent="初始化失败："+err.message;document.body.append(msg);
 });
 </script>
 </body>

@@ -1,198 +1,211 @@
-"""把帧表工作台导出的帧 + 时长表落到游戏里。
-
-工作台（tools/sheet_studio_server.py，默认 8778）导出产物：
-    docs/refs/ai/sheet_frames/<id>/
-        atk1_0.png ... atk4_2.png     80×80 单帧（透明底，脚底中心对齐 40,78）
-        durations.json                 每组每帧的 hold / duration / ms
-        _contact.png                   总览
-
-本脚本做两件事，都可单独关掉，默认**只试运行不写盘**：
-
-  1. --frames：把 PNG 拷进 art/characters/ori/frames/，命名成 ori_<anim>_<n>.png，
-     供游戏 SpriteFrames 读取（这就是帧对齐工作台 8777 认的目录，后续还能继续微调）。
-  2. --timing：把 durations.json 的 duration 写进 scenes/player/player.tscn 的
-     SpriteFrames 对应动画（Godot 里 duration 是「占几个 speed 单位」，
-     所以 3 ticks 写 3.0；speed 用 durations.json 的 fps）。
-
-    python tools/_apply_sheet_frames.py --id 20261201-170411-437871 --dry-run
-    python tools/_apply_sheet_frames.py --id 20261201-170411-437871 --frames
-    python tools/_apply_sheet_frames.py --id 20261201-170411-437871 --timing
-    python tools/_apply_sheet_frames.py --id 20261201-170411-437871 --frames --timing
+"""Optional, local-only Iori adapter. The generic workbench never calls this CLI.
+--id ID previews texture changes; add --apply to write exactly the validated plan.
+--timing targets only SpriteFrames-driven clips. --rollback RUN also previews by default.
 """
-from __future__ import annotations
-
 import argparse
+import hashlib
+import io
 import json
-import re
-import shutil
-import sys
+import math
+import os
 from pathlib import Path
+import re
+import sys
+import tempfile
+import uuid
 
-ROOT = Path(__file__).resolve().parent.parent
-EXPORT_ROOT = ROOT / "docs/refs/ai/sheet_frames"
-GAME_FRAMES = ROOT / "art/characters/ori/frames"
-PLAYER_TSCN = ROOT / "scenes/player/player.tscn"
+from PIL import Image
 
-
-def load_export(sheet_id: str) -> tuple[Path, dict, dict]:
-    d = EXPORT_ROOT / sheet_id
-    dur_path = d / "durations.json"
-    if not dur_path.exists():
-        raise SystemExit(f"找不到 {dur_path}；先在工作台点「导出 80×80 帧 + 时长表」")
-    durations = json.loads(dur_path.read_text(encoding="utf-8"))
-    layout_path = ROOT / "docs/refs/ai/sheet_studio.json"
-    layout = json.loads(layout_path.read_text(encoding="utf-8")) if layout_path.exists() else {}
-    return d, durations, layout
-
-
-def plan_frames(export_dir: Path, durations: dict) -> list[tuple[Path, Path]]:
-    pairs = []
-    for anim, info in durations.items():
-        for fr in info["frames"]:
-            src = export_dir / fr["file"]
-            if not src.exists():
-                raise SystemExit(f"缺帧文件：{src}")
-            dst = GAME_FRAMES / f"ori_{anim}_{fr['index']}.png"
-            pairs.append((src, dst))
-    return pairs
+ROOT = Path(__file__).resolve().parents[1]
+FRAME_DIR = "art/characters/ori/frames"
+SCENE = "scenes/player/player.tscn"
+BACKUPS = ".godot/workbench-rollback"
+# Explicitly allow known drivers; new/unknown clips require inspection before import.
+DRIVERS = {k: "sprite-frames" for k in ("idle", "run")}
+DRIVERS.update({k: "progress" for k in ("jump", "dash", "atk1", "atk2", "atk3", "atk4", "heavy1",
+                                         "heavy2", "heavy3", "land", "gain", "hurt", "defeat")})
+ACTION = re.compile(r'"frames":\s*\[(?P<frames>[^\]]*)\],\s*"loop":\s*(?:true|false),'
+                    r'\s*"name":\s*&"(?P<name>\w+)",\s*"speed":\s*(?P<speed>[\d.eE+-]+)')
+FRAME = re.compile(r'\{\s*"duration":\s*([\d.eE+-]+),\s*"texture":\s*ExtResource\("([^"]+)"\)\s*\}')
+REF = re.compile(r'\[ext_resource[^\]\r\n]*?path="res://([^"]+)"[^\]\r\n]*?id="([^"]+)"[^\]]*\]')
 
 
-def patch_tscn_durations(text: str, durations: dict,
-                         allow_partial: bool) -> tuple[str, list[str]]:
-    """把每个动画块里每帧的 duration 改成 hold，speed 改成 fps。
+def require(test, msg):
+    if not test:
+        raise ValueError(msg)
 
-    帧数对不上时默认**整组不动**并报错提示（不静默半写）；加 --allow-partial
-    才允许只改前 N 帧、剩余帧保持原样。
-    """
-    notes = []
-    for anim, info in durations.items():
-        # 定位该动画的块：从 "name": &"<anim>" 往回找帧数组起点
-        name_pat = re.compile(r'"name": &"%s",\s*\n\s*"speed": ([0-9.]+)' % re.escape(anim))
-        m = name_pat.search(text)
-        if not m:
-            notes.append(f"跳过 {anim}：player.tscn 里没有这个动画")
-            continue
-        speed_old = float(m.group(1))
-        speed_new = float(info["speed"])
 
-        # 该动画块的起始：向前找最近的 "frames": [{
-        header = text.rfind('"frames": [{', 0, m.start())
-        if header < 0:
-            notes.append(f"跳过 {anim}：找不到 frames 数组")
-            continue
-        block_end = text.find('}],', header)
-        if block_end < 0:
-            notes.append(f"跳过 {anim}：frames 数组没有闭合")
-            continue
-        block = text[header:block_end]
-        durs = [float(x) for x in re.findall(r'"duration": ([0-9.]+)', block)]
-        want = [float(f["duration"]) for f in info["frames"]]
+def located(root, name):
+    dest = root / name
+    require(dest.resolve() == dest and dest.is_relative_to(root), f"unexpected path: {name}")
+    return dest
 
-        if len(durs) != len(want):
-            if not allow_partial:
-                notes.append(
-                    f"跳过 {anim}：帧数不一致（tscn {len(durs)} / 导出 {len(want)}）。"
-                    f"要么在工作台补齐帧，要么加 --allow-partial 只改前 {len(want)} 帧")
-                continue
-            if len(want) > len(durs):
-                notes.append(f"跳过 {anim}：导出帧数比 tscn 多，需要先加帧")
-                continue
-            notes.append(f"{anim}：部分写入前 {len(want)} 帧（tscn 共 {len(durs)} 帧）")
-            durs = want + durs[len(want):]
+
+def token(value):
+    require(isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", value), "invalid ID")
+    return value
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def dimensions(data):
+    with Image.open(io.BytesIO(data)) as im:
+        require(im.format == "PNG", "PNG required")
+        im.load()
+        return im.size
+
+
+def positive(value):
+    n = float(value)
+    require(math.isfinite(n) and n > 0, "timing must be positive and finite")
+    return n
+
+
+def plan(root, batch, frames, timing):
+    folder = located(root, f"docs/refs/ai/sheet_frames/{token(batch)}")
+    durations = json.loads(located(root, str((folder / "durations.json").relative_to(root))).read_bytes())
+    require(isinstance(durations, dict) and durations, "empty durations")
+    scene = located(root, SCENE).read_bytes()
+    text = scene.decode("utf-8")
+    refs = {rid: path for path, rid in REF.findall(text)}
+    clips = {}
+    for m in ACTION.finditer(text):
+        require(m["name"] not in clips, f"ambiguous clip: {m['name']}")
+        clips[m["name"]] = m
+    changes, replacements, notes = {}, [], []
+    for name, info in durations.items():
+        require(name in DRIVERS and name in clips, f"unknown action/driver: {name}")
+        m = clips[name]
+        members = list(FRAME.finditer(m["frames"]))
+        require(not FRAME.sub("", m["frames"]).strip(" ,\r\n\t"), f"unsupported scene layout: {name}")
+        seq = info["frames"]
+        require(len(seq) == len(members) > 0, f"{name}: frame count mismatch ({len(seq)} vs {len(members)})")
+        fps = positive(info["speed"])
+        require(positive(info["fps"]) == fps, f"{name}: inconsistent fps")
+        notes.append(f"{name}: {len(seq)} frames, driver={DRIVERS[name]}, speed {m['speed']} -> {fps:g}")
+        if timing:
+            require(DRIVERS[name] == "sprite-frames", f"{name}: progress-driven; holds are preview only; use --frames")
+            replacements.append((*m.span("speed"), str(fps)))
+        for i, (fr, member) in enumerate(zip(seq, members)):
+            png = f"{name}_{i}.png"
+            rel = f"{FRAME_DIR}/ori_{png}"
+            require(fr["index"] == i and fr["file"] == png and refs.get(member[2]) == rel,
+                    f"{name}[{i}]: sequence or scene target mismatch")
+            src = located(root, str((folder / png).relative_to(root))).read_bytes()
+            old = located(root, rel).read_bytes()
+            source_size, target_size = dimensions(src), dimensions(old)
+            require(source_size == target_size, f"{png}: source {source_size} != target {target_size}")
+            hold = positive(fr["duration"])
+            require(positive(fr["hold"]) == hold, f"{name}[{i}]: inconsistent hold")
+            if frames and src != old:
+                changes[rel] = (old, src)
+            if timing:
+                a, b = member.span(1)
+                replacements.append((m.start("frames") + a, m.start("frames") + b, str(hold)))
+        notes.append(f"  texture={target_size[0]}x{target_size[1]} px; holds={[f['hold'] for f in seq]}")
+    for a, b, val in sorted(replacements, reverse=True):
+        text = text[:a] + val + text[b:]
+    new = text.encode("utf-8")
+    if scene != new:
+        changes[SCENE] = (scene, new)
+    return changes, notes
+
+
+def replace_file(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".workbench-", delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def commit(root, changes):
+    # Complete preflight before any writes. A recovery journal is durable before replacing any asset.
+    for rel, (before, _) in changes.items():
+        require(located(root, rel).read_bytes() == before, f"changed since preview: {rel}")
+    if not changes:
+        return None
+    run = uuid.uuid4().hex
+    journal = located(root, f"{BACKUPS}/{run}")
+    journal.mkdir(parents=True, exist_ok=False)
+    entries = []
+    for n, (rel, (before, after)) in enumerate(changes.items()):
+        (journal / str(n)).write_bytes(before)
+        entries.append({"target": rel, "before": digest(before), "after": digest(after)})
+    (journal / "plan.json").write_text(json.dumps(entries, indent=2), encoding="utf8")
+    done = []
+    try:
+        for rel, (before, after) in changes.items():
+            dst = located(root, rel)
+            require(dst.read_bytes() == before, f"concurrent change: {rel}")
+            replace_file(dst, after)
+            done.append(rel)
+    except BaseException:
+        for rel in reversed(done):
+            replace_file(located(root, rel), changes[rel][0])
+        raise
+    return run
+
+
+def undo(root, run):
+    folder = located(root, f"{BACKUPS}/{token(run)}")
+    entries = json.loads(located(root, str((folder / "plan.json").relative_to(root))).read_bytes())
+    changes = {}
+    for n, entry in enumerate(entries):
+        rel = entry["target"]
+        require(rel == SCENE or re.fullmatch(FRAME_DIR + r"/ori_\w+_\d+\.png", rel), "invalid rollback target")
+        old = located(root, str((folder / str(n)).relative_to(root))).read_bytes()
+        now = located(root, rel).read_bytes()
+        require(digest(old) == entry["before"], "invalid backup")
+        if now == old:
+            continue  # idempotent / recover an interrupted apply
+        require(digest(now) == entry["after"], f"refusing to overwrite later change: {rel}")
+        changes[rel] = (now, old)
+    return changes
+
+
+def main(argv=None, root=ROOT):
+    ap = argparse.ArgumentParser(description=__doc__)
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--id")
+    src.add_argument("--rollback")
+    ap.add_argument("--frames", action="store_true")
+    ap.add_argument("--timing", action="store_true")
+    ap.add_argument("--emit-thresholds", action="store_true", help="preview normalized hold intervals; never writes")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--dry-run", action="store_true", help="preview (default)")
+    args = ap.parse_args(argv)
+    try:
+        if args.rollback:
+            require(not (args.frames or args.timing or args.emit_thresholds), "--rollback accepts no selectors")
+            changes = undo(root, args.rollback)
         else:
-            notes.append(f"{anim}: speed {speed_old}→{speed_new}, durations {durs}→{want}")
-
-        # 逐个替换 duration
-        parts = block.split('"duration": ')
-        rebuilt = parts[0]
-        for i, p in enumerate(parts[1:]):
-            _val, rest = p.split(",", 1)
-            rebuilt += f'"duration": {durs[i]:.1f},' + rest
-        text = text[:header] + rebuilt + text[block_end:]
-        text = text[:m.start(1)] + f"{speed_new:.1f}" + text[m.end(1):]
-    return text, notes
-
-
-def emit_gd_thresholds(durations: dict) -> str:
-    """生成 GDScript 片段：把 hold 表换算成「进度阈值」。
-
-    重要：atk/heavy 这几段在 player.gd 里是 **progress 驱动**的
-    （_animate_attack / _animate_heavy 用一串 if/elif 阈值挑帧），
-    不是 SpriteFrames 自动播放，所以 durations.json 的 duration 对它们不生效。
-    要让新帧时长真的进游戏，得把阈值换成这里算出来的值。
-    """
-    lines = ["# 由 tools/_apply_sheet_frames.py --emit-thresholds 生成",
-             "# 粘进 src/player/player.gd 替换 _animate_attack 里对应的阈值表",
-             ""]
-    for anim, info in durations.items():
-        total = max(1, info["total_ticks"])
-        lines.append(f"# {anim}: {total} ticks @ {info['fps']}fps = {info['total_ms']}ms")
-        cum = 0
-        rows = []
-        for i, fr in enumerate(info["frames"]):
-            lo = cum / total
-            cum += fr["hold"]
-            hi = cum / total
-            rows.append((i, lo, hi))
-        # 反着写：progress >= 阈值 → 该帧（和现有代码风格一致）
-        for i, lo, hi in reversed(rows):
-            lines.append(f"#   frame {i}: progress {lo:.3f} ~ {hi:.3f}")
-        lines.append("")
-    return "\n".join(lines)
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--id", required=True)
-    ap.add_argument("--frames", action="store_true", help="拷 80×80 帧进游戏帧目录")
-    ap.add_argument("--timing", action="store_true", help="写 duration/speed 进 player.tscn")
-    ap.add_argument("--allow-partial", action="store_true",
-                    help="tscn 帧数比导出多时，只改前 N 帧（默认整组不动）")
-    ap.add_argument("--emit-thresholds", action="store_true",
-                    help="打印把 hold 表换算成 player.gd 进度阈值的片段（不写盘）")
-    ap.add_argument("--dry-run", action="store_true")
-    args = ap.parse_args()
-
-    if args.emit_thresholds:
-        _export_dir, durations, _layout = load_export(args.id)
-        print(emit_gd_thresholds(durations))
+            changes, notes = plan(root, args.id, args.frames or not args.timing, args.timing)
+            print("\n".join(notes))
+            if args.emit_thresholds:
+                require(not args.apply, "threshold preview cannot apply")
+                durations = json.loads((root / "docs/refs/ai/sheet_frames" / args.id / "durations.json").read_bytes())
+                for k, v in durations.items():
+                    holds = [f["hold"] for f in v["frames"]]
+                    print(k, [round(sum(holds[:i])/sum(holds), 4) for i in range(len(holds)+1)])
+                return 0
+        for rel, (old, new) in changes.items():
+            print(f"{rel}: {digest(old)[:12]} -> {digest(new)[:12]}")
+        if args.apply:
+            run = commit(root, changes)
+            print("rollback ID:", run or "(unchanged)")
+        else:
+            print(f"PREVIEW: {len(changes)} changed files; zero writes. Use --apply to execute.")
         return 0
-
-    if not args.frames and not args.timing:
-        args.frames = args.timing = True
-
-    export_dir, durations, layout = load_export(args.id)
-    dry = args.dry_run
-    tag = "（试运行，未写盘）" if dry else ""
-
-    print(f"导出目录: {export_dir.relative_to(ROOT).as_posix()}{tag}")
-    print(f"fps = {next(iter(durations.values()))['fps']}")
-
-    if args.frames:
-        pairs = plan_frames(export_dir, durations)
-        for src, dst in pairs:
-            print(f"  {'[dry] ' if dry else ''}{src.name} → {dst.relative_to(ROOT).as_posix()}")
-            if not dry:
-                GAME_FRAMES.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-        print(f"帧：{len(pairs)} 张{tag}")
-
-    if args.timing:
-        text = PLAYER_TSCN.read_text(encoding="utf-8")
-        new_text, notes = patch_tscn_durations(text, durations, args.allow_partial)
-        for n in notes:
-            print("  " + n)
-        if new_text != text:
-            if not dry:
-                PLAYER_TSCN.write_text(new_text, encoding="utf-8")
-            print(f"player.tscn：{'将更新' if dry else '已更新'}")
-        else:
-            print("player.tscn：无变化")
-
-    if not dry:
-        print("提示：Godot 需要重新导入 —— godot --headless --path . --import")
-    return 0
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print("BLOCKED:", exc, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

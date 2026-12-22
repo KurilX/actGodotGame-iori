@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import sequence_batch
 import sheet_cutter  # noqa: E402
 import bench_auth  # noqa: E402
 
@@ -133,7 +134,7 @@ def resolve_image(raw: str) -> Path:
     if not raw:
         raise ValueError("缺少 path")
     p = (ROOT / raw).resolve()
-    if not str(p).startswith(str(ROOT.resolve())):
+    if not p.is_relative_to(ROOT.resolve()):
         raise ValueError("路径越界")
     if p.is_dir():
         if not sheet_cutter.is_bundle(p):
@@ -193,7 +194,10 @@ def list_sheets() -> list[dict]:
         }
         if kind == "bundle":
             # 目录没意义算 st_size，报帧数更有用；时间取目录 mtime
-            item["frames"] = len(sheet_cutter.bundle_order(p))
+            try:
+                item["frames"] = len(sheet_cutter.bundle_order(p))
+            except ValueError as exc:
+                item.update(frames=0, error=str(exc))
         else:
             item["kb"] = round(stat.st_size / 1024, 1)
         out.append(item)
@@ -204,7 +208,7 @@ def list_sheets() -> list[dict]:
         if not root.exists():
             continue
         for d in sorted(root.glob("*"), reverse=True):
-            if d.is_dir() and sheet_cutter.is_bundle(d):
+            if not d.name.startswith(".") and d.is_dir() and sheet_cutter.is_bundle(d):
                 add(d, group, kind="bundle")
 
     gen = ROOT / "docs/refs/ai/gen"
@@ -248,6 +252,9 @@ def _analyze_uncached(path: Path, key: str, mtime: float) -> dict:
         res = sheet_cutter.analyze_sheet(path)
     base_scale = sheet_cutter.suggest_scale(res["frames"])
     canvas = sheet_cutter.suggest_canvas(res["frames"], 1.0)
+    if res.get("source_canvas"):
+        w, h = res["source_canvas"]
+        canvas = {"grid_w": w, "grid_h": h, "cx": w // 2, "foot": max(0, h - 2)}
     public_frames = []
     for f in res["frames"]:
         # 顺手把抠图结果塞进缓存：analyze 反正已经抠过一遍了，
@@ -268,7 +275,7 @@ def _analyze_uncached(path: Path, key: str, mtime: float) -> dict:
         "base_scale": base_scale,
         # 原分辨率下按这批内容算出来的画布（动画帧测试默认用它）
         "canvas": canvas,
-        "kind": res.get("kind", "sheet"),
+        "kind": res.get("kind", "sheet"), "source_canvas": res.get("source_canvas"),
     }
     if "fps" in res:
         payload["fps"] = res["fps"]
@@ -307,7 +314,7 @@ def default_layout(payload: dict) -> dict:
                        "frames": frames})
 
     # 原分辨率下按内容算画布
-    canvas = sheet_cutter.suggest_canvas(payload["frames"], 1.0)
+    canvas = payload.get("canvas") or sheet_cutter.suggest_canvas(payload["frames"], 1.0)
     return {
         "version": 1,
         "sheet": payload["sheet"],
@@ -315,7 +322,7 @@ def default_layout(payload: dict) -> dict:
         "fps": float(payload.get("fps") or 12),
         "target": {"grid": canvas["grid_w"], "grid_h": canvas["grid_h"],
                    "cx": canvas["cx"], "foot": canvas["foot"],
-                   "base_scale": 1.0,
+                   "base_scale": 1.0, "size_mode": "source" if payload.get("source_canvas") else "native",
                    "edge": sheet_cutter.DEFAULT_EDGE,
                    "downsample": sheet_cutter.DEFAULT_DOWNSAMPLE,
                    # 原分辨率下量化只会丢细节，默认关
@@ -422,6 +429,12 @@ class Handler(BaseHTTPRequestHandler):
                 gh = int(q.get("gh", [str(gw)])[0])
                 gcx = int(q.get("gcx", [str(gw // 2)])[0])
                 gfoot = int(q.get("gfoot", [str(gh - 2)])[0])
+                if q.get("mode") == ["source"] and p.is_dir():
+                    import io
+                    buf = io.BytesIO()
+                    sheet_cutter.original_frame(p, frame["file"], (gw, gh), base*scale, ox, oy).save(buf, "PNG")
+                    self._send(200, buf.getvalue(), "image/png")
+                    return
                 palette = get_palette(p, data["frames"], pk) if pk > 0 else None
                 png = render_frame(p, frame, base, scale, ox, oy,
                                    edge, down, palette,
@@ -455,10 +468,21 @@ class Handler(BaseHTTPRequestHandler):
                 ctype = "image/png" if use.suffix.lower() == ".png" else "image/jpeg"
                 self._send(200, use.read_bytes(), ctype)
                 return
+            if path.startswith("/api/batch/"):
+                parts = path.split("/")
+                allowed = {"sequence.zip": "application/zip", "manifest.json": "application/json",
+                           "_contact.png": "image/png"}
+                if (len(parts) == 5 and sequence_batch.ID.fullmatch(parts[3]) and parts[4] in allowed):
+                    fp = EXPORT_ROOT / parts[3] / parts[4]
+                    if fp.is_file() and fp.resolve().is_relative_to(EXPORT_ROOT.resolve()):
+                        self._send(200, fp.read_bytes(), allowed[parts[4]])
+                        return
+                self._send(404, b"batch not found")
+                return
             if path.startswith("/export/"):
                 # 导出目录里的帧预览
                 target = (EXPORT_ROOT / path[len("/export/"):]).resolve()
-                if not str(target).startswith(str(EXPORT_ROOT.resolve())) or not target.exists():
+                if not target.is_relative_to(EXPORT_ROOT.resolve()) or not target.exists():
                     self._send(404, b"not found")
                     return
                 ctype = "image/png" if target.suffix.lower() == ".png" else "application/json"
@@ -489,11 +513,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/export":
                 data = json.loads(body.decode("utf-8"))
                 sheet = resolve_image(data.get("sheet", ""))
-                out_dir = EXPORT_ROOT / (data.get("id") or sheet_id(sheet))
-                res = sheet_cutter.render_layout(data, sheet, out_dir, dry=False)
-                self._json({"ok": True, "out": rel(out_dir),
-                            "frames": len(res["frames"]),
-                            "durations": res["durations"]})
+                manifest, durations = sequence_batch.publish(data, sheet, EXPORT_ROOT)
+                self._json({"ok": True, "out": rel(EXPORT_ROOT / manifest["batch"]),
+                            "frames": manifest["frameCount"], "manifest": manifest, "durations": durations})
                 return
             self._send(404, b"not found")
         except ValueError as exc:

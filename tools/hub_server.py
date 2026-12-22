@@ -143,6 +143,9 @@ def health_check(b: dict) -> dict:
         with urllib.request.urlopen(req, timeout=HEALTH_TIMEOUT) as r:
             body = r.read()
             dt = (time.time() - t0) * 1000
+            result = json.loads(body)
+            if not isinstance(result, dict) or (b["id"] == "frame-align" and not result.get("animations")):
+                return {"state": "warn", "http": r.status, "error": "数据未就绪"}
             return {"state": "ok", "http": r.status, "ms": round(dt, 1),
                     "bytes": len(body), "checked": datetime.now().strftime("%H:%M:%S")}
     except urllib.error.HTTPError as exc:

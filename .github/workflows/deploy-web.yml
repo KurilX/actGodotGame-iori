@@ -217,8 +217,8 @@ jobs:
             tools/hub_server.py tools/hub.html \
             tools/video_kframe_server.py tools/video_kframe.html tools/video_matte.py \
             tools/ark_gen_server.py tools/ark_gen_workbench.html \
-            tools/sheet_studio_server.py tools/sheet_studio.html tools/sheet_cutter.py \
-            tools/layout_server.py tools/frame_align_workbench.html \
+            tools/sheet_studio_server.py tools/sheet_studio.html tools/sheet_cutter.py tools/sequence_batch.py \
+            tools/layout_server.py tools/frame_align_workbench.html tools/sequence_editor.js \
             "root@$HOST:/opt/actgame/tools/"
 
           # 部署脚本与 nginx 片段

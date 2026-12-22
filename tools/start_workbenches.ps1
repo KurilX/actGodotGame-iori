@@ -1,126 +1,106 @@
-# actGame local workbenches - one-click start / stop
-#
-# Usage (from project root):
-#   powershell -NoProfile -File tools\start_workbenches.ps1           # start all (skip running)
-#   powershell -NoProfile -File tools\start_workbenches.ps1 -Stop     # stop all
-#   powershell -NoProfile -File tools\start_workbenches.ps1 -Restart  # restart all
-#
-# Why not a .bat: cmd's `start "" /b` child processes die with the script,
-# and Chinese comments in .bat break under the GBK console codepage.
-#
-# NOTE: keep this file ASCII-only! PowerShell 5.1 reads .ps1 as GBK on this
-# machine (system locale zh-CN), so UTF-8 Chinese anywhere in the file corrupts
-# the parser and later code silently misbehaves. All comments stay in English.
-#
-# The hub (port 8760) is first in the list: it is the navigation page at
-# http://127.0.0.1:8760/ and can start/stop the other benches by itself.
-
-param(
-    [switch]$Stop,
-    [switch]$Restart
-)
-
+# Portable Windows launcher. No packages installed; no changes to PATH.
+[CmdletBinding()]
+param([string]$Python, [switch]$Check, [switch]$Stop, [switch]$Restart)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
-$Python = 'D:\Program Files\Python312\python.exe'
-
 $Benches = @(
-    @{ Port = 8760; Script = 'hub_server.py';           Name = 'hub' }
-    @{ Port = 8777; Script = 'layout_server.py';        Name = 'frame-align' }
-    @{ Port = 8778; Script = 'sheet_studio_server.py';  Name = 'sheet-studio' }
-    @{ Port = 8779; Script = 'video_kframe_server.py';  Name = 'video-kframe' }
-    @{ Port = 8791; Script = 'ark_gen_server.py';       Name = 'ark-gen' }
+    @{Port=8760; Script='hub_server.py'; Name='hub'; Mods=@()},
+    @{Port=8777; Script='layout_server.py'; Name='align'; Mods=@()},
+    @{Port=8778; Script='sheet_studio_server.py'; Name='sheet'; Mods=@('numpy','PIL','scipy')},
+    @{Port=8779; Script='video_kframe_server.py'; Name='kframe'; Mods=@('numpy','PIL','scipy','imageio_ffmpeg')},
+    @{Port=8791; Script='ark_gen_server.py'; Name='arkgen'; Mods=@()}
 )
-
-function Get-AllListeners {
-    # One netstat snapshot -> hashtable port => pid. Calling netstat once per
-    # port (5x) took seconds; this is one process spawn total.
-    $map = @{}
-    $lines = & netstat -ano -p TCP 2>$null
-    foreach ($line in $lines) {
-        if ($line -match "^\s*TCP\s+\S+:(\d+)\s+\S+\s+LISTENING\s+(\d+)\s*$") {
-            $p = [int]$Matches[1]
-            if (-not $map.ContainsKey($p)) { $map[$p] = [int]$Matches[2] }
+function Get-Listeners {
+    $map=@{}
+    foreach ($line in (& netstat -ano -p TCP 2>$null)) {
+        if($line -match '^\s*TCP\s+\S+:(\d+)\s+\S+\s+LISTENING\s+(\d+)\s*$'){
+            $map[[int]$Matches[1]]=[int]$Matches[2]
         }
     }
     return $map
 }
-
-function Get-Listener([int]$Port) {
-    # Get-NetTCPConnection blocks for tens of seconds on this machine (WMI stall),
-    # which made -Stop time out. Parse netstat instead: milliseconds.
-    # NOTE: keep this file ASCII-only. PowerShell reads .ps1 as GBK here,
-    # so UTF-8 Chinese comments corrupt the following lines.
-    $map = Get-AllListeners
-    if ($map.ContainsKey($Port)) {
-        return [pscustomobject]@{
-            OwningProcess = $map[$Port]
-            Port          = $Port
-            State         = 'Listen'
-        }
-    }
-    return $null
-}
-
-function Stop-Bench($b) {
-    $c = Get-Listener $b.Port
-    if (-not $c) {
-        Write-Host "[skip] $($b.Name) port $($b.Port) not running" -ForegroundColor DarkGray
-        return
-    }
-    $procId = $c.OwningProcess
+# Only stop processes started by THIS launcher/worktree; PID reuse must not count.
+$hash=[Security.Cryptography.SHA256]::Create()
+try {$key=[BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($Root.ToUpperInvariant()))).Replace('-','')} finally {$hash.Dispose()}
+$receipts=Join-Path $env:LOCALAPPDATA ('SequenceWorkbench\'+$key)
+function Get-Owned($b,[int]$processId){
+    $path=Join-Path $receipts ($b.Port.ToString()+'.json')
+    if(!$processId -or !(Test-Path -LiteralPath $path)){return $false}
     try {
-        Stop-Process -Id $procId -Force -ErrorAction Stop
-        Write-Host "[stop] $($b.Name) port $($b.Port) pid $procId" -ForegroundColor Yellow
-    } catch {
-        Write-Host "[fail] $($b.Name) cannot stop pid $procId : $_" -ForegroundColor Red
+        $r=Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+        $proc=Get-Process -Id $processId -ErrorAction Stop
+        return ($processId -eq $r.id -and $proc.StartTime.ToUniversalTime().Ticks.ToString() -eq $r.started -and $r.script -eq $b.Script)
+    } catch {return $false}
+}
+$ports=Get-Listeners
+if(!$Check -and ($Stop -or $Restart)){
+    foreach ($b in $Benches){
+        $processId=$ports[[int]$b.Port]
+        if(!$processId){continue}
+        if(!(Get-Owned $b $processId)){Write-Output "[keep] $($b.Name): port $($b.Port) owned elsewhere (pid $processId)";continue}
+        Stop-Process -Id $processId -ErrorAction Stop
+        Wait-Process -Id $processId -Timeout 4 -ErrorAction SilentlyContinue
+        Write-Output "[stop] $($b.Name): pid $processId"
     }
+    if($Stop){return}
+    $ports=Get-Listeners
 }
-
-function Start-Bench($b) {
-    $c = Get-Listener $b.Port
-    if ($c -and -not $Restart) {
-        Write-Host "[skip] $($b.Name) port $($b.Port) already running (pid $($c.OwningProcess))" -ForegroundColor DarkGray
-        return
+# Explicit means explicit: if unavailable, report it rather than silently using something else.
+$candidates=@()
+if($Python){$candidates+=@($Python)}
+else {
+    foreach($v in @('.venv','venv')){$candidates+=@(Join-Path $Root "$v\Scripts\python.exe")}
+    foreach($n in @('python.exe','python3.exe')){
+        $candidates+=@(Get-Command $n -All -ErrorAction SilentlyContinue | ForEach-Object {$_.Source})
     }
-    $args = @('-X', 'utf8', (Join-Path 'tools' $b.Script), '--port', "$($b.Port)")
-    Start-Process -FilePath $Python -ArgumentList $args -WorkingDirectory $Root -WindowStyle Hidden -PassThru | Out-Null
-    Write-Host "[start] $($b.Name) port $($b.Port)" -ForegroundColor Green
+    $pycmd=Get-Command py.exe -ErrorAction SilentlyContinue
+    if($pycmd){$candidates+=@(& $pycmd.Source -3 -c 'import sys; print(sys.executable)' 2>$null)}
+    $uv=Get-Command uv.exe -ErrorAction SilentlyContinue
+    if($uv){$candidates+=@(& $uv.Source python find --no-python-downloads 2>$null)}
 }
-
-if ($Stop -or $Restart) {
-    foreach ($b in $Benches) { Stop-Bench $b }
-    if ($Stop) { exit 0 }
-    Start-Sleep -Seconds 2
+function Test-Dependencies([string]$exe,$mods){
+    $code='import importlib,sys; assert sys.version_info >= (3,10), "Python 3.10 or newer required"; [importlib.import_module(m) for m in sys.argv[1:]]'
+    $msg=(& $exe -c $code @mods 2>&1 | Out-String)
+    if($LASTEXITCODE -ne 0){return $msg.Trim().Split([char]10)[-1]}
+    return ''
 }
-
-foreach ($b in $Benches) { Start-Bench $b }
-
-Write-Host ''
-# Retry loop: Python + ONNX import takes a few seconds, a single 4s wait
-# reports false DOWN when the machine is busy. One netstat snapshot per round.
-$ok = 0
-for ($attempt = 1; $attempt -le 15; $attempt++) {
-    Start-Sleep -Milliseconds 900
-    $map = Get-AllListeners
-    $ok = 0
-    foreach ($b in $Benches) {
-        if ($map.ContainsKey([int]$b.Port)) { $ok++ }
+$best=$null;$bestMissing=10;$probes=@{}
+foreach($p in @($candidates | Select-Object -Unique)){
+    if(!$p -or !(Test-Path -LiteralPath $p -PathType Leaf) -or $p -match '\\WindowsApps\\'){continue}
+    try{$exe=(Resolve-Path -LiteralPath $p).Path
+        if(Test-Dependencies $exe @()){continue}
+        $results=@{};$missing=0
+        foreach($b in $Benches){$results[$b.Name]=Test-Dependencies $exe $b.Mods;if($results[$b.Name]){$missing++}}
+        if($missing -lt $bestMissing){$best=$exe;$bestMissing=$missing;$probes=$results}
+        if(!$missing){break}
+    }catch{continue}
+}
+if(!$best){Write-Output '[blocked] No working Python 3.10+. Pass -Python <full path> or create .venv\Scripts\python.exe.';exit 2}
+Write-Output "[python] $best"
+$fail=0
+foreach($b in $Benches){
+    $port=[int]$b.Port;$processId=$ports[$port];$script=Join-Path $PSScriptRoot $b.Script
+    if($processId){$kind=if(Get-Owned $b $processId){'owned'}else{'external/conflict'};Write-Output "[keep] $($b.Name): $port $kind pid $processId";continue}
+    if(!(Test-Path -LiteralPath $script) -or $probes[$b.Name]){$fail++;Write-Output "[blocked] $($b.Name): check $($b.Script) / modules [$($b.Mods -join ', ')]. $($probes[$b.Name])";continue}
+    if($Check){Write-Output "[ready] $($b.Name): port $port free";continue}
+    if((Get-Listeners)[$port]){Write-Output "[keep] $($b.Name): port claimed before start";continue}
+    $null=New-Item -ItemType Directory -Path $receipts -Force
+    $handshake=Join-Path $receipts ([Guid]::NewGuid().ToString('N')+'.pid')
+    $helper=Join-Path $PSScriptRoot '_workbench_process.py'
+    $proc=Start-Process -FilePath $best -ArgumentList @('-X','utf8',('"'+$helper+'"'),('"'+$handshake+'"'),('"'+$script+'"'),'--port',"$port") -WorkingDirectory $Root -WindowStyle Hidden -PassThru
+    $ready=$false;$serverId=0
+    for($i=0;$i -lt 20;$i++){
+        if(!$serverId -and (Test-Path -LiteralPath $handshake)){$serverId=[int](Get-Content -Raw -LiteralPath $handshake)}
+        if($serverId -and (Get-Listeners)[$port] -eq $serverId){$ready=$true;break}
+        if($proc.HasExited){break}
+        Start-Sleep -Milliseconds 300
     }
-    if ($ok -eq $Benches.Count) { break }
+    if(Test-Path -LiteralPath $handshake){Remove-Item -LiteralPath $handshake}
+    if($ready){
+        $serverProcess=Get-Process -Id $serverId
+        $record=@{id=$serverId;started=$serverProcess.StartTime.ToUniversalTime().Ticks.ToString();script=$b.Script}
+        $record|ConvertTo-Json|Set-Content -Encoding UTF8 -LiteralPath (Join-Path $receipts "$port.json")
+        Write-Output "[up] $($b.Name) http://127.0.0.1:$port/ (pid $serverId)"
+    }else{$fail++;Write-Output "[pending/down] $($b.Name) port $port; inspect before retrying"}
 }
-
-$final = Get-AllListeners
-foreach ($b in $Benches) {
-    if ($final.ContainsKey([int]$b.Port)) {
-        Write-Host "  OK   http://127.0.0.1:$($b.Port)/  $($b.Name)  (pid $($final[[int]$b.Port]))" -ForegroundColor Green
-    } else {
-        Write-Host "  DOWN http://127.0.0.1:$($b.Port)/  $($b.Name)" -ForegroundColor Red
-    }
-}
-Write-Host ''
-if ($ok -eq $Benches.Count) {
-    Write-Host "all $ok/$($Benches.Count) workbenches ready." -ForegroundColor Green
-} else {
-    Write-Host "only $ok/$($Benches.Count) up, check output above." -ForegroundColor Yellow
-}
+if($fail){exit 2}

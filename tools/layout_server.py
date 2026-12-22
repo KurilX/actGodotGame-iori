@@ -71,6 +71,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send(200, EDITOR.read_bytes(), "text/html; charset=utf-8")
             return
+        if path == "/sequence_editor.js":
+            self._send(200, (EDITOR.parent / "sequence_editor.js").read_bytes(), "text/javascript; charset=utf-8")
+            return
+        batch = re.fullmatch(r"/api/batch/([a-f0-9]{32})/sequence\.zip", path)
+        if batch:
+            root = ROOT / "docs/refs/ai/sheet_frames"
+            fp = root / batch[1] / "sequence.zip"
+            if fp.is_file() and fp.resolve().is_relative_to(root.resolve()):
+                self._send(200, fp.read_bytes(), "application/zip")
+            else:
+                self._send(404, b"batch unavailable")
+            return
         if path == "/api/manifest":
             self._send(200, json.dumps(self._manifest()).encode(),
                        "application/json; charset=utf-8")
@@ -81,8 +93,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(200, b"{}", "application/json; charset=utf-8")
             return
-        if path.startswith("/frames/"):
-            name = path[len("/frames/"):]
+        if path.startswith(("/frames/", "/api/frame/")):
+            name = path.rsplit("/", 1)[-1]
             if "/" in name or not FRAME_RE.match(name):
                 self._send(404, b"bad name")
                 return
@@ -134,8 +146,14 @@ class Handler(BaseHTTPRequestHandler):
         for a in sorted(anims):
             if a not in ordered:
                 ordered[a] = sorted(anims[a])
+        scene = ROOT / "scenes/player/player.tscn"
+        scale = None
+        if scene.is_file():
+            node = re.search(r'\[node name="AnimatedSprite2D"[^\n]*\n([^\[]*)', scene.read_text(encoding="utf8"))
+            match = node and re.search(r"scale = Vector2\(([\d.]+),\s*([\d.]+)\)", node[1])
+            scale = list(map(float, match.groups())) if match else None
         return {
-            "animations": ordered,
+            "display_scale": scale, "animations": ordered,
             "layout_path": "docs/refs/ai/frame_layout.json",
         }
 

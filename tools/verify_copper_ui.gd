@@ -181,5 +181,5 @@ func run() -> void:
 	game.audio.shutdown()
 	game.queue_free()
 	await frames(10)
-	print("Copper UI: %d/%d"%[total-failed,total])
+	print(("PASS" if failed==0 else "FAIL")+" Copper UI: %d/%d"%[total-failed,total])
 	quit(0 if failed==0 else 1)

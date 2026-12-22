@@ -79,6 +79,18 @@ func _draw() -> void:
 			var root:=Vector2(left+q,top+header+8)
 			var midx:=left+cell.x*.5
 			var right:=Vector2(left+cell.x-q,root.y)
+			# A little reflected light grazes the inside of the actual opening.
+			# Uprights/mullions are painted over it; nothing crosses the playable lip.
+			if stage.lighting.enabled:
+				st.configure(self,ink,seam,outline)
+				var hit: Color=stage.light.lerp(Color.WHITE,.36)
+				var y1:=root.y+4
+				var y2:=minf(sill-3,y1+39)
+				var strip:=minf(14,(right.x-root.x)*.18)
+				if y2>y1+10:
+					st.fill([Vector2(root.x+3,y1),Vector2(root.x+3+strip,y1),Vector2(root.x+strip+21,y2),Vector2(root.x+17,y2)],Color(hit,.080))
+					st.rect(root.x+1,root.y+3,2,sill-root.y-4,Color(hit,.22))
+					st.rect(root.x+3,sill-2,right.x-root.x-5,1,Color(hit,.30))
 			st.configure(self,ink,seam,outline)
 			st.chain([Vector2(root.x,sill),root,root+Vector2(q*.38,-8),right-Vector2(q*.38,8),right,Vector2(right.x,sill)],ink.darkened(.15),9)
 			st.chain([Vector2(root.x-1,sill),root-Vector2(1,0),root+Vector2(q*.38,-9),right-Vector2(q*.38,9),right+Vector2(1,0),Vector2(right.x+1,sill)],outline,1)

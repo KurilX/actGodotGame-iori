@@ -18,7 +18,7 @@ def run(root, exe, suite, work, env, licensed_music):
     else:
         args += ["--script","tools/verify_"+suite+".gd","--quit-after","480000" if suite=="thread_atlas" else "150000"]
         game_flags = ["--iori-licensed-music"] if licensed_music else []
-        if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score","hollow_integration"):
+        if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score","hollow_integration","chapter_light"):
             game_flags.append("--autoplay")
         if game_flags:
             args += ["--"] + game_flags
@@ -69,7 +69,7 @@ def main():
     print("ok 12 regions / 48 maps / 12 bosses / 36 mobs / story glyphs",flush=True)
     tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route","thread_village","music_score"]
     if opt.full:
-        tests += ["thread_atlas","hollow_integration"]
+        tests += ["thread_atlas","hollow_integration","chapter_light"]
         tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim ori_motion audio_chain".split()
     with tempfile.TemporaryDirectory(prefix="thread-check-") as d:
         env=os.environ.copy()

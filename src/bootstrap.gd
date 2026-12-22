@@ -55,6 +55,7 @@ var knot_paths := 0
 var village_notes := 0
 var visited := 0
 var shake_on := true
+var chapter_light_on := true # Session preference, never changes the campaign save.
 var switching := false
 var preview := false
 var skill_tree: Node
@@ -379,6 +380,7 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	_room.gold_paths = gold_paths
 	_room.knot_paths = knot_paths
 	_room.audio = audio
+	_room.light_on = chapter_light_on
 	add_child(_room)
 	_room.eye.allow_shake = shake_on
 	_player = _room.player

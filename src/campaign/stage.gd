@@ -357,7 +357,7 @@ func _spin(at: Vector2) -> void:
 	silk.position = at
 	silk.color = light
 	add_child(silk)
-	sound("parry",-10)
+	sound("silk_step",-10)
 	notice("踏线",0.45)
 
 func _pulse(at: Vector2,radius: float,power: int) -> void:

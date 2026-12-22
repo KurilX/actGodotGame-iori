@@ -310,8 +310,17 @@ func _start_move(action: String) -> void:
 			mark.held = true
 			held_marks.append(mark)
 	if boss:
-		level.sound("foe_chime" if move=="绝" else "foe_draw",-11 if move=="绝" else -14)
+		if _uses_armor_cue():
+			level.sound("foe_armor_tell",-10)
+		else:
+			level.sound("foe_chime" if move=="绝" else "foe_draw",-11 if move=="绝" else -14)
 	skill_started.emit(move)
+
+# Only moves with a heavy ground strike use the new two-part boss cue.
+# Keep summons, rushes and the signature warning recognizable.
+func _uses_armor_cue() -> bool:
+	return boss and move in ["震", "爆", "波"]
+
 
 func _shoot(angle: float, red := false, floor_shot := false) -> void:
 	var p := Shot.new()
@@ -388,7 +397,8 @@ func _fire() -> void:
 	# Per foe and shared pool bounds: ambient foes never drown a boss warning.
 	if boss or (absf(player.position.x-position.x)<170 and time>=cue_after):
 		cue_after = time+1.20
-		level.sound("foe_"+Gesture.family(move),-5 if boss else -13)
+		var cue := "foe_armor_land" if _uses_armor_cue() else "foe_"+Gesture.family(move)
+		level.sound(cue,-5 if boss else -13)
 
 func _area() -> Rect2:
 	if move in ["跃","突","滚","俯","glide","vault"]:

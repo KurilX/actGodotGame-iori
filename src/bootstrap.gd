@@ -49,6 +49,7 @@ var journal: Control
 var campaign := false
 var wins := 0
 var trials := 0
+var village_notes := 0
 var visited := 0
 var shake_on := true
 var switching := false
@@ -281,7 +282,7 @@ func _write_save() -> void:
 	d["boss_defeated"] = _boss_defeated
 	d["phase"] = 1
 	if campaign:
-		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited}
+		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited,"village_notes":village_notes}
 		d["boss_defeated"] = bool(wins & 1)
 	save.write_snapshot(d)
 
@@ -310,6 +311,7 @@ func _on_start_new() -> void:
 	wins = 0
 	trials = 0
 	visited = 0
+	village_notes = 0
 	skill_tree.from_save_array([])
 	_campaign_room(0,0)
 
@@ -321,6 +323,7 @@ func _on_continue() -> void:
 	wins = int(route.get("wins",1 if d.get("boss_defeated",false) else 0)) & 4095
 	trials = int(route.get("trials",0)) & 4095
 	visited = int(route.get("visited",0)) & 4095
+	village_notes = int(route.get("village_notes",0)) & 511
 	skill_tree.from_save_array(d.get("skills",[]))
 	_campaign_room(clampi(int(route.get("zone",1 if wins else 0)),0,11),clampi(int(route.get("room",0)),0,3))
 

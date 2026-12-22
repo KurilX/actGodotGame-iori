@@ -1,5 +1,8 @@
 extends Control
 ## Overlay and controller for the route map, story cards and quick retry.
+const Village := preload("res://src/campaign/village.gd")
+const VISIT := Rect2(340,34,132,22)
+var village := Village.new()
 const Book := preload("res://src/campaign/book.gd")
 const Cinematic := preload("res://src/campaign/cutscene.gd")
 const NEXT := Rect2(282,239,88,25)
@@ -37,6 +40,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font = FontKit.get_font()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(village)
+	village.departed.connect(close)
+	village.recorded.connect(func(mask: int):
+		game.village_notes = mask
+		game._write_save())
 
 func attach(room: Node,start: bool) -> void:
 	stage = room
@@ -75,7 +83,15 @@ func open(mode: String) -> void:
 	region = stage.zone
 	queue_redraw()
 
+func visit(zone: int) -> void:
+	if stage.pending or game.switching or not Village.available(zone,game.wins): return
+	open("village")
+	game.audio.set_story_playback(true)
+	var sprite: AnimatedSprite2D = stage.player.get_node("Visual/AnimatedSprite2D")
+	village.enter(zone,game.village_notes,sprite.sprite_frames)
+
 func close() -> void:
+	village.hide()
 	if page!="":
 		game._touch.visible = was_touch
 		game._panel.set_process_unhandled_input(true)
@@ -100,6 +116,10 @@ func _process(delta: float) -> void:
 func _input(e: InputEvent) -> void:
 	if not is_visible_in_tree() or not is_instance_valid(stage): return
 	if game._panel.visible: return
+	if page=="village":
+		get_viewport().set_input_as_handled()
+		village.handle(e)
+		return
 	var click: bool = (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed) or (e is InputEventScreenTouch and e.pressed)
 	if playing and e is InputEventJoypadButton:
 		# A/B also map to jump/dash. Hand back control on release, never on press.
@@ -128,10 +148,13 @@ func _input(e: InputEvent) -> void:
 		elif k in [KEY_ENTER,KEY_RIGHT]: _next_shot()
 		return
 	if page=="":
-		if k in [KEY_F1,KEY_TAB]:
+		if Village.at_sign(stage) and ((click and VISIT.has_point(make_input_local(e).position)) or k in [KEY_E,KEY_UP]):
+			visit(stage.zone)
+			get_viewport().set_input_as_handled()
+		elif k in [KEY_F1,KEY_TAB]:
 			open("manual")
 			get_viewport().set_input_as_handled()
-		elif k in [KEY_ESCAPE,KEY_M] or (click and PAUSE.has_point(e.position)):
+		elif k in [KEY_ESCAPE,KEY_M] or (click and PAUSE.has_point(make_input_local(e).position)):
 			open("route")
 			get_viewport().set_input_as_handled()
 		return
@@ -140,7 +163,7 @@ func _input(e: InputEvent) -> void:
 	if lock>0: return
 	if click:
 		for item in keys:
-			if item[0].has_point(e.position):
+			if item[0].has_point(make_input_local(e).position):
 				_select(item[1])
 				return
 		return
@@ -184,6 +207,8 @@ func _select(action: String) -> void:
 		cursor = 1
 		return
 	match action:
+		"visit":
+			if page=="route": visit(region)
 		"manual": open("manual")
 		"route": open("route")
 		"resume": close()
@@ -222,6 +247,7 @@ func _button(rect: Rect2,s: String,action: String,enabled := true) -> void:
 func _draw() -> void:
 	if not is_instance_valid(stage): return
 	keys.clear()
+	if page=="village": return
 	if playing:
 		_draw_reel()
 		return
@@ -262,6 +288,10 @@ func _draw() -> void:
 		var y := 63 if game._touch.visible else 243
 		draw_rect(Rect2(74,y,332,18),Color(INK,0.82))
 		_label(hint,74,y+13,10,PAPER,332)
+	if page=="" and Village.at_sign(stage):
+		draw_rect(VISIT,INK)
+		draw_rect(VISIT,GOLD,false,1)
+		_label("访村  E / 上",VISIT.position.x,49,11,GOLD,int(VISIT.size.x))
 	if page!="":
 		draw_rect(Rect2(0,0,480,270),Color(INK,0.78))
 		match page:
@@ -327,7 +357,9 @@ func _route() -> void:
 	_label("支路  /  "+z.trial+"       首领  /  "+z.boss,154,122,11,GOLD)
 	_label(z.intro if unlocked else "击败前一区域的首领，解开此处的线结。",30,149,11)
 	_label(z.memory if game.trials&(1<<region) else "完成当地试炼，收集一片记忆。每四片增加一颗心。",30,169,11,MINT)
-	_label(Book.REWARDS[region] if done else "左右选章    上下选项    确认 Enter",30,207,10,GOLD if done else FADE)
+	if not Village.by_zone(region).is_empty():
+		_button(Rect2(29,181,126,23),"访村  ·  "+str(Village.by_zone(region).name),"visit",unlocked and not stage.pending)
+	_label(Book.REWARDS[region] if done else "左右选章    上下选项    确认 Enter",30,218,10,GOLD if done else FADE)
 	_button(Rect2(260,191,90,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
 	_button(Rect2(356,191,94,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
 

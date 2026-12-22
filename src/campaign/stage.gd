@@ -1,4 +1,5 @@
 extends Node2D
+const Village := preload("res://src/campaign/village.gd")
 const Book := preload("res://src/campaign/book.gd")
 const Foe := preload("res://src/campaign/foe.gd")
 const Eye := preload("res://src/campaign/eye.gd")
@@ -421,6 +422,13 @@ func _update_goal() -> void:
 		3: goal = "走向晨光" if boss_won else "击败"+str(region.boss)
 
 func _draw() -> void:
+	var v := Village.by_zone(zone)
+	if not v.is_empty() and room==int(v.room):
+		var at := Vector2(v.sign_x,ground(v.sign_x))
+		draw_rect(Rect2(at-Vector2(2,34),Vector2(4,34)),Color("#785951"))
+		draw_rect(Rect2(at-Vector2(24,43),Vector2(48,15)),Color("#242438"))
+		draw_rect(Rect2(at-Vector2(24,43),Vector2(48,15)),Color("#d7ae83"),false,1)
+		draw_string(FontKit.get_font(),at-Vector2(24,32),v.name,HORIZONTAL_ALIGNMENT_CENTER,48,10,Color("#ffe0b4"))
 	for i in range(1,high_route.size()):
 		var a := high_route[i-1]-Vector2(0,3)
 		var b := high_route[i]-Vector2(0,3)

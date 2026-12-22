@@ -53,7 +53,7 @@ def main():
     assert len({name for row in data for name in row["mobs"]})==36
     assert len({row["boss"] for row in data})==12
     assert len({name for row in data for name in row["rooms"]})==48
-    txt=(root/"levels/thread.json").read_text(encoding="utf8")
+    txt=(root/"levels/thread.json").read_text(encoding="utf8") + (root/"levels/villages.json").read_text(encoding="utf8")
     scripts=list((root/"src/campaign").glob("*.gd"))+[root/"src/player/player.gd",root/"src/ui/main_menu.gd"]
     for path in scripts: txt+="".join(re.findall('"([^"\\n]+)"',path.read_text(encoding="utf8")))
     missed={c for c in txt if ord(c)>127} - bench.font_chars()
@@ -62,7 +62,7 @@ def main():
         for key in ["lords","pose0","pose1","pose2","mob0","mob1","mob2"]+[f"m{role}p{pose}" for role in range(3) for pose in range(2)]:
             assert (root/f"art/thread/{key}_{i:02}.png").is_file()
     print("ok 12 regions / 48 maps / 12 bosses / 36 mobs / story glyphs",flush=True)
-    tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route","music_score"]
+    tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route","thread_village","music_score"]
     if opt.full:
         tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim ori_motion audio_chain".split()
     with tempfile.TemporaryDirectory(prefix="thread-check-") as d:

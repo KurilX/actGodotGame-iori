@@ -1,0 +1,295 @@
+extends Control
+## A walkable side street in a separate, paused-world layer. The combat room and its
+## timers are never replaced. The stable bits are part of the existing campaign save.
+const Art := preload("res://src/campaign/village_art.gd")
+const Book := preload("res://src/campaign/book.gd")
+const FontKit := preload("res://src/ui/game_font.gd")
+const DB := "res://levels/villages.json"
+const EXIT := Rect2(398,5,75,21)
+const LEFT := Rect2(8,235,51,29)
+const RIGHT := Rect2(65,235,51,29)
+const ACT := Rect2(321,235,150,29)
+const SKIP := Rect2(225,235,90,29)
+const GIVEN := 1 << 8
+static var entries: Array = []
+signal departed
+signal recorded(mask: int)
+
+var data: Dictionary
+var area := 0
+var notes := 0
+var wx := 48.0
+var camera_x := 0.0
+var clock := 0.0
+var gait := 0.0
+var face := 1
+var moving := false
+var mode := "walk"
+var speaker := -1
+var lines: Array = []
+var slide := 0
+var beat := 0.0
+var delivering := false
+var lock := 0.0
+var held := {}
+var armed := ""
+var atlas: Texture2D
+var frames: SpriteFrames
+var font := FontKit.get_font()
+
+static func all() -> Array:
+	if entries.is_empty():
+		entries = JSON.parse_string(FileAccess.get_file_as_string(DB))
+	return entries
+
+static func by_zone(zone: int) -> Dictionary:
+	for v in all():
+		if int(v.zone)==zone: return v
+	return {}
+
+static func available(zone: int,wins: int) -> bool:
+	return not by_zone(zone).is_empty() and (zone==0 or bool(wins & (1<<(zone-1))))
+
+static func at_sign(stage: Node) -> bool:
+	var v := by_zone(stage.zone)
+	if v.is_empty() or stage.room!=int(v.room) or stage.pending: return false
+	var p: Node = stage.player
+	return p.is_on_floor() and absf(p.position.x-v.sign_x)<=v.sign_dx and absf(p.position.y-stage.ground(v.sign_x))<=v.sign_dy
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	hide()
+
+func enter(zone: int,saved: int,sprites: SpriteFrames) -> void:
+	data = by_zone(zone)
+	area = zone
+	notes = saved & 511
+	wx = data.entry_x
+	camera_x = 0.0
+	clock = 0.0
+	gait = 0.0
+	face = 1
+	moving = false
+	speaker = -1
+	mode = "walk"
+	held.clear()
+	armed = ""
+	lock = 0.16
+	frames = sprites
+	atlas = Book.backdrop(area)
+	show()
+	queue_redraw()
+
+func depart() -> void:
+	held.clear()
+	armed = ""
+	hide()
+	departed.emit()
+
+func ground_y(x: float) -> float:
+	var path: Array = data.ground
+	for i in range(1,path.size()):
+		var a: Array = path[i-1]
+		var b: Array = path[i]
+		if x<=b[0]:
+			return lerpf(a[1],b[1],clampf(inverse_lerp(a[0],b[0],x),0,1))
+	return path.back()[1]
+
+func near_actor() -> int:
+	for i in data.npcs.size():
+		if absf(wx-float(data.npcs[i].x))<=float(data.talk_radius): return i
+	return -1
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		held.clear()
+		armed = ""
+
+func _process(dt: float) -> void:
+	if not is_visible_in_tree(): return
+	clock += dt
+	lock = maxf(0.0,lock-dt)
+	if mode=="walk":
+		var axis := Input.get_axis("move_left","move_right")
+		for val in held.values(): axis+=float(val)
+		axis = clampf(axis,-1,1)
+		var old := wx
+		wx = clampf(wx+axis*120*dt,12,float(data.width)-12)
+		moving = absf(old-wx)>0.01
+		if moving:
+			gait += absf(old-wx)*0.075
+			face = 1 if wx>old else -1
+		camera_x = roundf(clampf(wx-220,0,float(data.width)-480))
+	elif mode=="show":
+		beat += dt
+		if beat>=4.5: advance()
+	queue_redraw()
+
+func _note(bits: int) -> void:
+	var next := notes | bits
+	if next!=notes:
+		notes = next
+		recorded.emit(notes)
+
+func talk() -> void:
+	if mode!="walk": return
+	speaker = near_actor()
+	if speaker<0:
+		if absf(wx-float(data.entry_x))<=float(data.talk_radius): depart()
+		return
+	var n: Dictionary = data.npcs[speaker]
+	var met := bool(notes & (1 << (area*3+speaker)))
+	delivering = area==1 and speaker==1 and bool(notes & 2) and not bool(notes & GIVEN)
+	if delivering:
+		lines = ["瓷扣落进阿青的手心。她认出了扣眼上那半截青线。","「我还以为船再也不会回来。今夜这条桥，要给船留一盏灯。」"]
+	elif area==0 and speaker==1 and notes&GIVEN:
+		lines = ["「桥上回了两声？那是她说，收到了。」摆渡人把船头转向了晨光。"]
+	else: lines = [n.again] if met else n.first
+	mode = "talk"
+	moving = false
+	held.clear()
+	slide = 0
+	lock = 0.12
+
+func advance() -> void:
+	if mode=="talk":
+		if slide+1<lines.size():
+			slide += 1
+		else:
+			_note((1<<(area*3+speaker)) | (GIVEN if delivering else 0))
+			var local_mask := 7<<(area*3)
+			mode = "show" if (notes & local_mask)==local_mask and not bool(notes & (1<<(6+area))) else "walk"
+			slide = 0
+			beat = 0.0
+	elif mode=="show":
+		if slide==0:
+			slide = 1
+			beat = 0.0
+		else: finish_show()
+	lock = 0.12
+	queue_redraw()
+
+func finish_show() -> void:
+	_note(1<<(6+area))
+	mode = "walk"
+	slide = 0
+	beat = 0
+	lock = 0.15
+
+func back() -> void:
+	if mode=="show": finish_show()
+	elif mode=="talk":
+		mode = "walk"
+		lock = 0.15
+	else: depart()
+
+func _activate(cmd: String) -> void:
+	if lock>0: return
+	if cmd=="exit": depart()
+	elif cmd=="back": back()
+	elif cmd=="next":
+		if mode=="walk": talk()
+		else: advance()
+
+func handle(e: InputEvent) -> void:
+	if e is InputEventKey or e is InputEventJoypadButton:
+		var cmd := ""
+		if e is InputEventKey:
+			if e.echo: return
+			if e.keycode in [KEY_E,KEY_ENTER]: cmd = "next"
+			elif e.keycode in [KEY_ESCAPE,KEY_M]: cmd = "back"
+		else:
+			if e.button_index==JOY_BUTTON_A: cmd = "next"
+			elif e.button_index in [JOY_BUTTON_B,JOY_BUTTON_START]: cmd = "back"
+		if cmd.is_empty(): return
+		if e.pressed: armed = cmd if lock<=0 else ""
+		elif armed==cmd:
+			armed = ""
+			_activate(cmd)
+	elif e is InputEventScreenTouch or e is InputEventMouseButton:
+		if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT: return
+		var id: int = e.index if e is InputEventScreenTouch else -1
+		var pos: Vector2 = make_input_local(e).position
+		var cmd := "exit" if EXIT.has_point(pos) else "next" if ACT.has_point(pos) else "back" if SKIP.has_point(pos) and mode!="walk" else ""
+		if e.pressed:
+			if lock>0: return
+			if mode=="walk" and (LEFT.has_point(pos) or RIGHT.has_point(pos)):
+				held[id] = -1 if LEFT.has_point(pos) else 1
+			elif not cmd.is_empty(): armed = str(id)+":"+cmd
+		else:
+			held.erase(id)
+			if armed==str(id)+":"+cmd and not cmd.is_empty():
+				armed = ""
+				_activate(cmd)
+	elif e is InputEventScreenDrag:
+		if held.has(e.index):
+			var pos: Vector2 = make_input_local(e).position
+			held[e.index] = -1 if LEFT.has_point(pos) else 1 if RIGHT.has_point(pos) else 0
+	elif e is InputEventMouseMotion and held.has(-1):
+		var pos: Vector2 = make_input_local(e).position
+		held[-1] = -1 if LEFT.has_point(pos) else 1 if RIGHT.has_point(pos) else 0
+
+func label(text: String,x: float,y: float,size_px: int,col: Color,w := -1) -> void:
+	draw_string(font,Vector2(x,y),text,HORIZONTAL_ALIGNMENT_CENTER if w>0 else HORIZONTAL_ALIGNMENT_LEFT,w,size_px,col)
+
+func button(r: Rect2,title: String,active := true) -> void:
+	draw_rect(r,Color("#273747") if active else Art.INK)
+	draw_rect(r,Art.GOLD if active else Art.TILE,false)
+	label(title,r.position.x,r.position.y+r.size.y*0.5+4,11,Art.PALE if active else Art.TILE,int(r.size.x))
+
+func _draw() -> void:
+	if not visible or data.is_empty(): return
+	var cam := camera_x
+	var u := 0.0
+	if mode=="show":
+		u = (slide+clampf(beat/4.5,0,1))*0.5
+		var shot_time := smoothstep(0.0,1.0,clampf(beat/4.5,0,1))
+		# First find the craftsperson, then track the reply along the river.
+		cam = roundf(lerpf(camera_x,35.0,shot_time) if slide==0 else lerpf(118.0,240.0,shot_time))
+	draw_rect(Rect2(0,0,480,270),Art.INK)
+	draw_texture_rect(atlas,Rect2(-12-cam*0.06,18,520,185),false)
+	draw_rect(Rect2(0,18,480,178),Color("#273749",0.25))
+	Art.street(self,area,cam,clock,u,bool(notes & (1<<(6+area))),ground_y)
+	for i in data.npcs.size():
+		var px := float(data.npcs[i].x)
+		if mode=="show":
+			if i==2: px+=roundf(39.0*sin(u*PI))
+			elif i==1: px-=roundf(19.0*sin(u*PI))
+		Art.person(self,area*3+i,Vector2(px-cam,ground_y(px)),clock,sin(u*PI) if mode=="show" else 0.0)
+	var clip := "run" if mode=="walk" and moving else "idle"
+	var frame := int(gait if clip=="run" else clock*5)%frames.get_frame_count(clip)
+	var hero := frames.get_frame_texture(clip,frame)
+	var foot := Vector2(roundf(wx-cam),roundf(ground_y(wx)))
+	draw_set_transform(foot,0,Vector2(face,1))
+	draw_texture_rect(hero,Rect2(-40,-80,80,80),false)
+	draw_set_transform(Vector2.ZERO)
+	if mode=="walk":
+		for i in data.npcs.size():
+			var px := float(data.npcs[i].x)
+			var y := ground_y(px)-41
+			var highlighted: bool = i==near_actor()
+			draw_rect(Rect2(px-cam-24,y-11,48,14),Art.INK)
+			label(data.npcs[i].name,px-cam-24,y,9,Art.GOLD if highlighted else Art.PALE,48)
+	draw_rect(Rect2(0,0,480,32),Art.INK)
+	label(data.name,10,21,16,Art.GOLD)
+	label(data.subtitle,87,20,10,Art.PALE)
+	button(EXIT,"离开村庄")
+	draw_rect(Rect2(0,199,480,71),Art.INK)
+	draw_rect(Rect2(0,199,480,2),Art.MOSS if area else Art.TILE)
+	if mode=="walk":
+		var i := near_actor()
+		var gate := absf(wx-float(data.entry_x))<=float(data.talk_radius)
+		var text := "左右沿街走，到村民身旁交谈。"
+		if notes & (1<<(6+area)): text = data.after
+		label(text,10,218,11,Art.PALE)
+		button(LEFT,"左"); button(RIGHT,"右")
+		button(ACT,"交谈  E / A" if i>=0 else "归途  E / A" if gate else "走近村民",i>=0 or gate)
+		label("%d / 3  村中见闻"%Book.count((notes>>(area*3)) & 7),130,254,10,Art.GOLD)
+	else:
+		label(data.event if mode=="show" else data.npcs[speaker].name,10,214,12,Art.GOLD)
+		label(data.shots[slide] if mode=="show" else str(lines[slide]),10,230,11,Art.PALE)
+		button(SKIP,"跳过演出" if mode=="show" else "收起")
+		button(ACT,"下一幕  Enter / A" if mode=="show" else "继续  Enter / A")

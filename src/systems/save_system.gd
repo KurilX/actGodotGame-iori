@@ -156,6 +156,7 @@ func _checksum(d: Dictionary) -> String:
 	if d.has("thread"):
 		for key in ["zone","room","wins","trials","visited"]:
 			parts.append(str(int(d.thread.get(key,0))))
+		# Optional village memories are outside the v1 core record, so a rollback can still load it.
 	var raw := "|".join(parts)
 	# 简易 FNV-1a 32 位
 	var h := 2166136261
@@ -182,6 +183,7 @@ func _well_formed(d: Dictionary) -> bool:
 	if not d.has("thread"): return true
 	if not d.thread is Dictionary: return false
 	var ranges := {"zone":11,"room":3,"wins":4095,"trials":4095,"visited":4095}
+	if d.thread.has("village_notes"): ranges["village_notes"] = 511
 	for key in ranges:
 		var v: Variant = d.thread.get(key)
 		if typeof(v) not in [TYPE_FLOAT,TYPE_INT]: return false

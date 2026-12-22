@@ -3,7 +3,14 @@ var power := 0.0
 var duration := 0.0
 var age := 0.0
 var aim := 0.0
-var allow_shake := true
+var allow_shake := true:
+	set(value):
+		allow_shake = value
+		if not value:
+			power = 0
+			duration = 0
+			age = 0
+			offset = Vector2.ZERO
 
 func shake(amount: float, seconds: float) -> void:
 	if not allow_shake: return

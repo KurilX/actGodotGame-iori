@@ -21,9 +21,9 @@
 extends Node
 
 const SFX := {
-    "needle": "res://assets/audio/thread/needle.wav",
-    "hammer": "res://assets/audio/thread/hammer.wav",
-    "fracture": "res://assets/audio/thread/fracture.wav",
+    "needle": "res://assets/audio/thread/hit_stitch.wav",
+    "hammer": "res://assets/audio/thread/hit_weft.wav",
+    "fracture": "res://assets/audio/thread/hit_unravel.wav",
     "foot": "res://assets/audio/thread/foot.wav",
     "swing_light": "res://assets/audio/thread/silk_light.wav",
     "swing_heavy": "res://assets/audio/thread/silk_heavy.wav",
@@ -110,6 +110,7 @@ func play_sfx(key: String, volume_db: float = 0.0) -> void:
 			p.play()
 			return
 	# 池满：抢占第一个
+	_sfx_players[0].pitch_scale = 1.0
 	_sfx_players[0].stream = _sfx_streams[key]
 	_sfx_players[0].volume_db = volume_db
 	_sfx_players[0].play()

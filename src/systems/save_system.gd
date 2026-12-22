@@ -184,6 +184,9 @@ func _well_formed(d: Dictionary) -> bool:
 	if not d.thread is Dictionary: return false
 	var ranges := {"zone":11,"room":3,"wins":4095,"trials":4095,"visited":4095}
 	if d.thread.has("village_notes"): ranges["village_notes"] = 511
+	if d.thread.has("atlas_entry"): ranges["atlas_entry"] = 31
+	for k in ["gold_paths","knot_paths"]:
+		if d.thread.has(k): ranges[k] = 4095
 	for key in ranges:
 		var v: Variant = d.thread.get(key)
 		if typeof(v) not in [TYPE_FLOAT,TYPE_INT]: return false

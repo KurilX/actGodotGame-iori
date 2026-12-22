@@ -103,7 +103,11 @@ func run() -> void:
 	await frames(24)
 	await tap(game.journal.SKIP.get_center())
 	test(not paused,"touch skips fragment")
-	await leave_right()
+	game._player.position = game._room.point(0)
+	Input.action_press("move_left")
+	await frames(8)
+	Input.action_release("move_left")
+	await frames(5)
 	test(game._room.room==0 and game.journal.page=="","return from trial without repeating chapter intro")
 	for z in 12:
 		if paused:

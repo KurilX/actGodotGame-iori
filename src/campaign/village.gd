@@ -12,10 +12,13 @@ const ACT := Rect2(321,235,150,29)
 const SKIP := Rect2(225,235,90,29)
 const GIVEN := 1 << 8
 static var entries: Array = []
+signal crossed(zone_id: int, room_id: int)
 signal departed
 signal recorded(mask: int)
 
 var data: Dictionary
+var entry_side := -1 # -1 is journal-only; always return to the actual suspended host.
+var passage_open := false
 var area := 0
 var notes := 0
 var wx := 48.0
@@ -50,11 +53,19 @@ static func by_zone(zone: int) -> Dictionary:
 static func available(zone: int,wins: int) -> bool:
 	return not by_zone(zone).is_empty() and (zone==0 or bool(wins & (1<<(zone-1))))
 
+static func sign_x(zone: int,room: int) -> float:
+	var v := by_zone(zone)
+	if not v.is_empty():
+		if room==int(v.room): return float(v.sign_x)
+		if room==int(v.east_gate.room): return float(v.east_gate.sign_x)
+	return -1.0
+
 static func at_sign(stage: Node) -> bool:
 	var v := by_zone(stage.zone)
-	if v.is_empty() or stage.room!=int(v.room) or stage.pending: return false
+	var x := sign_x(stage.zone,stage.room)
+	if x<0 or stage.pending: return false
 	var p: Node = stage.player
-	return p.is_on_floor() and absf(p.position.x-v.sign_x)<=v.sign_dx and absf(p.position.y-stage.ground(v.sign_x))<=v.sign_dy
+	return p.is_on_floor() and absf(p.position.x-x)<=v.sign_dx and absf(p.position.y-stage.ground(x))<=v.sign_dy
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -63,12 +74,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	hide()
 
-func enter(zone: int,saved: int,sprites: SpriteFrames) -> void:
+func enter(zone: int,saved: int,sprites: SpriteFrames,side := -1,unlocked := false) -> void:
 	data = by_zone(zone)
 	area = zone
 	notes = saved & 511
-	wx = data.entry_x
-	camera_x = 0.0
+	entry_side = side
+	passage_open = unlocked
+	wx = data.east_gate.x if side==1 else data.entry_x
+	camera_x = clampf(wx-220,0,float(data.width)-480)
 	clock = 0.0
 	gait = 0.0
 	face = 1
@@ -97,6 +110,11 @@ func ground_y(x: float) -> float:
 		if x<=b[0]:
 			return lerpf(a[1],b[1],clampf(inverse_lerp(a[0],b[0],x),0,1))
 	return path.back()[1]
+
+func gate_side() -> int:
+	if absf(wx-float(data.entry_x))<=float(data.talk_radius): return 0
+	if absf(wx-float(data.east_gate.x))<=float(data.talk_radius): return 1
+	return -1
 
 func near_actor() -> int:
 	for i in data.npcs.size():
@@ -138,7 +156,14 @@ func talk() -> void:
 	if mode!="walk": return
 	speaker = near_actor()
 	if speaker<0:
-		if absf(wx-float(data.entry_x))<=float(data.talk_radius): depart()
+		var gate := gate_side()
+		if gate<0: return
+		if entry_side<0 or gate==entry_side: depart()
+		elif passage_open:
+			held.clear()
+			armed = ""
+			hide()
+			crossed.emit(area,int(data.east_gate.room) if gate==1 else int(data.room))
 		return
 	var n: Dictionary = data.npcs[speaker]
 	var met := bool(notes & (1 << (area*3+speaker)))
@@ -259,6 +284,13 @@ func _draw() -> void:
 			if i==2: px+=roundf(39.0*sin(u*PI))
 			elif i==1: px-=roundf(19.0*sin(u*PI))
 		Art.person(self,area*3+i,Vector2(px-cam,ground_y(px)),clock,sin(u*PI) if mode=="show" else 0.0)
+	for side in [0,1]:
+		var gx := float(data.entry_x if side==0 else data.east_gate.x)
+		var at := Vector2(gx-cam,ground_y(gx))
+		draw_line(at,at-Vector2(0,28),Art.GOLD,2)
+		draw_rect(Rect2(at-Vector2(25,35),Vector2(50,13)),Art.INK)
+		var dest := str(Book.zone(area).rooms[int(data.room if side==0 else data.east_gate.room)])
+		label(dest,at.x-25,at.y-25,9,Art.GOLD,50)
 	var clip := "run" if mode=="walk" and moving else "idle"
 	var frame := int(gait if clip=="run" else clock*5)%frames.get_frame_count(clip)
 	var hero := frames.get_frame_texture(clip,frame)
@@ -281,12 +313,15 @@ func _draw() -> void:
 	draw_rect(Rect2(0,199,480,2),Art.MOSS if area else Art.TILE)
 	if mode=="walk":
 		var i := near_actor()
-		var gate := absf(wx-float(data.entry_x))<=float(data.talk_radius)
+		var side := gate_side()
+		var gate := side>=0
+		var other := gate and entry_side>=0 and entry_side!=side
 		var text := "左右沿街走，到村民身旁交谈。"
 		if notes & (1<<(6+area)): text = data.after
+		if other: text = "沿村路前往另一处路牌。" if passage_open else "先在此章取得双结或试炼绣片。回程不受影响。"
 		label(text,10,218,11,Art.PALE)
 		button(LEFT,"左"); button(RIGHT,"右")
-		button(ACT,"交谈  E / A" if i>=0 else "归途  E / A" if gate else "走近村民",i>=0 or gate)
+		button(ACT,"交谈  E / A" if i>=0 else ("穿村  E / A" if other and passage_open else "未解开" if other else "归途  E / A") if gate else "走近村民",i>=0 or gate)
 		label("%d / 3  村中见闻"%Book.count((notes>>(area*3)) & 7),130,254,10,Art.GOLD)
 	else:
 		label(data.event if mode=="show" else data.npcs[speaker].name,10,214,12,Art.GOLD)

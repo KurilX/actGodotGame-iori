@@ -40,3 +40,13 @@ static func count(mask: int) -> int:
 	for i in 12:
 		if mask & (1 << i): n += 1
 	return n
+
+static var atlas_data: Dictionary = {}
+
+static func atlas() -> Dictionary:
+	if atlas_data.is_empty():
+		atlas_data = JSON.parse_string(FileAccess.get_file_as_string("res://levels/campaign_atlas.json"))
+	return atlas_data
+
+static func field(z: int,r: int) -> Dictionary:
+	return atlas().rooms[z*4+r]

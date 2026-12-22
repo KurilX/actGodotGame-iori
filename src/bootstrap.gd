@@ -49,6 +49,8 @@ var journal: Control
 var campaign := false
 var wins := 0
 var trials := 0
+var gold_paths := 0
+var knot_paths := 0
 var village_notes := 0
 var visited := 0
 var shake_on := true
@@ -282,7 +284,7 @@ func _write_save() -> void:
 	d["boss_defeated"] = _boss_defeated
 	d["phase"] = 1
 	if campaign:
-		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited,"village_notes":village_notes}
+		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited,"village_notes":village_notes,"gold_paths":gold_paths,"knot_paths":knot_paths,"atlas_entry":_room.entry}
 		d["boss_defeated"] = bool(wins & 1)
 	save.write_snapshot(d)
 
@@ -311,6 +313,8 @@ func _on_start_new() -> void:
 	wins = 0
 	trials = 0
 	visited = 0
+	gold_paths = 0
+	knot_paths = 0
 	village_notes = 0
 	skill_tree.from_save_array([])
 	_campaign_room(0,0)
@@ -323,9 +327,11 @@ func _on_continue() -> void:
 	wins = int(route.get("wins",1 if d.get("boss_defeated",false) else 0)) & 4095
 	trials = int(route.get("trials",0)) & 4095
 	visited = int(route.get("visited",0)) & 4095
+	gold_paths = int(route.get("gold_paths",wins)) & 4095
+	knot_paths = int(route.get("knot_paths",wins)) & 4095
 	village_notes = int(route.get("village_notes",0)) & 511
 	skill_tree.from_save_array(d.get("skills",[]))
-	_campaign_room(clampi(int(route.get("zone",1 if wins else 0)),0,11),clampi(int(route.get("room",0)),0,3))
+	_campaign_room(clampi(int(route.get("zone",1 if wins else 0)),0,11),clampi(int(route.get("room",0)),0,3),clampi(int(route.get("atlas_entry",0)),0,31))
 
 func _go(index: int,map: int,side := 0,replay := false) -> void:
 	if switching or not campaign: return
@@ -337,7 +343,7 @@ func _go(index: int,map: int,side := 0,replay := false) -> void:
 		_write_save()
 		return
 	switching = true
-	var introduce: bool = not preview and not replay and map==3 and _room.room==1 and _room.zone==index and not (wins & (1<<index))
+	var introduce: bool = not preview and not replay and map==3 and _room.zone==index and not (wins & (1<<index))
 	_campaign_room.call_deferred(index,map,side,replay,introduce)
 
 func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := false) -> void:
@@ -364,6 +370,10 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	_room.entry = side
 	_room.cleared = bool(wins & (1<<index))
 	_room.replay = replay
+	_room.world_wins = wins
+	_room.world_trials = trials
+	_room.gold_paths = gold_paths
+	_room.knot_paths = knot_paths
 	_room.audio = audio
 	add_child(_room)
 	_room.eye.allow_shake = shake_on
@@ -377,6 +387,10 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	_room.add_child(_pierce_fx)
 	_connect_player(_room)
 	_room.travel.connect(_go)
+	_room.path_opened.connect(func(z: int,r: int):
+		if r==0: knot_paths |= 1<<z
+		elif r==1: gold_paths |= 1<<z
+		_write_save())
 	_room.failed.connect(func(reason):
 		journal.failure = reason
 		journal.open("failed"))
@@ -394,6 +408,7 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 func _crown() -> void:
 	var index: int = _room.zone
 	wins |= 1<<index
+	_room.world_wins = wins
 	_player.patterns = wins
 	if index==0: skill_tree.try_unlock("pierce_weave")
 	if index==1:
@@ -409,6 +424,7 @@ func _crown() -> void:
 func _ribbon() -> void:
 	var first: bool = not (trials & (1<<_room.zone))
 	trials |= 1<<_room.zone
+	_room.world_trials = trials
 	_player.patterns = wins
 	_player.max_life = 5+int(Book.count(trials)/4)
 	_player.heal(99)

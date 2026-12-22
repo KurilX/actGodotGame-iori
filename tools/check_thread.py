@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 import thread_bench as bench
+import build_campaign_atlas as atlas
+from validate_campaign_atlas import check as validate_atlas
 
 def run(root, exe, suite, work, env, licensed_music):
     log = work/(suite + ".log")
@@ -14,14 +16,14 @@ def run(root, exe, suite, work, env, licensed_music):
     if suite=="import":
         args += ["--import"]
     else:
-        args += ["--script","tools/verify_"+suite+".gd","--quit-after","150000"]
+        args += ["--script","tools/verify_"+suite+".gd","--quit-after","480000" if suite=="thread_atlas" else "150000"]
         game_flags = ["--iori-licensed-music"] if licensed_music else []
         if not suite.startswith("thread") and suite not in ("save","audio_chain","music_score"):
             game_flags.append("--autoplay")
         if game_flags:
             args += ["--"] + game_flags
     try:
-        r = subprocess.run(args,env=env,cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=155)
+        r = subprocess.run(args,env=env,cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=500 if suite=="thread_atlas" else 155)
     except subprocess.TimeoutExpired:
         print("TIMEOUT",suite,flush=True)
         return False
@@ -49,11 +51,14 @@ def main():
     opt=p.parse_args()
     if not opt.godot: p.error("Use --godot PATH, or set GODOT")
     root=bench.ROOT
+    compiled=atlas.build()
+    assert atlas.encode(compiled)==atlas.OUTPUT.read_text(encoding="utf8"),"stale compiled campaign atlas"
+    validate_atlas(compiled)
     data=bench.validate(bench.snapshot()["data"])
     assert len({name for row in data for name in row["mobs"]})==36
     assert len({row["boss"] for row in data})==12
     assert len({name for row in data for name in row["rooms"]})==48
-    txt=(root/"levels/thread.json").read_text(encoding="utf8") + (root/"levels/villages.json").read_text(encoding="utf8")
+    txt=atlas.OUTPUT.read_text(encoding="utf8")+(root/"levels/thread.json").read_text(encoding="utf8") + (root/"levels/villages.json").read_text(encoding="utf8")
     scripts=list((root/"src/campaign").glob("*.gd"))+[root/"src/player/player.gd",root/"src/ui/main_menu.gd"]
     for path in scripts: txt+="".join(re.findall('"([^"\\n]+)"',path.read_text(encoding="utf8")))
     missed={c for c in txt if ord(c)>127} - bench.font_chars()
@@ -64,6 +69,7 @@ def main():
     print("ok 12 regions / 48 maps / 12 bosses / 36 mobs / story glyphs",flush=True)
     tests=(["import"] if opt.import_assets else [])+["thread","thread_input","thread_route","thread_village","music_score"]
     if opt.full:
+        tests += ["thread_atlas"]
         tests += "thread_fight headless combat attack_once autocombo heavy enemies level boss bg tutorial touch skill_tree save combo_meter hurt_anim ori_motion audio_chain".split()
     with tempfile.TemporaryDirectory(prefix="thread-check-") as d:
         env=os.environ.copy()

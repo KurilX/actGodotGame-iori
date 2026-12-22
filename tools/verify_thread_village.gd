@@ -177,6 +177,34 @@ func run() -> void:
 	game._on_start_new()
 	check(game.village_notes==0 and game.wins==0,"new game clears side story")
 	if game.journal.page!="": game.journal.close()
+	# Both streets have two real destinations. The old immediate return and journal-only
+	# return were verified above; these crossings use the signs and walk the full street.
+	for z in 2:
+		game.wins = (1<<z)-1
+		game.knot_paths=0
+		game.trials=0
+		game._campaign_room(z,0)
+		if game.journal.page!="": game.journal.close()
+		game._player.position=Vector2(132,game._room.ground(132)-1)
+		await wait(12)
+		await key(KEY_E)
+		await walk(v.data.east_gate.x)
+		await key(KEY_E)
+		check(v.visible and game._room.room==0,"locked village east cannot bypass knots or trial")
+		await tap(Village.EXIT.get_center())
+		game.knot_paths |= 1<<z
+		await key(KEY_E)
+		await walk(v.data.east_gate.x)
+		await key(KEY_E)
+		check(not paused and game._room.room==1 and Village.at_sign(game._room),"east lands at real guardian sign")
+		await key(KEY_E)
+		check(v.visible and v.entry_side==1 and absf(v.wx-v.data.east_gate.x)<2,"east sign opens east end")
+		await walk(v.data.entry_x)
+		await key(KEY_E)
+		check(not paused and game._room.room==0 and Village.at_sign(game._room),"west returns to outer court sign")
+		game._return_to_menu(); game._on_continue(); await wait(12)
+		check(game._room.entry==3 and Village.at_sign(game._room),"save resumes at exact village gate")
+
 	game.audio.shutdown(); game.queue_free()
 	for i in 12: await process_frame
 	print("PASS" if failures==0 else "FAIL"," thread village: ",checks," checks, ",failures," failures")

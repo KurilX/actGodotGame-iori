@@ -2,11 +2,13 @@ extends Control
 ## Overlay and controller for the route map, story cards and quick retry.
 const Book := preload("res://src/campaign/book.gd")
 const Cinematic := preload("res://src/campaign/cutscene.gd")
-const NEXT := Rect2(282,239,88,25)
-const SKIP := Rect2(376,239,90,25)
+const Notebook := preload("res://src/ui/journal_style.gd")
+const NEXT := Rect2(280,237,97,28)
+const SKIP := Rect2(383,237,81,28)
 var reel := Cinematic.new()
 var playing := false
 var pad_armed := -1
+var touch_at := -10000
 const FontKit := preload("res://src/ui/game_font.gd")
 const INK := Color("#0a1023")
 const PAPER := Color("#fff2d8")
@@ -100,7 +102,15 @@ func _process(delta: float) -> void:
 func _input(e: InputEvent) -> void:
 	if not is_visible_in_tree() or not is_instance_valid(stage): return
 	if game._panel.visible: return
-	var click: bool = (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed) or (e is InputEventScreenTouch and e.pressed)
+	var finger: bool = e is InputEventScreenTouch and e.pressed
+	var mouse: bool = e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed
+	if finger: touch_at = Time.get_ticks_msec()
+	if mouse and e.device==InputEvent.DEVICE_ID_EMULATION and Time.get_ticks_msec()-touch_at<500:
+		if playing or page!="": get_viewport().set_input_as_handled()
+		return
+	var click: bool = mouse or finger
+	var local_pos := Vector2.ZERO
+	if click: local_pos = make_input_local(e).position
 	if playing and e is InputEventJoypadButton:
 		# A/B also map to jump/dash. Hand back control on release, never on press.
 		get_viewport().set_input_as_handled()
@@ -121,7 +131,6 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if lock>0: return
 		if click:
-			var local_pos: Vector2 = make_input_local(e).position
 			if SKIP.has_point(local_pos): _finish_reel()
 			elif NEXT.has_point(local_pos): _next_shot()
 		elif k==KEY_ESCAPE: _finish_reel()
@@ -131,7 +140,7 @@ func _input(e: InputEvent) -> void:
 		if k in [KEY_F1,KEY_TAB]:
 			open("manual")
 			get_viewport().set_input_as_handled()
-		elif k in [KEY_ESCAPE,KEY_M] or (click and PAUSE.has_point(e.position)):
+		elif k in [KEY_ESCAPE,KEY_M] or (click and PAUSE.has_point(local_pos)):
 			open("route")
 			get_viewport().set_input_as_handled()
 		return
@@ -140,7 +149,7 @@ func _input(e: InputEvent) -> void:
 	if lock>0: return
 	if click:
 		for item in keys:
-			if item[0].has_point(e.position):
+			if item[0].has_point(local_pos):
 				_select(item[1])
 				return
 		return
@@ -271,24 +280,37 @@ func _draw() -> void:
 	if fade>0: draw_rect(Rect2(0,0,480,270),Color(INK,fade/0.36))
 
 func _draw_reel() -> void:
-	reel.paint(self)
-	_label("针路    /    %02d"%[stage.zone+1],15,14,10,FADE)
+	Notebook.page(self,Vector2(480,270))
+	var title: String = "记忆绣片" if page=="memory" else "针路"
+	Notebook.label(self,font,"%02d   %s  /  %s"%[stage.zone+1,stage.region.name,title],Vector2(23,17),11,Notebook.MUTED)
+	Notebook.label(self,font,"织的手记",Vector2(389,17),10,Notebook.MUTED)
+	draw_line(Vector2(21,24),Vector2(429,24),Notebook.RULING,1)
+	var photo := Rect2(21,35,273,190)
+	Notebook.card(self,photo)
+	reel.paint(self,Rect2(26,40,261,164))
+	Notebook.tape(self,107,30)
+	var place: String = str(stage.region.rooms[stage.room])
+	Notebook.label(self,font,"%s  /  %s"%[stage.region.name,place],Vector2(29,217),10,Notebook.MUTED)
+	var note := Rect2(252,53,213,180)
+	Notebook.card(self,note)
+	draw_rect(Rect2(252,53,213,3),Notebook.RED)
+	for y in [117,138,159,180,201,222]:
+		draw_line(Vector2(253,y),Vector2(464,y),Color(Notebook.RULING,0.34),1)
+	Notebook.portrait(self,Rect2(264,66,29,29))
+	var author := "织的记忆" if page=="memory" else "织的手记"
+	Notebook.label(self,font,author,Vector2(302,79),13)
+	Notebook.label(self,font,reel.heading(),Vector2(302,95),10,Notebook.MUTED,153)
+	Notebook.lines(self,font,reel.caption(),Vector2(265,134),186,14,21)
 	var n := reel.shots.size()
+	var stamp := Rect2(419,199,34,21)
+	draw_rect(stamp,Notebook.RED,false,1)
+	Notebook.center(self,font,"%02d"%(stage.zone+1),stamp,11,Notebook.RED)
+	Notebook.label(self,font,"%02d / %02d"%[reel.index+1,n],Vector2(266,216),10,Notebook.MUTED)
 	for i in n:
-		var w := 58.0/maxi(1,n)
-		draw_rect(Rect2(407+i*w,9,w-3,2),stage.light if i<=reel.index else FADE)
-	_label(reel.heading(),16,202,15,GOLD)
-	var s := reel.caption()
-	# Workbench-authored lines can be longer than the shipped lines.
-	draw_multiline_string(font,Vector2(16,220),s,HORIZONTAL_ALIGNMENT_LEFT,448,11,2,PAPER)
-	_label("%d / %d"%[reel.index+1,n],16,254,10,FADE)
-	_reel_button(NEXT,"下一幕 Enter/A" if reel.index+1<n else "继续 Enter/A")
-	_reel_button(SKIP,"跳过 Esc/B")
-
-func _reel_button(box: Rect2,label: String) -> void:
-	draw_rect(box,Color("#253044"))
-	draw_rect(box,Color("#526078"),false,1)
-	_label(label,box.position.x,box.position.y+16,10,PAPER,box.size.x)
+		draw_rect(Rect2(326+17*i,210,12,2),Notebook.RED if i<=reel.index else Notebook.RULING)
+	var over_skip := SKIP.has_point(get_local_mouse_position())
+	Notebook.action(self,font,NEXT,"下一幕 Enter/A" if reel.index+1<n else "继续 Enter/A",not over_skip and pad_armed!=JOY_BUTTON_B)
+	Notebook.action(self,font,SKIP,"跳过 Esc/B",over_skip or pad_armed==JOY_BUTTON_B)
 
 func time_hint() -> bool:
 	return stage.zone==0 and stage.room==0 and stage.time<31
@@ -362,3 +384,8 @@ func _card() -> void:
 	elif page=="ending":
 		_button(Rect2(128,166,105,26),"回访地图","route")
 		_button(Rect2(247,166,105,26),"主菜单","menu")
+
+func _notebook_choice(rect: Rect2,s: String,action: String) -> void:
+	var active := keys.size()==cursor or rect.has_point(get_local_mouse_position())
+	Notebook.action(self,font,rect,s,active)
+	keys.append([rect,action])

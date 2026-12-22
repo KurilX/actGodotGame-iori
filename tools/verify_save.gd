@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 ## 存档系统 + 主菜单 验证
 ##
 ## 运行：godot --headless --path . --script tools/verify_save.gd
@@ -136,12 +136,9 @@ func _init() -> void:
 
 	# ── 主菜单的三项 ──
 	if menu:
-		_check(menu._items.size() == 3, "30. 主菜单有三个入口",
-		       "实际 %d" % menu._items.size())
-		var labels := []
-		for it in menu._items:
-			labels.append(it["label"])
-		_check(labels == ["开始游戏", "继续游戏", "设置"],
+		var labels: Array = menu.MAIN
+		_check(labels.size() == 3, "30. 主菜单有三个入口", "实际 %d" % labels.size())
+		_check(labels == ["开始旅程", "继续旅程", "设置"],
 		       "31. 三个入口标签正确", str(labels))
 
 	_clear_storage()

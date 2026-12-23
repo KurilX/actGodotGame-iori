@@ -31,6 +31,7 @@ var shutter_candidates: Array[Rect2]=[]
 # World aperture and depth for weather caught in actual window lights.
 var weather_windows:Array[AABB]=[]
 var last_center:=Vector2(INF,INF)
+var backdrop_anchor:=Vector2(INF,INF)
 var render_count:=0
 var module_count:=0
 var max_triangles:=0
@@ -64,6 +65,8 @@ func _start() -> void:
 	current_source=Vector2(INF,INF)
 	stage.lighting.room_key=current_source
 	last_center=Vector2(INF,INF)
+	backdrop_anchor=Vector2(INF,INF)
+	stage.lighting.shadow_field.clear()
 	sources.clear()
 	shutter_candidates.clear()
 	weather_windows.clear()
@@ -115,6 +118,7 @@ func _start() -> void:
 	_position_camera(true)
 
 func _free_rig() -> void:
+	stage.lighting.shadow_field.clear()
 	if home:
 		home.hide()
 		plate.texture=null
@@ -210,6 +214,8 @@ func _construct(surface: ShaderMaterial) -> void:
 			sources.append(source)
 			if logic in [3,6,8]:
 				_shaft(shafts,source,floor_y,retreat,width*.17)
+				# Only the aperture with a projected beam reaches the play plane.
+				stage.lighting.shadow_field.add(source,clampf(h*.86+cell.x*.54,150.,245.),.94 if stage.zone in [0,3,7] else .78)
 		else:
 			var back_inset:=width*.12
 			m.volume(Rect2(x,y,cell.x,h),retreat-7,retreat-10,fill)
@@ -221,6 +227,7 @@ func _construct(surface: ShaderMaterial) -> void:
 				m.volume(Rect2(lamp-Vector2(5,9),Vector2(10,18)),retreat+23,retreat+4,Color(.59,.30,.32))
 				m.volume(Rect2(lamp-Vector2(3,5),Vector2(6,9)),retreat+27,retreat+18,Color(.96,.88,.51))
 				sources.append(lamp)
+				stage.lighting.shadow_field.add(lamp,clampf(h*.68+cell.x*.56,135.,226.),1.05 if stage.zone in [2,5,8,11] else .91)
 		if stage.zone==2:
 			_copper_bay(m,x,y,floor_y,cell.x,retreat,logic)
 		elif stage.zone in [9,10] and logic not in [3,8,10]:
@@ -248,7 +255,14 @@ func _construct(surface: ShaderMaterial) -> void:
 		if rect.size.x>40:shutter_candidates.append(rect)
 	for lamp in stage.blueprint.lamps:
 		sources.append(Vector2(lamp[0],lamp[1]-22))
-	if not sources.size():sources.append(stage.anchor("west")-Vector2(0,64))
+	if stage.lighting.shadow_field.emitters.is_empty():
+		# A fully enclosed chamber still needs a visible fixture, not a virtual
+		# fallback direction. Build its bracket, warm filament and play-plane pool.
+		var lamp:Vector2=stage.anchor("west")+Vector2(28,-55)
+		m.volume(Rect2(lamp-Vector2(5,9),Vector2(10,18)),-73.,-95.,Color(.59,.30,.32))
+		m.volume(Rect2(lamp-Vector2(3,5),Vector2(6,9)),-69.,-79.,Color(.96,.88,.51))
+		stage.lighting.shadow_field.add(lamp,165.,.94)
+		sources.append(lamp)
 	max_triangles=m.points.size()/3
 	rig.add_child(m.make(surface))
 	if not shafts.points.is_empty():
@@ -333,27 +347,30 @@ func _process(_dt: float) -> void:
 
 func _position_camera(force: bool) -> void:
 	var center: Vector2=stage.eye.get_screen_center_position().round()
-	var player_pos: Vector2=stage.player.global_position
+	# Chamber occlusion is optical art. The retained 3D target is invalidated
+	# by the camera, not each actor or a moving shadow emitter.
+	if not force and center==last_center:return
 	var pick:=current_source
-	var best:=INF if not pick.is_finite() else pick.distance_to(player_pos)*.80
-	for p in sources:
-		var d:=p.distance_to(player_pos)
-		if d<best:pick=p;best=d
-	var moved:=pick!=current_source
-	if moved:
-		current_source=pick
-		_select_shutters(pick,center)
-	if force or moved or last_center!=center:
-		last_center=center
-		eye.position=Vector3(center.x,-center.y,EYE_Z)
-		studio.render_target_update_mode=SubViewport.UPDATE_ONCE
-		render_count+=1
+	if force or not backdrop_anchor.is_finite() or center.distance_squared_to(backdrop_anchor)>=576.:
+		backdrop_anchor=center
+		var actor_pos:Vector2=stage.player.global_position
+		var best:=INF if not pick.is_finite() else pick.distance_squared_to(actor_pos)*.64
+		for p in sources:
+			var d:=p.distance_squared_to(actor_pos)
+			if d<best:pick=p;best=d
+		if pick!=current_source:
+			current_source=pick
+			_select_shutters(pick,center)
+	last_center=center
+	eye.position=Vector3(center.x,-center.y,EYE_Z)
+	studio.render_target_update_mode=SubViewport.UPDATE_ONCE
+	render_count+=1
 
 func _select_shutters(key: Vector2, view: Vector2) -> void:
 	stage.lighting.room_key=key
 	var nearby: Array[Rect2]=[]
-	var player_center: Vector2=stage.player.global_position-Vector2(0,24)
-	var guide:=Rect2(key,Vector2.ZERO).expand(player_center).grow(52)
+	var actor_mid:Vector2=stage.player.global_position-Vector2(0,24)
+	var guide:=Rect2(key,Vector2.ZERO).expand(actor_mid).grow(52)
 	for r in shutter_candidates:
 		if r.intersects(guide) and not r.grow(4).has_point(key):
 			nearby.append(r)

@@ -25,7 +25,8 @@ const SHELL := [
 var biome:=0
 var grade := ATMOSPHERE
 var spatial_stage:=false
-var room_key:=Vector2(INF,INF)
+var room_key:=Vector2(INF,INF) # Optical backdrop only, never an actor shadow source.
+var shadow_field:=preload("res://src/campaign/shadow_field.gd").new()
 var profile: Array
 var creature: Array[ShaderMaterial]=[]
 var source_tints: Array[ShaderMaterial]=[]

@@ -47,6 +47,10 @@ func run()->void:
 	s.set_physics_process(false);hero.set_physics_process(false)
 	var spot:Vector2=s.anchor("west")+Vector2(14,-1)
 	hero.global_position=Vector2(spot.x,s.ground(spot.x,spot.y)-.35)
+	var fixture:Vector2=hero.global_position+Vector2(-72,-88)
+	if rendered:
+		s.lighting.shadow_field.clear()
+		s.lighting.shadow_field.add(fixture,220.,1.)
 	s.eye.reset_smoothing();s.eye.force_update_scroll()
 	await tick()
 	var k=hero.get_node("ContactPrint")
@@ -58,14 +62,16 @@ func run()->void:
 		hero.position.y-=36;await tick()
 		check(k.visible and k.silhouette.visible and absf(k.global_position.y-base)<1. and k.strength<strength,"jump projected onto platform, weaker")
 		var points=k.silhouette.projected.duplicate()
-		k.silhouette.refresh(36,Vector2(hero.position.x-100.,base-80.),k.bounds,.6)
+		k.silhouette.refresh(36,Vector3(.51,-.21,.8),k.bounds,.6)
 		var right_rect:=Rect2(k.silhouette.projected[0],Vector2.ZERO)
 		for p in k.silhouette.projected:right_rect=right_rect.expand(p)
-		k.silhouette.refresh(36,Vector2(hero.position.x+100.,base-80.),k.bounds,.6)
+		k.silhouette.refresh(36,Vector3(-.51,-.21,.8),k.bounds,.6)
 		var left_rect:=Rect2(k.silhouette.projected[0],Vector2.ZERO)
 		for p in k.silhouette.projected:left_rect=left_rect.expand(p)
 		check(right_rect.get_center().x-left_rect.get_center().x>20.,"footprint responds to light direction")
-		check(k.silhouette.film.get_shader_parameter("wall_limits")==k.bounds,"silhouette clips to same support")
+		var clipped:=true
+		for p:Vector2 in k.silhouette.clipped:clipped=clipped and p.x>=k.bounds.x-.001 and p.x<=k.bounds.y+.001
+		check(clipped,"silhouette clips to same support")
 		check(points.size()==4 and k.silhouette.tex!=null,"reuses displayed animation frame")
 	game.audio.shutdown();game.queue_free()
 	for i in 6:await process_frame

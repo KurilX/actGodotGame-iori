@@ -67,11 +67,19 @@ static func air(c:Control,area:int,cam:float,t:float)->void:
 		if area==1 and n%6==0:c.draw_circle(Vector2(x,y),2.5,Color(pigment,.12))
 		box(c,x,y,2 if area==0 else 1,1,Color(pigment,.38+.16*sin(t*.5+n)))
 
-static func cast_street(c:Control,at:Vector2,area:int,wx:float)->void:
-	var dir:=clampf(sin(wx*.018),-.95,.95)
-	var far:=at+Vector2(dir*(15. if area==0 else 12.),-4.)
-	c.draw_colored_polygon(PackedVector2Array([at+Vector2(-5,0),far+Vector2(-3,-1),far+Vector2(1,-3),far+Vector2(5,1),at+Vector2(6,2)]),Color("191b31",.62))
+static func lamp_is_on(i:int,progress:float,finished:bool)->bool:
+	return finished or i in [0,4] or progress>float(i+1)*.10
 
+static func ferry_x(progress:float,finished:bool)->float:
+	return 30.+progress*570. if progress>0. and not finished else 600. if finished else 30.
+
+static func cast_street(c:Control,at:Vector2,wx:float,height:float,light:Vector3,surface:Callable)->void:
+	box(c,at.x-5,at.y,10,2,Color("191b31",.42))
+	if light.z<=.035:return
+	var span:=height*light.x
+	var grade:float=surface.call(wx+span)-surface.call(wx)
+	var far:=at+Vector2(span,clampf(grade,-3.,3.)+height*light.y)
+	c.draw_colored_polygon(PackedVector2Array([at+Vector2(-5,0),far+Vector2(-3,-1),far+Vector2(1,-3),far+Vector2(5,1),at+Vector2(6,2)]),Color("191b31",.46*sqrt(light.z)))
 static func street(c: Control,area: int,camera: float,clock: float,progress: float,finished: bool,surface: Callable) -> void:
 	var water := area==0
 	var dark := Color("#393d58") if water else Color("#213e45")
@@ -90,7 +98,7 @@ static func street(c: Control,area: int,camera: float,clock: float,progress: flo
 		box(c,shimmer,152+i%12*4,8+i%8,1,Color(accent,0.52))
 	if water:
 		# A lit ferry answers the shore lights and remains moored on subsequent visits.
-		var boat := 30.0+progress*570.0-camera if progress>0 and not finished else (600.0 if finished else 30.0)-camera
+		var boat := ferry_x(progress,finished)-camera
 		var by := 146.0+roundf(sin(clock*1.6))
 		poly(c,[[boat-19,by-3],[boat+21,by-3],[boat+14,by+2],[boat-11,by+2]],INK)
 		box(c,boat-10,by-5,21,2,RUST)
@@ -115,11 +123,11 @@ static func street(c: Control,area: int,camera: float,clock: float,progress: flo
 		var x := wx-camera
 		var y: float = surface.call(wx)
 		if water:
-			if i in [1,3,5,7]: cottage(c,x-31,y-8,62,36+i%3*7,i%3,finished or progress>(i+1)/10.0)
+			if i in [1,3,5,7]: cottage(c,x-31,y-8,62,36+i%3*7,i%3,lamp_is_on(i,progress,finished))
 			else:
 				box(c,x-2,y-22,4,24,INK)
 				line(c,Vector2(x-13,y-22),Vector2(x+14,y-22),TILE,3)
-				lantern(c,x+10,y-15,finished or progress>(i+1)/10.0)
+				lantern(c,x+10,y-15,lamp_is_on(i,progress,finished))
 		else:
 			if i in [0,2,5,7]: mushroom(c,x,y-4,26+i%3*5,MOSS if i%2 else Color("#9c8cbd"),clock+i)
 			else:

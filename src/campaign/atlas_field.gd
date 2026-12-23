@@ -56,7 +56,6 @@ func _ready() -> void:
 func _deck(at: Vector2, wide: int) -> void:
 	var d := AnimatableBody2D.new()
 	d.sync_to_physics = true
-	d.set_meta("atlas_one_way",true)
 	d.position = at
 	var c := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
@@ -266,5 +265,6 @@ func _draw() -> void:
 		draw_rect(rect,stage.dark)
 		draw_rect(rect,Color(c,.78),false,1)
 		draw_dashed_line(rect.position+Vector2(2,2),rect.position+Vector2(sz.x-2,2),c,1,3)
+		preload("res://src/ui/drop_mark.gd").draw_on(self,Vector2(rect.get_center().x,rect.end.y),c)
 	if is_instance_valid(stage.player) and absf(stage.player.position.x-a.x)<125:
 		draw_string(FontKit.get_font(),a-Vector2(58,34),title,HORIZONTAL_ALIGNMENT_CENTER,116,10,c)

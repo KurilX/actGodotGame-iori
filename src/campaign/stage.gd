@@ -47,6 +47,7 @@ var player: CharacterBody2D
 var eye: Camera2D
 var boss: CharacterBody2D
 var rocks: Array[Rect2] = []
+var grates := {} # Rect2 keys from the actual authored one-way colliders.
 var tiles: Array[Rect2] = []
 var exits: Array = []
 var knots: Array[Vector2] = []
@@ -189,7 +190,7 @@ func _build_materials() -> void:
 func _surface(r: Rect2,art := true, one_way := false) -> void:
 	if art: tiles.append(r)
 	var wall := StaticBody2D.new()
-	if one_way: wall.set_meta("atlas_one_way",true)
+	if one_way: grates[r] = true
 	var collider := CollisionShape2D.new()
 	collider.shape = RectangleShape2D.new()
 	collider.shape.size = r.size

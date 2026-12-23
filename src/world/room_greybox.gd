@@ -288,6 +288,9 @@ func _build_one_way() -> void:
 		# 单向平台：只能从上方落下时挡住
 		shape.one_way_collision = true
 		body.add_child(shape)
+		var mark := preload("res://src/ui/drop_mark.gd").new()
+		mark.position.y = 3
+		body.add_child(mark)
 		add_child(body)
 
 

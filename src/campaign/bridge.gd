@@ -27,6 +27,7 @@ func _draw() -> void:
 	for i in 12:
 		var x := (i/11.0-0.5)*span
 		draw_line(Vector2(x,0),Vector2(x+2,4+roundf(sin(i+remaining*11)*2)),Color(col,0.65),1)
+	preload("res://src/ui/drop_mark.gd").draw_on(self,Vector2(0,4),col)
 	for dir in [-1,1]:
 		draw_circle(Vector2(dir*span/2,0),3,col)
 		draw_circle(Vector2(dir*span/2,0),1,Color.WHITE)

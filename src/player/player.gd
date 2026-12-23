@@ -101,6 +101,8 @@ var facing := 1                   # 1 右 / -1 左
 
 var _coyote := 0.0
 var _jump_buffer := 0.0
+var _drop_chord := false
+var drop_support := preload("res://src/player/drop_support.gd").new()
 var _jump_held := false
 var _jump_cut_done := false
 const LAND_POSE_TIME := 0.08 # Visual sampling shares the existing landing window.
@@ -265,6 +267,7 @@ func _queue_inputs() -> void:
 		_dash_queue = 0.11
 	if _fresh("jump"):
 		_jump_buffer = JUMP_BUFFER
+		_drop_chord = _down_for_drop()
 	_jump_held = _held("jump")
 
 
@@ -295,11 +298,13 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	drop_support.maintain(self)
+	drop_support.sample(self)
 	for action in _blocked.keys():
 		if not Input.is_action_pressed(action) and not Input.is_action_just_pressed(action): _blocked.erase(action)
 	if state != State.DEAD and (state != State.HURT or _hurt_timer < 0.1):
 		_queue_inputs()
-		if (Input.is_action_pressed("ui_down") or Input.is_action_pressed("pad_down")) and _fresh("jump"):
+		if _drop_chord and _jump_buffer > 0 and _down_for_drop():
 			_drop_from_gallery()
 	if _hitstop > 0.0:
 		_tick_hitstop(delta)
@@ -366,23 +371,16 @@ func _handle_horizontal(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, decel * delta)
 
 
-# Only authored one-way gallery bodies opt in. Never disable the floor or the player's mask.
+func _down_for_drop() -> bool:
+	return _held("ui_down") or _held("pad_down") or _held("drop_down")
+
 func _drop_from_gallery() -> void:
-	if not is_on_floor(): return
-	for i in get_slide_collision_count():
-		var hit := get_slide_collision(i)
-		var body := hit.get_collider() as PhysicsBody2D
-		if body==null or not body.has_meta("atlas_one_way") or hit.get_normal().y> -0.65: continue
-		add_collision_exception_with(body)
-		_jump_buffer = 0.0
-		_coyote = 0.0
-		velocity.y = 78.0
-		global_position.y += 2
-		var ref: WeakRef = weakref(body)
-		get_tree().create_timer(.38,false,true).timeout.connect(func():
-			var old: PhysicsBody2D = ref.get_ref()
-			if is_instance_valid(old): remove_collision_exception_with(old))
-		return
+	if not drop_support.begin(self): return
+	_jump_buffer = 0
+	_drop_chord = false
+	_coyote = 0
+	velocity.y = maxf(velocity.y,78)
+	_jump_cut_done = true
 
 ## External traversal impulses are independent of the optional short-hop button release.
 func launch_from_field(speed: float) -> void:
@@ -392,6 +390,8 @@ func launch_from_field(speed: float) -> void:
 	state = State.JUMP
 
 func _handle_jump(delta: float) -> void:
+	if _jump_buffer > 0 and _drop_chord and _down_for_drop() and not is_on_floor() and velocity.y > 0:
+		if drop_support.approaching(self,minf(12.0,velocity.y * _jump_buffer)): return
 	var can_jump := is_on_floor() or _coyote > 0.0
 	if _jump_buffer>0 and not can_jump and learned(2) and _air_stitch:
 		_air_stitch = false

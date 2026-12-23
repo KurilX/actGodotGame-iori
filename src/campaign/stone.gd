@@ -2,6 +2,7 @@ extends Node2D
 ## Actual walkable surfaces and solid mass. Never draw a bright rim at the seam
 ## between two collider rectangles. Both chapter textures and object silhouettes
 ## remain nearest-filtered at the logical 480×270 play resolution.
+const DropMark := preload("res://src/ui/drop_mark.gd")
 const Surface := preload("res://src/campaign/hollow_surface.gd")
 var stage: Node2D
 var chunk: Rect2
@@ -40,7 +41,7 @@ func _draw() -> void:
 				draw_polyline(PackedVector2Array([Vector2(px,py+7),Vector2(px+7,py+2),Vector2(px+d,py)]),vein,2)
 	for r in stage.tiles:
 		if not chunk.has_point(r.get_center()):continue
-		if r.size.y>=12: Surface.tile(self,r,z,1)
+		if not stage.grates.has(r): Surface.tile(self,r,z,1)
 
 	# Trace actual cavity boundaries; a missing graph edge can be an internal rock
 	# rib even when both neighbouring entries in the occupancy grid are open.
@@ -88,7 +89,7 @@ func _draw() -> void:
 			Surface.piece(self,Rect2(r.end.x-4,r.position.y,4,r.size.y),z,5,true)
 	for r in stage.tiles:
 		if not chunk.has_point(r.get_center()):continue
-		if r.size.y>=12:
+		if not stage.grates.has(r):
 			Surface.piece(self,Rect2(r.position,Vector2(r.size.x,minf(6,r.size.y))),z,4)
 			draw_line(Vector2(r.position.x+1,r.end.y-1),Vector2(r.end.x-1,r.end.y-1),ink.darkened(.36),1)
 			_trim(r,z)
@@ -100,10 +101,7 @@ func _draw() -> void:
 				var x: float=r.position.x+2 if side<0 else r.end.x-5
 				draw_rect(Rect2(x,r.position.y+2,3,4),ink.darkened(.38))
 				draw_rect(Rect2(x,r.position.y,3,1),ledge.lerp(Color.WHITE,.19))
-			if r.size.x>=39:
-				var c: Vector2=r.get_center()
-				draw_rect(Rect2(c.x-3,c.y+2,7,2),ink)
-				draw_rect(Rect2(c.x-1,c.y+2,3,2),ledge.darkened(.38))
+			DropMark.draw_on(self,Vector2(r.get_center().x,r.end.y),ledge)
 
 func _trim(r: Rect2,z: int) -> void:
 	var v:=r.position

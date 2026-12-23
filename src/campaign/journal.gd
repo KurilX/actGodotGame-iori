@@ -401,6 +401,11 @@ func _draw() -> void:
 			_label("%s   %s 确认   %s 返回"%[nav,Pad.glyph(0),Pad.glyph(1)],20,258,9,FADE,440)
 	if fade>0: draw_rect(Rect2(0,0,480,270),Color(INK,fade/0.36))
 
+func drop_controls() -> String:
+	if Pad.pad: return "按住向下 + "+Pad.glyph(0)
+	if is_instance_valid(game._touch) and game._touch.visible and Pad.touch: return "按住左侧下键 + 点跳"
+	return "按住 S 或 ↓ + 空格"
+
 func _hud() -> void:
 	var p: Node = stage.player
 	var z: Dictionary = stage.region
@@ -435,11 +440,13 @@ func _hud() -> void:
 		hint = "A / D 移动   空格跳跃   J 轻击   L 重击   K 闪避" if x<201 else "高台停留进入试炼   ·   沿地面向右走主线" if x<390 else "轻轻重 挑空    重轻 引线    M 查看招式"
 		if Pad.pad: hint = ("摇杆移动  %s 跳  %s 轻击  %s 重击  %s 闪避"%[Pad.glyph(0),Pad.glyph(2),Pad.glyph(3),Pad.glyph(1)]) if x<201 else hint.replace("M 查看招式",Pad.glyph(4)+" 查看招式")
 		elif game._touch.visible: hint = "左侧移动     右侧跳跃、闪避和轻重攻击" if x<201 else "跳到金色高台停留进入试炼"
-	if hint_t>0 or time_hint():
+	var on_grate: bool = p.is_on_floor() and p.drop_support.ready
+	if on_grate or hint_t>0 or time_hint():
 		var w := 286.0 if game._touch.visible else 332.0
 		var y := 243.0
 		Copper.plate(self,Rect2(240-w/2,y,w,18))
-		_label(hint,240-w/2,y+13,10,PAPER,w)
+		var text := "下穿一层   ·   "+drop_controls() if on_grate else hint
+		_label(text,240-w/2,y+13,10,MINT if on_grate else PAPER,w)
 	if visiting:
 		Copper.button(self,font,VISIT,("访村 "+Pad.glyph(5)+" / ↑" if Pad.pad else "访村  E / 上"),true)
 
@@ -640,6 +647,8 @@ func _manual() -> void:
 	for i in rows.size():
 		_label(rows[i][0],39,62+i*20,11,MINT)
 		_label(rows[i][1],163,62+i*20,11)
+
+	_label("V 形标记：可下穿一层    "+drop_controls(),39,235,10,PAPER)
 
 func _card() -> void:
 	var heading: String = failure

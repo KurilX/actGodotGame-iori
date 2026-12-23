@@ -23,6 +23,8 @@ const SHELL := [
 	[1,"402c47","a57187","fddcaa","ffcbb1",.28], # gold thread and enamel
 ]
 var grade := ATMOSPHERE
+var spatial_stage:=false
+var room_key:=Vector2(INF,INF)
 var profile: Array
 var creature: Array[ShaderMaterial]=[]
 var source_tints: Array[ShaderMaterial]=[]
@@ -132,10 +134,10 @@ func paint_sprite(sprite: CanvasItem,role := -1) -> void:
 
 func set_grade(mode: int) -> void:
 	grade=clampi(mode,OFF,ATMOSPHERE)
-	grade_changed.emit(grade)
 	enabled=grade!=OFF
 	pass_rect.visible=enabled
 	for mat in source_tints:mat.set_shader_parameter("atmosphere",grade==ATMOSPHERE)
+	grade_changed.emit(grade)
 	for item in floors:item.queue_redraw()
 	for item in walls:
 		item.self_modulate=wall_tint()

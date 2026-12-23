@@ -1,3 +1,4 @@
+#include "res://shaders/stage_occlusion.gdshaderinc"
 // Canvas coordinates, not screen coordinates: reflected light doesn't slide when the camera pans.
 uniform vec4 sky_ink : source_color;
 uniform vec4 key_light : source_color;
@@ -51,6 +52,14 @@ vec3 chapter_response(vec3 raw, float actor) {
 		c+=glare_light.rgb*headroom*(.030+.035*pool)*(1.0-actor*.63);
 		c+=ground_bounce.rgb*low*.030;
 		c+=key_light.rgb*practical*headroom*.115;
+	}
+	if (spatial_stage && actor>0.5) {
+		// Receive the physical sconce, with actual opaque terrain segments between
+		// the sprite and source. Damage flashes are still applied after this.
+		float direct=stage_beam(map_pixel);
+		float sprite_mid=smoothstep(0.04,0.42,y)*(1.0-smoothstep(0.73,0.94,y));
+		c*=mix(0.83,1.08,direct);
+		c+=key_light.rgb*direct*sprite_mid*0.17;
 	}
 	return clamp(c,vec3(0.0),vec3(1.0));
 }

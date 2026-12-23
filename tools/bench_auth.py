@@ -1,8 +1,8 @@
-"""工作台访问控制：IP 白名单 + 访问密钥。
+"""工作台访问控制：访问密钥，可选 IP 白名单。
 
-只对「暴露到公网」的部署生效；本机 127.0.0.1 访问永远放行，免得自己还要输密钥。
+公网生图台必须使用正确密钥（包括反代和回环）；本机开发未配置凭据时不锁。
 
-两种凭据，任一通过即可（方便浏览器直接打开和脚本调用）：
+三种传递方式，任一通过即可（方便浏览器直接打开和脚本调用）：
 
   1. Cookie  dsh_key=<key>        —— 页面里输一次密钥换 cookie，之后自动带上
   2. 请求头  X-Access-Key: <key>  —— curl / 脚本用
@@ -25,7 +25,7 @@ from http.cookies import SimpleCookie
 COOKIE_NAME = "dsh_key"
 HEADER_NAME = "X-Access-Key"
 
-# 这些 IP 永远放行：本机回环 + 局域网互相调
+# 回环地址仅免 IP 校验，不免密钥。
 ALWAYS_ALLOW = ("127.0.0.1", "::1")
 
 
@@ -38,8 +38,11 @@ class Guard:
                      （否则任何人都能伪造头绕过白名单）
     """
 
-    def __init__(self, key: str = "", allow=None, trusted_proxies=None):
+    def __init__(self, key: str = "", allow=None, trusted_proxies=None,
+                 *, enforce_ip: bool = True, require_key: bool = False):
         self.key = (key or "").strip()
+        self.enforce_ip = enforce_ip
+        self.require_key = require_key
         self.allow_nets = []
         for item in (allow or []):
             item = str(item).strip()
@@ -53,11 +56,11 @@ class Guard:
 
     @property
     def ip_locked(self) -> bool:
-        return bool(self.allow_nets)
+        return self.enforce_ip and bool(self.allow_nets)
 
     @property
     def key_locked(self) -> bool:
-        return bool(self.key)
+        return self.require_key or bool(self.key)
 
     @property
     def enabled(self) -> bool:
@@ -80,7 +83,7 @@ class Guard:
         return peer
 
     def ip_allowed(self, ip: str) -> bool:
-        if not self.allow_nets:
+        if not self.ip_locked:
             return True
         if ip in ALWAYS_ALLOW:
             return True
@@ -113,12 +116,12 @@ class Guard:
                     return unquote_plus(part[4:]).strip()
         return ""
 
+    def key_matches(self, got: str) -> bool:
+        return bool(self.key and got) and hmac.compare_digest(
+            got.encode("utf-8"), self.key.encode("utf-8"))
+
     def key_ok(self, handler) -> bool:
-        if not self.key:
-            return True
-        got = self.key_from_request(handler)
-        # 定长比较，别让时序差泄露密钥前缀
-        return bool(got) and hmac.compare_digest(got, self.key)
+        return not self.key_locked or self.key_matches(self.key_from_request(handler))
 
     # ---------------- 统一入口 ----------------
 
@@ -136,42 +139,28 @@ class Guard:
 
 def from_env(default_key: str = "", default_allow=None,
              required: bool = True) -> Guard:
-    """从环境变量构造：WORKBENCH_KEY / WORKBENCH_ALLOW_IPS / WORKBENCH_AUTH。
+    """公网生图台需要密钥；IP 默认关闭，可设 WORKBENCH_IP_FILTER=1 恢复。
 
-    策略（2026-12-11 用户拍板）：**只有花钱包的台要门**。
-
-      · arkgen（火山方舟生图，花真实 plan 额度）→ required=True，读
-        WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 上锁；
-      · hub / kframe / sheet / align → required=False，**不看**这两个变量，
-        一律空 Guard 全开。它们不烧钱，锁了只会让鱼片每次打开都弹框。
-
-    其余变量语义不变：
-      · WORKBENCH_AUTH=0 显式全开（本机调试逃生门）；=1 强制上锁
-        （即使 required=False，只要配了凭据也锁）。
-      · 没配任何凭据时锁不出东西，返回空 Guard。
+    WORKBENCH_AUTH=0 仅为本地调试逃生门。其他工作台保持原鉴权范围。
     """
+    on = ("1", "true", "yes", "on")
+    public_key_required = required and os.environ.get(
+        "WORKBENCH_PUBLIC", "").strip().lower() in on
     raw = os.environ.get("WORKBENCH_AUTH")
-    auth_on = None
-    if raw is not None:
-        auth_on = raw.strip().lower() not in ("", "0", "false", "no", "off")
-        if not auth_on:
-            return Guard()      # 显式全开
-    # 没显式要求上锁、且这台本来就不需要门 → 全开
-    if auth_on is not True and not required:
+    auth_on = raw is not None and raw.strip().lower() not in ("", "0", "false", "no", "off")
+    if not public_key_required and (
+        (raw is not None and not auth_on) or (not required and not auth_on)
+    ):
         return Guard()
 
     key = (os.environ.get("WORKBENCH_KEY") or default_key or "").strip()
     allow_raw = os.environ.get("WORKBENCH_ALLOW_IPS")
-    if allow_raw is None:
-        allow = list(default_allow or [])
-    else:
-        allow = [x for x in allow_raw.replace(";", ",").split(",") if x.strip()]
-    if not key and not allow:
-        # 没配任何凭据：锁不出东西来，只能全开（打日志胜过假安全）
-        print("[auth] 要求上锁但没有 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS，"
-              "本次不设防", flush=True)
-        return Guard()
-    return Guard(key=key, allow=allow)
+    allow = list(default_allow or []) if allow_raw is None else [
+        x for x in allow_raw.replace(";", ",").split(",") if x.strip()
+    ]
+    enforce_ip = os.environ.get("WORKBENCH_IP_FILTER", "").strip().lower() in on
+    return Guard(key=key, allow=allow, enforce_ip=enforce_ip,
+                 require_key=public_key_required)
 
 
 # ---------------------------------------------------------------- 接入辅助
@@ -377,7 +366,7 @@ def _handle_auth(handler, guard: Guard, parsed) -> bool:
                     "text/html; charset=utf-8")
         return False
 
-    if guard.key_locked and key and hmac.compare_digest(key, guard.key):
+    if guard.key_matches(key):
         handler.send_response(302)
         handler.send_header("Location", nxt)
         handler.send_header("Set-Cookie",

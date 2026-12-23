@@ -223,7 +223,7 @@ jobs:
 
           # 部署脚本与 nginx 片段
           scp -o StrictHostKeyChecking=yes -r \
-            deploy/install.sh deploy/ensure-allow-ip.sh deploy/nginx-bench-locations.conf \
+            deploy/install.sh deploy/ensure-allow-ip.sh deploy/verify-workbench-key.py deploy/nginx-bench-locations.conf \
             deploy/actgame-bench.service.tpl \
             "root@$HOST:/opt/actgame/deploy/"
 
@@ -243,16 +243,6 @@ jobs:
           # --only-frontend 之外都跑：首次会装 python3.11 与依赖，之后是幂等的
           ssh -o StrictHostKeyChecking=yes "root@$HOST" \
             "/opt/actgame/deploy/install.sh"
-
-      - name: Ensure allow-listed IPs
-        env:
-          HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          set -euo pipefail
-          # 白名单只影响 arkgen。合并式写入：不覆盖已在文件里的 IP，
-          # 也绝不碰 WORKBENCH_KEY。要加新 IP 就在这里追加。
-          ssh -o StrictHostKeyChecking=yes "root@$HOST" \
-            "/opt/actgame/deploy/ensure-allow-ip.sh 120.229.67.113"
 
       - name: Verify workbenches
         env:
@@ -283,6 +273,13 @@ jobs:
             }
           done
           echo "✅ 部署验证通过"
+
+      - name: Verify deployed ArkGen key policy
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          ssh -o StrictHostKeyChecking=yes "root@$HOST" "/usr/bin/python3.11 /opt/actgame/deploy/verify-workbench-key.py"
 
       - name: Show service status
         if: always()

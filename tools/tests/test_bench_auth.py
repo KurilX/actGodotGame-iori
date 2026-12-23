@@ -1,11 +1,5 @@
 # -*- coding: utf-8 -*-
-"""bench_auth 单测：Guard 语义、from_env 新规则、?key= 应急通道。
-
-背景（2026-12-10）：CI deploy-server 报「预期 403，实际 200」——
-commit 5c72ac1 把 hub/kframe/sheet/align 改成 required=False，而服务器
-bench.env 里没设 WORKBENCH_AUTH，from_env 直接给了空 Guard = 四个台裸奔。
-规则改为「配了 WORKBENCH_KEY / WORKBENCH_ALLOW_IPS 就上锁，不看 required」。
-"""
+"""Workbench key and optional IP-filter regressions."""
 import os
 import sys
 import types
@@ -108,7 +102,8 @@ class TestFromEnv:
 
     @pytest.fixture(autouse=True)
     def _clean_env(self, monkeypatch):
-        for name in ("WORKBENCH_KEY", "WORKBENCH_ALLOW_IPS", "WORKBENCH_AUTH"):
+        for name in ("WORKBENCH_KEY", "WORKBENCH_ALLOW_IPS", "WORKBENCH_AUTH",
+                     "WORKBENCH_IP_FILTER", "WORKBENCH_PUBLIC"):
             monkeypatch.delenv(name, raising=False)
 
     def test_required_true_locks_with_key(self):
@@ -121,12 +116,38 @@ class TestFromEnv:
         assert not ok
         mp.undo()
 
-    def test_required_true_locks_with_allow_list(self):
-        mp = pytest.MonkeyPatch()
-        mp.setenv("WORKBENCH_ALLOW_IPS", "203.0.113.0/24")
-        g = bench_auth.from_env(required=True)
-        assert g.enabled and g.ip_locked
-        mp.undo()
+    def test_key_only_by_default_with_saved_list(self, monkeypatch):
+        monkeypatch.setenv("WORKBENCH_KEY", "example-key")
+        monkeypatch.setenv("WORKBENCH_ALLOW_IPS", "192.0.2.0/24")
+        g = bench_auth.from_env()
+        assert len(g.allow_nets) == 1 and not g.ip_locked
+        h = FakeHandler(ip="203.0.113.7", headers={"X-Access-Key": "example-key"})
+        assert g.check(h)[0]
+        for key in ("", "wrong", "错误"):
+            h = FakeHandler(ip="203.0.113.7", headers={"X-Access-Key": key})
+            allowed, reason = g.check(h)
+            assert not allowed and "密钥" in reason
+
+    def test_explicit_ip_filter_restores_double_check(self, monkeypatch):
+        monkeypatch.setenv("WORKBENCH_IP_FILTER", "1")
+        monkeypatch.setenv("WORKBENCH_KEY", "example-key")
+        monkeypatch.setenv("WORKBENCH_ALLOW_IPS", "203.0.113.0/24")
+        g = bench_auth.from_env()
+        header = {"X-Access-Key": "example-key"}
+        assert g.ip_locked and g.key_locked
+        assert g.check(FakeHandler(ip="203.0.113.7", headers=header))[0]
+        assert not g.check(FakeHandler(ip="203.0.113.7"))[0]
+        assert not g.check(FakeHandler(ip="192.0.2.8", headers=header))[0]
+
+    def test_public_fails_closed_without_key(self, monkeypatch):
+        monkeypatch.setenv("WORKBENCH_PUBLIC", "1")
+        monkeypatch.setenv("WORKBENCH_AUTH", "0")
+        monkeypatch.setenv("WORKBENCH_ALLOW_IPS", "203.0.113.0/24")
+        g = bench_auth.from_env()
+        assert g.key_locked and not g.ip_locked
+        assert not g.check(FakeHandler())[0]
+        assert not g.check(FakeHandler(headers={"X-Access-Key": "anything"}))[0]
+        assert not bench_auth.from_env(required=False).enabled
 
     def test_required_false_ignores_credentials(self):
         """用户 2026-12-11 拍板：hub/kframe/sheet/align 不烧钱，不设门。

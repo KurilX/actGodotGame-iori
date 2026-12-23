@@ -22,7 +22,7 @@ var grade := -1
 var redraws := 0
 var active_key := Vector2(INF, INF)
 
-func setup(s: Node2D) -> void:
+func setup(s: Node2D, initial_grade: int) -> void:
 	stage=s
 	name="ChapterDiorama"
 	z_index=-5
@@ -78,7 +78,7 @@ func setup(s: Node2D) -> void:
 				break
 		add_child(b)
 		bays.append(b)
-	apply_grade(s.lighting.grade)
+	apply_grade(initial_grade)
 
 func _build_studio() -> void:
 	if studio or DisplayServer.get_name()=="headless":return

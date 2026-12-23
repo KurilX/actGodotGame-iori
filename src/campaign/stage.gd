@@ -1,6 +1,8 @@
 extends Node2D
 const Diorama := preload("res://src/campaign/chapter_diorama.gd")
 var diorama: Node2D
+const FullStage:=preload("res://src/campaign/stage_depth.gd")
+var stage_depth: Node
 const RoomLight := preload("res://src/campaign/chapter_lighting.gd")
 const ContactPrint := preload("res://src/campaign/contact_print.gd")
 var lighting := RoomLight.new()
@@ -149,8 +151,12 @@ func _ready() -> void:
 	_build_player()
 	diorama=Diorama.new()
 	add_child(diorama)
-	diorama.setup(self)
-	lighting.grade_changed.connect(diorama.apply_grade)
+	stage_depth=FullStage.new()
+	add_child(stage_depth)
+	stage_depth.setup(self)
+	stage_depth.apply_grade(light_grade)
+	diorama.setup(self,0 if stage_depth.enabled else light_grade)
+	lighting.grade_changed.connect(_set_display_grade)
 	_build_materials()
 	for front in [false,true]:
 		var layer := CanvasLayer.new()
@@ -166,6 +172,11 @@ func _ready() -> void:
 	machine.configure(self,Book.atlas().mechanisms[zone])
 	add_child(machine)
 	_update_goal()
+
+
+func _set_display_grade(mode: int) -> void:
+	stage_depth.apply_grade(mode)
+	diorama.apply_grade(0 if stage_depth.enabled else mode)
 
 func _build_materials() -> void:
 	# Retained CanvasItems are partitioned only for viewport culling. None of these
@@ -295,6 +306,7 @@ func light_actor(body: CharacterBody2D, sprite: CanvasItem, radius: float, role 
 	var print_node:=ContactPrint.new()
 	print_node.name="ContactPrint"
 	print_node.setup(body,radius,lighting.ink)
+	print_node.room_light=lighting
 	print_node.set_grade(lighting.grade)
 	lighting.grade_changed.connect(print_node.set_grade)
 	body.add_child(print_node)

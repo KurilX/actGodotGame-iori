@@ -38,6 +38,7 @@ func _open_air(x: int,y: int,maxrow: int) -> bool:
 	return false
 
 func _draw() -> void:
+	if stage.lighting.spatial_stage:return
 	var st:=Structures.new()
 	var shafts: Array=geometry.shafts
 	var posts=stage.blueprint.stations

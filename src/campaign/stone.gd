@@ -12,6 +12,9 @@ func _ready() -> void:
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _draw() -> void:
+	if stage.lighting.spatial_stage:
+		_registered_edges()
+		return
 	var z: int=stage.zone
 	var ink: Color=stage.dark
 	var ledge: Color=stage.light
@@ -106,6 +109,23 @@ func _draw() -> void:
 				draw_rect(Rect2(x,r.position.y+2,3,4),ink.darkened(.38))
 				draw_rect(Rect2(x,r.position.y,3,1),ledge.lerp(Color.WHITE,.19))
 			DropMark.draw_on(self,Vector2(r.get_center().x,r.end.y),ledge)
+
+func _registered_edges() -> void:
+	# Bright at the true floor plane only. Never promote a 3D trim / support
+	# to a collision edge; blue/copper drop notches retain the same 2D pixels.
+	for r: Rect2 in stage.tiles:
+		if not chunk.has_point(r.get_center()):continue
+		var a:=r.position
+		var b:=Vector2(r.end.x,a.y)
+		var grate: bool=stage.grates.has(r)
+		var edge: Color=stage.mid.lerp(stage.light,.76 if grate else .59)
+		draw_line(a,b,edge,1)
+		if grate:
+			draw_rect(Rect2(a+Vector2(2,1),Vector2(4,2)),edge)
+			draw_rect(Rect2(b+Vector2(-6,1),Vector2(4,2)),edge)
+			DropMark.draw_on(self,Vector2(r.get_center().x,r.end.y),stage.light)
+		elif r.size.x>24:
+			draw_line(a+Vector2(0,2),b+Vector2(0,2),Color(stage.dark,.57),1)
 
 ## The only high-contrast lip is the actual collision Y. Each cap recedes INTO
 ## the set, away from the viewer; no extruded false platform on one-way grates.

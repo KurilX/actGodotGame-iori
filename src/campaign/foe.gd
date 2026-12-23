@@ -225,10 +225,11 @@ func _begin_chain() -> void:
 		var next := 3 if hp*3<=max_hp else 2 if hp*3<=max_hp*2 else 1
 		if next!=phase:
 			phase = next
+			gesture.phase_turn()
 			shift = false
 			break_cd = 2.35
 			level.eye.shake(3,0.21)
-			if level.eye.allow_shake: Sparks.burst(level,position-Vector2(0,46),glow,2.5)
+			## Phase variation is now an authored local crest, not a generic screen burst.
 		_start_move(score.begin(phase,cycle,time,absf(player.position.x-position.x),_airborne()))
 	else:
 		var dx := absf(player.position.x-position.x)
@@ -379,7 +380,7 @@ func _fire() -> void:
 		"吸":
 			_shoot(0)
 		"震","爆","刺":
-			if level.eye.allow_shake: Sparks.burst(level,position,glow,2)
+			if not boss and level.eye.allow_shake: Sparks.burst(level,position,glow,2)
 			level.eye.shake(2.4,0.16)
 		"种","雨": pass
 		"夹":

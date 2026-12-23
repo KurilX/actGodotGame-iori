@@ -375,7 +375,7 @@ func _impact(_foe: Node,_damage: int) -> void:
 
 func _hurt(_damage: int) -> void:
 	eye.shake(3.5,0.16)
-	Sparks.burst(self,player.position-Vector2(0,22),Color("#ff5167"),1.25)
+	## The player-bound wound stamp in NeedleFeedback replaces the unbounded burst.
 	combo = 0
 	if room==2 and not trial_clear and region.trial=="无伤": _fail("丝线破损")
 

@@ -1,6 +1,9 @@
 extends Node2D
 ## Presentation only. The attack controller owns time, target selection and damage.
 ## Trails read its actual rectangle at draw time; impacts stay pinned to world space.
+const Loom := preload("res://src/world/combat_loom.gd")
+var highlights: Node2D
+var accents: Array[Dictionary] = []
 const SILK := Color("#b7ecdf")
 const NEEDLE := Color("#fbf2d6")
 const HEM := Color("#456585")
@@ -45,8 +48,24 @@ func bind(p, cam: Camera2D, audio: Node) -> void:
 	z_index = 51
 	p.slash_requested.connect(_swing)
 	p.hit_landed.connect(_contact)
+	p.parried.connect(_reflect)
+	p.damaged.connect(_wounded)
+	highlights = Loom.add_emission(self)
 	p.attack_segment_done.connect(_swing_done)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+func _reflect(projectile: Node) -> void:
+	if is_instance_valid(projectile) and projectile is Node2D:
+		accent("parry",to_local(projectile.global_position),.29)
+
+func _wounded(_damage: int) -> void:
+	accent("wound",to_local(actor.global_position)-Vector2(0,20),.34)
+
+func accent(key: String,pt: Vector2,lifetime: float) -> void:
+	if accents.size()>=2: accents.pop_front()
+	accents.append({"kind":key,"at":pt.round(),"age":0.0,"life":lifetime,"side":actor.facing})
+	queue_redraw()
+	highlights.queue_redraw()
 
 func _swing_done(_heavy: bool) -> void:
 	age = span
@@ -134,7 +153,11 @@ func _add(kind: String,at: Vector2) -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	if age>=span and impacts.is_empty(): return
+	if age>=span and impacts.is_empty() and accents.is_empty(): return
+	for i in range(accents.size()-1,-1,-1):
+		accents[i].age += delta
+		if accents[i].age>=accents[i].life: accents.remove_at(i)
+	highlights.queue_redraw()
 	age += delta
 	for i in range(impacts.size()-1,-1,-1):
 		impacts[i].age += delta
@@ -160,6 +183,18 @@ func _draw() -> void:
 		var pts := PackedVector2Array()
 		for i in n+1: pts.append(_path(lerpf(tail,head,float(i)/n),box))
 		var hot := pattern>=4
+		# Draw a tapered terraced edge behind the needle. Negative space through
+		# the body reads as a hooked bobbin instead of an opaque full arc.
+		if not reduced:
+			for i in range(1,n):
+				if pts[i-1]==pts[i]: continue
+				var normal := (pts[i]-pts[i-1]).normalized().orthogonal()
+				var arc := sin(PI*float(i)/n)
+				var width := (5.5 if hot else 2.75)*arc
+				if hot or i%4!=0:
+					draw_line((pts[i-1]+normal*width).round(),(pts[i]+normal*width).round(),Color(VERMILION if hot else HEM,(1.0-t)*.86),2)
+				if hot and i%4==2:
+					draw_line((pts[i]+normal*2).round(),(pts[i]+normal*(width+1)).round(),Color(GOLD,(1.0-t)*.9),1)
 		var silk := GOLD if hot else SILK
 		var alpha := clampf((1-t)*4,.0,1.0)
 		draw_polyline(pts,Color(INK,alpha),3.0 if not reduced else 2.0)
@@ -173,33 +208,14 @@ func _draw() -> void:
 			draw_line(pts[n-2],tip,Color(NEEDLE,alpha),2)
 			if tip.distance_squared_to(pts[n-2])>0.2:
 				draw_rect(Rect2(tip,Vector2(2,1)),Color(NEEDLE,alpha))
-	for f in impacts: _draw_impact(f,reduced)
+	draw_loom(false)
 
-func _draw_impact(f: Dictionary,reduced: bool) -> void:
-	var at: Vector2 = f.at
-	var u: float = f.age/f.life
-	var ease_u := 1-pow(1-u,2)
-	var alpha := minf(1,(1-u)*2.0)
-	var direction: int = f.side
-	var heavy: bool = f.kind=="heavy"
-	var broken: bool = f.kind=="break"
-	var col := VERMILION if broken else GOLD if heavy else SILK
-	var size := (5.0 if broken else 4.0 if heavy else 2.5)*(1.0-.45*u)
-	# Small lockstitch on contact; when armor splits, the two halves pull apart.
-	for j in [-1,1]:
-		var center := at + Vector2(j*(2+ease_u*7) if broken else 0,0)
-		var p := center+Vector2(0,-size)
-		var q := center+Vector2(j*size,0)
-		var s := center+Vector2(0,size)
-		draw_polyline(PackedVector2Array([p.round(),q.round(),s.round()]),Color(INK,alpha),3)
-		draw_polyline(PackedVector2Array([p.round(),q.round(),s.round()]),Color(col,alpha),1)
-	if reduced: return
-	var count := 12 if broken else 8 if heavy else 5
-	var reach := 22.0 if broken else 15.0 if heavy else 10.0
-	for i in count:
-		var angle := TAU*float(i)/count+.37
-		var v := Vector2(cos(angle)*direction,sin(angle)*.78)
-		var bias := Vector2(direction*(0 if broken else .32),-.07)
-		var tip := at+(v+bias)*(3+ease_u*reach*(.72+.28*(i%2)))+Vector2(0,u*u*5)
-		var base := tip-v*(1+(1-u)*(5 if broken or heavy else 3))
-		draw_line(base.round(),tip.round(),Color(NEEDLE if i%3==0 else col,alpha),1)
+func draw_loom(emission: bool) -> void:
+	if not is_instance_valid(actor): return
+	var reduced := quiet()
+	if emission and reduced: return
+	var canvas: Node2D = highlights if emission else self
+	for f in impacts:
+		Loom.stamp(canvas,f.kind,f.age/f.life,f.at,f.side,Color.WHITE,emission,reduced)
+	for f in accents:
+		Loom.stamp(canvas,f.kind,f.age/f.life,f.at,f.side,Color.WHITE,emission,reduced)

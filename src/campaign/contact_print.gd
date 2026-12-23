@@ -9,6 +9,7 @@ var ink:=Color("#172038")
 var bounds:=Vector2.ZERO
 var strength:=0.0
 var cast_light:=false
+var room_light: RefCounted
 var span:=0
 var ray:=PhysicsRayQueryParameters2D.new()
 
@@ -79,9 +80,20 @@ func _draw() -> void:
 	# Small cast from upper left, attached to the ACTUAL floor hit. All rows
 	# share the resolved surface bounds; no painted shadow across a shaft.
 	if cast_light:
-		row(0,1,span*2,.49)
-		row(1,span/2,span*2+3,.47)
-		row(2,span,span*2+1,.31)
+		var lamp:=Vector2(INF,INF)
+		if room_light and room_light.spatial_stage:lamp=room_light.room_key
+		var from_left:=not lamp.is_finite() or lamp.x<=global_position.x
+		var cast_span:=span*2
+		if lamp.is_finite():
+			cast_span+=roundi(clampf(absf(lamp.x-global_position.x)*.064,0,11))
+		if from_left:
+			row(0,1,cast_span,.49)
+			row(1,span/2,cast_span+3,.47)
+			row(2,span,cast_span+1,.31)
+		else:
+			row(0,-cast_span,-1,.49)
+			row(1,-cast_span-3,-span/2,.47)
+			row(2,-cast_span-1,-span,.31)
 	row(0,-span+2,span-1,.69)
 	row(1,-span,span,.94)
 	row(2,-span+2,span-2,.72)

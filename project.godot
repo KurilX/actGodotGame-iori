@@ -50,6 +50,12 @@ common/physics_ticks_per_second=120
 
 [input]
 
+; S is a gameplay alias only, not a new menu binding.
+drop_down={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":83)]
+}
+
 ; The engine ui_down action remains intact for keyboard, accessibility and tests.
 pad_down={
 "deadzone": 0.5,

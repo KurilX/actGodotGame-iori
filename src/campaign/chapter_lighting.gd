@@ -5,6 +5,7 @@ const SCENERY := preload("res://shaders/chapter_scenery.gdshader")
 const ACTOR := preload("res://shaders/chapter_actor.gdshader")
 const CREATURE := preload("res://shaders/creature_enamel.gdshader")
 enum {OFF, SOFT, ATMOSPHERE}
+signal grade_changed(mode: int)
 # Each chapter's creature surface: family, shadow, body, highlight, glaze, spill threshold.
 # Artistic ramps remain separate from UI colors and the actor exposure.
 const SHELL := [
@@ -131,6 +132,7 @@ func paint_sprite(sprite: CanvasItem,role := -1) -> void:
 
 func set_grade(mode: int) -> void:
 	grade=clampi(mode,OFF,ATMOSPHERE)
+	grade_changed.emit(grade)
 	enabled=grade!=OFF
 	pass_rect.visible=enabled
 	for mat in source_tints:mat.set_shader_parameter("atmosphere",grade==ATMOSPHERE)

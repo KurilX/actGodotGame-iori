@@ -1,4 +1,6 @@
 extends Node2D
+const Diorama := preload("res://src/campaign/chapter_diorama.gd")
+var diorama: Node2D
 const RoomLight := preload("res://src/campaign/chapter_lighting.gd")
 const ContactPrint := preload("res://src/campaign/contact_print.gd")
 var lighting := RoomLight.new()
@@ -145,6 +147,10 @@ func _ready() -> void:
 	if room==2 and (world_trials & (1<<zone)): trial_clear = true
 	lighting.install(self,light_grade)
 	_build_player()
+	diorama=Diorama.new()
+	add_child(diorama)
+	diorama.setup(self)
+	lighting.grade_changed.connect(diorama.apply_grade)
 	_build_materials()
 	for front in [false,true]:
 		var layer := CanvasLayer.new()

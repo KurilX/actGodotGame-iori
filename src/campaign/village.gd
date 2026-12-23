@@ -39,6 +39,8 @@ var delivering := false
 var lock := 0.0
 var held := {}
 var armed := ""
+var landmark: Texture2D
+var light_grade:=2
 var atlas: Texture2D
 var frames: SpriteFrames
 var font := FontKit.get_font()
@@ -96,6 +98,8 @@ func enter(zone: int,saved: int,sprites: SpriteFrames,side := -1,unlocked := fal
 	lock = 0.16
 	frames = sprites
 	atlas = Book.backdrop(area)
+	var path:="res://art/hd2d/landmarks/zone_%02d.png" % (area+1)
+	landmark=load(path) if light_grade>0 and ResourceLoader.exists(path) else null
 	show()
 	queue_redraw()
 
@@ -278,6 +282,11 @@ func _draw() -> void:
 	draw_rect(Rect2(0,0,480,270),Art.INK)
 	draw_texture_rect(atlas,Rect2(-12-cam*0.06,18,520,185),false)
 	draw_rect(Rect2(0,18,480,178),Color("#273749",0.25))
+	if landmark:
+		# Same architectural language on the far bank. Behind residents, street and UI.
+		var x:=308.0-roundf(cam*.23)
+		var hull:=Vector2(122,122) if area==0 else Vector2(144,144)
+		draw_texture_rect(landmark,Rect2(Vector2(x,150)-hull*Vector2(.5,1),hull),false,Color(.76,.80,.88,.88))
 	Art.street(self,area,cam,clock,u,bool(notes & (1<<(6+area))),ground_y)
 	for i in data.npcs.size():
 		var px := float(data.npcs[i].x)

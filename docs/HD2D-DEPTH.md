@@ -17,3 +17,5 @@ godot --path . --rendering-method gl_compatibility --script res://tools/verify_s
 ```
 
 第三条需要真正图形设备才能验证三维前唇和角色像素重合、远墙视差、静止帧不刷新。
+
+各角色如何按实际灯位投影、如何复测性能，见 [实时地面阴影](LIVE-SHADOWS.md)。

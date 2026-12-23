@@ -41,6 +41,8 @@ var held := {}
 var armed := ""
 var landmark: Texture2D
 var light_grade:=2
+var street_field:=preload("res://src/campaign/shadow_field.gd").new()
+var ferry_lamp:=-1
 var atlas: Texture2D
 var frames: SpriteFrames
 var font := FontKit.get_font()
@@ -98,6 +100,7 @@ func enter(zone: int,saved: int,sprites: SpriteFrames,side := -1,unlocked := fal
 	lock = 0.16
 	frames = sprites
 	atlas = Book.backdrop(area)
+	_mount_street_lamps()
 	var path:="res://art/hd2d/landmarks/zone_%02d.png" % (area+1)
 	landmark=load(path) if light_grade>0 and ResourceLoader.exists(path) else null
 	show()
@@ -118,6 +121,33 @@ func ground_y(x: float) -> float:
 			return lerpf(a[1],b[1],clampf(inverse_lerp(a[0],b[0],x),0,1))
 	return path.back()[1]
 
+func _mount_street_lamps()->void:
+	street_field.clear()
+	ferry_lamp=-1
+	for i in 8:
+		var x:=52.+i*93.
+		var y:=ground_y(x)
+		if area==0:
+			var cottage:=i%2==1
+			var at:=Vector2(x+27.,y-29.-i%3*7.) if cottage else Vector2(x+10.,y-15.)
+			street_field.add(at,126. if cottage else 112.,1.)
+		else:
+			var h:float=(26.+i%3*5.)*.77
+			street_field.add(Vector2(x,y-h),118.,.80 if i in [0,2,5,7] else .0)
+	if area==0:ferry_lamp=street_field.add(Vector2(40.,131.),128.,1.,true)
+
+func _update_street_lamps(progress:float,finished:bool)->void:
+	if area!=0:return
+	for i in 8:
+		var lamp=street_field.emitters[i]
+		street_field.change(i,lamp.at,lamp.radius,1.,Art.lamp_is_on(i,progress,finished))
+	var ferry:=Vector2(Art.ferry_x(progress,finished)+10.,131.+roundf(sin(clock*1.6)))
+	street_field.change(ferry_lamp,ferry.round(),128.,1.,finished or progress>.25)
+
+func _street_cast(at:Vector2,x:float,height:float)->void:
+	if at.x < -72. or at.x > 552.:return
+	var ground:=ground_y(x)
+	Art.cast_street(self,at,x,height,street_field.sample(Vector2(x,ground),ground,height*.42),ground_y)
 func gate_side() -> int:
 	if absf(wx-float(data.entry_x))<=float(data.talk_radius): return 0
 	if absf(wx-float(data.east_gate.x))<=float(data.talk_radius): return 1
@@ -287,12 +317,16 @@ func _draw() -> void:
 		var x:=308.0-roundf(cam*.23)
 		var hull:=Vector2(122,122) if area==0 else Vector2(144,144)
 		draw_texture_rect(landmark,Rect2(Vector2(x,150)-hull*Vector2(.5,1),hull),false,Color(.76,.80,.88,.88))
-	Art.street(self,area,cam,clock,u,bool(notes & (1<<(6+area))),ground_y)
+	if light_grade==2:Art.air(self,area,cam,clock)
+	var finished:=bool(notes & (1<<(6+area)))
+	if light_grade==2:_update_street_lamps(u,finished)
+	Art.street(self,area,cam,clock,u,finished,ground_y)
 	for i in data.npcs.size():
 		var px := float(data.npcs[i].x)
 		if mode=="show":
 			if i==2: px+=roundf(39.0*sin(u*PI))
 			elif i==1: px-=roundf(19.0*sin(u*PI))
+		if light_grade==2:_street_cast(Vector2(px-cam,ground_y(px)),px,22. if area*3+i==2 else 28.)
 		Art.person(self,area*3+i,Vector2(px-cam,ground_y(px)),clock,sin(u*PI) if mode=="show" else 0.0)
 	for side in [0,1]:
 		var gx := float(data.entry_x if side==0 else data.east_gate.x)
@@ -305,6 +339,7 @@ func _draw() -> void:
 	var frame := int(gait if clip=="run" else clock*5)%frames.get_frame_count(clip)
 	var hero := frames.get_frame_texture(clip,frame)
 	var foot := Vector2(roundf(wx-cam),roundf(ground_y(wx)))
+	if light_grade==2:_street_cast(foot,wx,39.)
 	draw_set_transform(foot,0,Vector2(face,1))
 	draw_texture_rect(hero,Rect2(-40,-80,80,80),false)
 	draw_set_transform(Vector2.ZERO)

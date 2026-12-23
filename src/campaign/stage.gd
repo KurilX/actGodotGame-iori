@@ -2,6 +2,8 @@ extends Node2D
 const Diorama := preload("res://src/campaign/chapter_diorama.gd")
 var diorama: Node2D
 const FullStage:=preload("res://src/campaign/stage_depth.gd")
+const Weather:=preload("res://src/campaign/biome_weather.gd")
+var weather:Node2D
 var stage_depth: Node
 const RoomLight := preload("res://src/campaign/chapter_lighting.gd")
 const ContactPrint := preload("res://src/campaign/contact_print.gd")
@@ -154,6 +156,7 @@ func _ready() -> void:
 	stage_depth=FullStage.new()
 	add_child(stage_depth)
 	stage_depth.setup(self)
+	weather=Weather.new();weather.setup(self);add_child(weather)
 	stage_depth.apply_grade(light_grade)
 	diorama.setup(self,0 if stage_depth.enabled else light_grade)
 	lighting.grade_changed.connect(_set_display_grade)
@@ -176,6 +179,7 @@ func _ready() -> void:
 
 func _set_display_grade(mode: int) -> void:
 	stage_depth.apply_grade(mode)
+	if weather:weather.apply_grade(mode)
 	diorama.apply_grade(0 if stage_depth.enabled else mode)
 
 func _build_materials() -> void:
@@ -306,6 +310,7 @@ func light_actor(body: CharacterBody2D, sprite: CanvasItem, radius: float, role 
 	var print_node:=ContactPrint.new()
 	print_node.name="ContactPrint"
 	print_node.setup(body,radius,lighting.ink)
+	print_node.sprite=sprite as Node2D
 	print_node.room_light=lighting
 	print_node.set_grade(lighting.grade)
 	lighting.grade_changed.connect(print_node.set_grade)

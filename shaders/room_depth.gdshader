@@ -107,6 +107,31 @@ void fragment() {
 	vec3 lit=base*(0.56+.54*lambert)+light_mix*(0.041+0.72*spot);
 	lit+=mix(rim_color.rgb,key_color.rgb,spot)*luminous_vein*(0.32+bright*.36);
 	lit+=key_color.rgb*(0.085*spot*bevel);
+	// Bed surfaces reflect the particular weather in the air. These bands are
+	// anchored to world XZ, not to the screen. No depth read or animated 3D redraw.
+	float top=smoothstep(0.46,0.96,n.y);
+	float edge_gloss=pow(1.0-clamp(abs(n.z),0.0,1.0),2.0);
+	float polish=0.0;
+	if(chapter==0 || chapter==3){
+		// Porcelain sheen vs a pale granular frost coating.
+		float sweep=sin(p.x*.034+p.y*.081+sin(p.y*.075)*1.9);
+		polish=top*(.25+.75*smoothstep(.52,.97,sweep))*(.22+.78*key);
+		lit+=vec3(.32,.46,.58)*polish*(chapter==3?.32:.22);
+		if(chapter==3)lit=mix(lit,vec3(.66,.74,.79),top*(.11+.11*ink));
+	}else if(chapter==4 || chapter==7){
+		// Narrow broken glints on wet tops, never drawn across a dry front face.
+		float ripple=.5+.5*sin(p.y*.52+sin(p.x*.095)*2.20+p.x*.09);
+		polish=top*smoothstep(.76,.99,ripple)*(.28+.72*key);
+		lit+=vec3(.24,.48,.53)*polish*.39;
+	}else if(chapter==2){
+		lit+=vec3(.96,.34,.08)*top*spot*(.07+.11*bevel);
+	}else if(chapter==9 || chapter==10){
+		lit+=mix(vec3(.29,.37,.72),vec3(.66,.48,.83),ink)*luminous_vein*(.48+.52*key);
+	}
+	// Air perspective retains silhouette blacks in the foreground without painting
+	// the back wall the same value. Use a quiet band of local colour, no white veil.
+	lit=mix(lit,deep_color.rgb+fill_color.rgb*.21,distance_veil*.12*(1.-spot));
+	lit*=.95+top*.045+edge_gloss*.025;
 	// Light stays at the architecture, not mixed into the full frame.
 	lit=mix(lit,deep_color.rgb+base*0.28,distance_veil*.24*(1.0-spot*.66));
 	lit=lit/(vec3(1.0)+0.31*max(vec3(0.0),lit-0.48));

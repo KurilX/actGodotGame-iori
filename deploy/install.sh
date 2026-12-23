@@ -88,8 +88,8 @@ WORKBENCH_KEY=$KEY
 
 # IP 白名单：逗号分隔，支持 CIDR。留空 = 不限制来源 IP。
 # 只对「烧钱的工作台」（arkgen 生图）生效，其余四台不设门。
-# 当前开发机出口 IP：120.229.67.113（换网络后跑 configure-access.sh 更新）
-WORKBENCH_ALLOW_IPS=120.229.67.113
+WORKBENCH_IP_FILTER=0
+WORKBENCH_ALLOW_IPS=
 
 # 服务器部署：卡片链接走 /bench/<id>/ 子路径，而不是 127.0.0.1:端口
 WORKBENCH_PUBLIC=1
@@ -99,7 +99,6 @@ WORKBENCH_CORS_ORIGINS=https://kurilx.github.io
 EOF
   chmod 600 "$ENV_FILE"
   ok "已生成，密钥：$KEY"
-  warn "别忘了把开发机出口 IP 填进 WORKBENCH_ALLOW_IPS"
 fi
 
 # ---------------------------------------------------------------- 3. systemd

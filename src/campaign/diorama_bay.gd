@@ -3,6 +3,7 @@ extends Node2D
 var zone:=0
 var hero:=false
 var quiet:=false
+var frieze:=false
 var span:=100.0
 var sky:=Color.WHITE
 var mid:=Color.GRAY
@@ -20,6 +21,20 @@ func _draw() -> void:
 	var foot:=-7.0
 	var beam:=mid.lerp(sky,.39)
 	var bed:=ink.lerp(mid,.25)
+	if frieze:
+		# An interrupted horizontal relief well ABOVE the floor cannot be mistaken
+		# for an operable door, even when the model itself is an arch.
+		var top:=Vector2(x+5,y+2)
+		var floor_y:=-40.0
+		var strip:=Rect2(top,Vector2(w-10,maxf(19.0,floor_y-top.y)))
+		draw_rect(strip,Color(bed,.82))
+		draw_line(top,top+Vector2(strip.size.x*.38,0),Color(beam,.64),1)
+		if plate:
+			var dims:=plate.get_size()
+			dims=(dims*minf((strip.size.x-8)/dims.x,(strip.size.y-2)/dims.y)).round()
+			draw_texture_rect(plate,Rect2(Vector2(-dims.x*.5,floor_y-dims.y),dims),false,Color(.82,.84,.87,.94))
+		face([Vector2(x+2,floor_y),Vector2(-x-15,floor_y),Vector2(-x-20,floor_y+3),Vector2(x+8,floor_y+3)],bed.lightened(.10))
+		return
 	# Six-sided recess: dark rear, roof reveal, right return and a ground plane
 	# below the silhouette. Nothing protrudes in front of the gameplay plane.
 	var outline:=PackedVector2Array([Vector2(x,foot),Vector2(x,y+12),Vector2(x+13,y),Vector2(-x-9,y),Vector2(-x,y+10),Vector2(-x,foot)])
@@ -48,6 +63,13 @@ func _draw() -> void:
 	draw_line(a,b,Color(beam,.68),1)
 	draw_line(b,c-Vector2(w*.48,0),Color(sky,.52),1)
 	# Small practical lamp and a bracket, not the yellow interaction/door marker.
+	# A feathered shaft reaches the recessed wall, never the foreground collision
+	# edge or HUD. Vertex colours taper out rather than forming a solid stripe.
+	if not quiet:
+		var start:=b+Vector2(1,4)
+		var end:=Vector2(x+w*.89,foot+4)
+		draw_polygon([start,start+Vector2(13,0),end+Vector2(23,0),end-Vector2(9,0)],
+			[Color(sky,.22),Color(sky,.10),Color(sky,0),Color(sky,.025)])
 	var lamp:=a+Vector2(-1,8)
 	draw_rect(Rect2(lamp,Vector2(4,8)),ink)
 	draw_rect(Rect2(lamp+Vector2(1,1),Vector2(2,4)),sky.lerp(mid,.28))

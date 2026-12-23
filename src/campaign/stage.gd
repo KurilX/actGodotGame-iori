@@ -295,6 +295,8 @@ func light_actor(body: CharacterBody2D, sprite: CanvasItem, radius: float, role 
 	var print_node:=ContactPrint.new()
 	print_node.name="ContactPrint"
 	print_node.setup(body,radius,lighting.ink)
+	print_node.set_grade(lighting.grade)
+	lighting.grade_changed.connect(print_node.set_grade)
 	body.add_child(print_node)
 
 func _encounters() -> void:

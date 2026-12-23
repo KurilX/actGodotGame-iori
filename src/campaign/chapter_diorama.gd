@@ -2,6 +2,7 @@ extends Node2D
 ## One chapter landmark, one tiny render target shared by the room's architectural
 ## openings. No 3D collision, fullscreen viewport, or second copy of the game.
 const Bay := preload("res://src/campaign/diorama_bay.gd")
+const DISTANCE := preload("res://shaders/diorama_distance.gdshader")
 const TARGET := Vector2i(224,168)
 const ASSET := "res://art/hd2d/landmarks/zone_%02d."
 var stage: Node2D
@@ -34,7 +35,14 @@ func setup(s: Node2D) -> void:
 	# Site the scenery at authored landmarks (including the boss), not a fixed
 	# wallpaper, a row of cloned buildings, or a camera-attached moving prop.
 	var sites: Array=[s.anchor("west"),s.anchor("roof"),s.anchor("gallery"),s.anchor("east")]
-	if s.room==3:sites.push_front(Vector2(s.blueprint.arena[0],s.blueprint.arena[1]))
+	if s.room==3:
+		# Stage left of the duel, on the same bed. Never use the boss head / warning
+		# anchor itself as the vanishing point for a bright furnace or loom.
+		sites.push_front(Vector2(s.blueprint.arena[0]-cell.x*.80,s.blueprint.arena[1]))
+	var air:=ShaderMaterial.new()
+	air.shader=DISTANCE
+	air.set_shader_parameter("shoulder",.56 if s.room==3 else .72)
+	air.set_shader_parameter("haze",.26 if s.room==3 else .15)
 	var homes: Array[Vector2i]=[]
 	for site: Vector2 in sites:
 		var best:=Vector2i(-1,-1)
@@ -62,6 +70,12 @@ func setup(s: Node2D) -> void:
 		b.mid=s.mid
 		b.ink=s.dark
 		b.plate=baked
+		b.material=air
+		for door in s.exits:
+			var gate: Vector2=door.at
+			if absf(gate.x-pos.x)<cell.x*.66 and absf(gate.y-pos.y)<37:
+				b.frieze=true
+				break
 		add_child(b)
 		bays.append(b)
 	apply_grade(s.lighting.grade)

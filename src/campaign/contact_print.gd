@@ -8,6 +8,7 @@ var half_width:=11.0
 var ink:=Color("#172038")
 var bounds:=Vector2.ZERO
 var strength:=0.0
+var cast_light:=false
 var span:=0
 var ray:=PhysicsRayQueryParameters2D.new()
 
@@ -70,7 +71,17 @@ func row(y: int, left: int, right: int, alpha: float) -> void:
 	var x1:=minf(right,bounds.y)
 	if x1>x0:draw_rect(Rect2(x0,y,x1-x0,1),Color(ink,alpha*strength))
 
+func set_grade(mode: int) -> void:
+	cast_light=mode==2
+	queue_redraw()
+
 func _draw() -> void:
+	# Small cast from upper left, attached to the ACTUAL floor hit. All rows
+	# share the resolved surface bounds; no painted shadow across a shaft.
+	if cast_light:
+		row(0,1,span*2,.49)
+		row(1,span/2,span*2+3,.47)
+		row(2,span,span*2+1,.31)
 	row(0,-span+2,span-1,.69)
 	row(1,-span,span,.94)
 	row(2,-span+2,span-2,.72)

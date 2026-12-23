@@ -1,7 +1,5 @@
 # Ori / movement cells
 
-> Historical revision. For current gameplay clips, source and validation, see [Ori · full action tree](../ori_volume/README.md). Running this legacy entry now invokes the full-tree builder to preserve the shared attack hand-offs.
-
 `build.py` (Python 3 standard library) rebuilds the eight non-attack clips in
 `art/characters/ori/frames`. Run `python tools/ori_motion/build.py` from any
 directory. The 48 attack cells, collision boxes, input windows, velocity and

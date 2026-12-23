@@ -4,11 +4,6 @@ The first idle cell is deliberately the identical authored attack hand-off.
 Offsets use art pixels, not physics units; they never move the character body.
 """
 from pathlib import Path
-# Historical pose atlas below documents the previous revision; the live runtime has a single
-# source for locomotion and combat. Redirect direct invocations to prevent mixed-version PNGs.
-if __name__ == "__main__":
-    import subprocess, sys
-    sys.exit(subprocess.call(["node", str(Path(__file__).resolve().parents[1] / "ori_volume" / "build.cjs")]))
 from struct import pack, unpack
 from zlib import crc32, compress, decompress
 from math import sin, pi

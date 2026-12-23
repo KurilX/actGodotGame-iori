@@ -22,6 +22,7 @@ const SHELL := [
 	[2,"252439","587087","efdbab","cfccff",.27], # star quartz
 	[1,"402c47","a57187","fddcaa","ffcbb1",.28], # gold thread and enamel
 ]
+var biome:=0
 var grade := ATMOSPHERE
 var spatial_stage:=false
 var room_key:=Vector2(INF,INF)
@@ -57,6 +58,7 @@ var ink: Color
 
 func install(stage, mode: int) -> void:
 	grade=clampi(mode,OFF,ATMOSPHERE)
+	biome=stage.zone
 	enabled=grade!=OFF
 	var film: Array=STOCK[stage.zone]
 	profile=SHELL[stage.zone]
@@ -76,6 +78,7 @@ func install(stage, mode: int) -> void:
 		relief.set_shader_parameter("glazing",Color(profile[4]))
 		relief.set_shader_parameter("relief_scale",[1.0,.90,1.14,1.60][i])
 		relief.set_shader_parameter("authored_ink",1.0)
+		relief.set_shader_parameter("cold_contour",.66 if stage.zone==3 else .51 if stage.zone in [7,9] else .0)
 		creature.append(relief)
 	source_tints.assign([actor,scenery])
 	source_tints.append_array(creature)

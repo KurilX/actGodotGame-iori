@@ -3,6 +3,10 @@ extends Node2D
 ## Query solid layer 1 only. A missing support (shaft, retracting deck, large jump)
 ## gives no print. Clip all rows to the ONE surface actually found under the feet.
 const REACH := 60.0
+const PoseCast:=preload("res://src/campaign/pose_cast.gd")
+const LIT_REACH:=114.0
+var sprite:Node2D
+var silhouette:Node2D
 var body: CharacterBody2D
 var half_width:=11.0
 var ink:=Color("#172038")
@@ -27,6 +31,8 @@ func _ready() -> void:
 	ray.collide_with_areas=false
 	ray.hit_from_inside=false
 	process_physics_priority=5
+	silhouette=PoseCast.new();silhouette.name="PoseOnReceiver";silhouette.source=sprite;silhouette.contact=self
+	add_child(silhouette)
 
 func _physics_process(_dt: float) -> void:
 	if not is_instance_valid(body):return
@@ -36,7 +42,8 @@ func _physics_process(_dt: float) -> void:
 		visible=false
 		return
 	ray.from=feet-Vector2(0,2)
-	ray.to=feet+Vector2(0,REACH)
+	var reach:=LIT_REACH if cast_light else REACH
+	ray.to=feet+Vector2(0,reach)
 	var hit:=get_world_2d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty() or Vector2(hit.normal).y>-.9:
 		visible=false
@@ -52,7 +59,7 @@ func _physics_process(_dt: float) -> void:
 		return
 	var rect: Rect2=shape_node.global_transform*shape_node.shape.get_rect()
 	var height:=maxf(0,Vector2(hit.position).y-feet.y)
-	var near:=clampf(1.0-height/REACH,0,1)
+	var near:=clampf(1.0-height/reach,0,1)
 	var center:=Vector2(roundf(feet.x),roundf(Vector2(hit.position).y))
 	span=maxi(2,roundi(half_width*lerpf(.46,1.0,near)))
 	# Sample only the floor top when moving up THROUGH a thin one-way platform.
@@ -65,6 +72,9 @@ func _physics_process(_dt: float) -> void:
 	# If a moving deck was painted by the mechanism at z=4, print on top of it.
 	z_index=5 if surface is AnimatableBody2D else 3 if surface.get_script()!=null else 2
 	visible=true
+	if cast_light and room_light and room_light.spatial_stage:
+		silhouette.refresh(height,room_light.room_key,bounds,near)
+	else:silhouette.hide()
 	queue_redraw()
 
 func row(y: int, left: int, right: int, alpha: float) -> void:
@@ -74,6 +84,7 @@ func row(y: int, left: int, right: int, alpha: float) -> void:
 
 func set_grade(mode: int) -> void:
 	cast_light=mode==2
+	if silhouette and not cast_light:silhouette.hide()
 	queue_redraw()
 
 func _draw() -> void:

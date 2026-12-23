@@ -58,6 +58,20 @@ static func mushroom(c: Control,x: float,y: float,scale_x: float,col: Color,phas
 		box(c,x-scale_x*0.54+i*scale_x*0.32,y-h-5-i%2*4,3,2,PALE)
 	c.draw_circle(Vector2(x,y-h+4),8+sin(phase),Color(MOSS,0.12))
 
+static func air(c:Control,area:int,cam:float,t:float)->void:
+	var pigment:=Color("c7dedb") if area==0 else Color("b3ed9f")
+	for n in 26:
+		var z:=.4+float(n%7)*.09
+		var x:=fposmod(n*49.3-cam*z+t*(7 if area==0 else -3)*z+sin(t*.42+n)*5.,490.)-5.
+		var y:=36.+fposmod(n*29.8+t*(7 if area==0 else -8)*z,118.)
+		if area==1 and n%6==0:c.draw_circle(Vector2(x,y),2.5,Color(pigment,.12))
+		box(c,x,y,2 if area==0 else 1,1,Color(pigment,.38+.16*sin(t*.5+n)))
+
+static func cast_street(c:Control,at:Vector2,area:int,wx:float)->void:
+	var dir:=clampf(sin(wx*.018),-.95,.95)
+	var far:=at+Vector2(dir*(15. if area==0 else 12.),-4.)
+	c.draw_colored_polygon(PackedVector2Array([at+Vector2(-5,0),far+Vector2(-3,-1),far+Vector2(1,-3),far+Vector2(5,1),at+Vector2(6,2)]),Color("191b31",.62))
+
 static func street(c: Control,area: int,camera: float,clock: float,progress: float,finished: bool,surface: Callable) -> void:
 	var water := area==0
 	var dark := Color("#393d58") if water else Color("#213e45")

@@ -68,6 +68,7 @@ func _paint_landmark(image: Texture2D,mode: int) -> void:
 
 func _draw() -> void:
 	if not foreground:return
+	if stage.lighting.grade==2 and stage.weather:return
 	for f in flecks:
 		var sx: float=[5,4,4,18,4,28,11,45,3,3,2,8][zone]
 		var sy: float=[9,-6,-13,13,-10,4,12,19,-7,-4,2,-6][zone]

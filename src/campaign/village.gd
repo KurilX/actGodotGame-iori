@@ -287,12 +287,14 @@ func _draw() -> void:
 		var x:=308.0-roundf(cam*.23)
 		var hull:=Vector2(122,122) if area==0 else Vector2(144,144)
 		draw_texture_rect(landmark,Rect2(Vector2(x,150)-hull*Vector2(.5,1),hull),false,Color(.76,.80,.88,.88))
+	if light_grade==2:Art.air(self,area,cam,clock)
 	Art.street(self,area,cam,clock,u,bool(notes & (1<<(6+area))),ground_y)
 	for i in data.npcs.size():
 		var px := float(data.npcs[i].x)
 		if mode=="show":
 			if i==2: px+=roundf(39.0*sin(u*PI))
 			elif i==1: px-=roundf(19.0*sin(u*PI))
+		if light_grade==2:Art.cast_street(self,Vector2(px-cam,ground_y(px)),area,px)
 		Art.person(self,area*3+i,Vector2(px-cam,ground_y(px)),clock,sin(u*PI) if mode=="show" else 0.0)
 	for side in [0,1]:
 		var gx := float(data.entry_x if side==0 else data.east_gate.x)
@@ -305,6 +307,7 @@ func _draw() -> void:
 	var frame := int(gait if clip=="run" else clock*5)%frames.get_frame_count(clip)
 	var hero := frames.get_frame_texture(clip,frame)
 	var foot := Vector2(roundf(wx-cam),roundf(ground_y(wx)))
+	if light_grade==2:Art.cast_street(self,foot,area,wx)
 	draw_set_transform(foot,0,Vector2(face,1))
 	draw_texture_rect(hero,Rect2(-40,-80,80,80),false)
 	draw_set_transform(Vector2.ZERO)

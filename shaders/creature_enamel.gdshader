@@ -8,6 +8,7 @@ uniform vec4 glazing : source_color;
 uniform int family;
 uniform float relief_scale = 1.0;
 uniform float authored_ink = 0.0;
+uniform float cold_contour = 0.0;
 varying vec4 gameplay_tint;
 
 void vertex() {
@@ -85,5 +86,14 @@ void fragment() {
 	float hold = max(.90*unlit,max(.68*accent,.78*edge));
 	body=mix(body,src.rgb,authored_ink*(.62+.38*hold));
 	vec3 color=chapter_response(body,1.0);
+	if(spatial_stage && cold_contour>0.0){
+		// Preserve the painted ink against snowy windows. Fade toward a cool ink ONLY
+		// on the first opaque texel; do not repaint faces, emissive eyes or hurt flashes.
+		float nb=min(min(above.a,beside.a),min(texture(TEXTURE,UV+vec2(uv_step.x,0.)).a,texture(TEXTURE,UV+vec2(0.,uv_step.y)).a));
+		float border=(1.-smoothstep(.02,.80,nb))*smoothstep(.44,.90,src.a);
+		float inked=(1.-smoothstep(.20,.74,y))*(1.-emissive*.80);
+		vec3 trim=mix(src.rgb*.47,shell_dark.rgb,.27);
+		color=mix(color,min(color,trim),border*inked*cold_contour);
+	}
 	COLOR=vec4(color,src.a)*gameplay_tint;
 }

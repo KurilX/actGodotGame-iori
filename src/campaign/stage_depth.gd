@@ -4,6 +4,7 @@ extends Node
 const MeshBuild:=preload("res://src/campaign/depth_mesh.gd")
 const SKIN:=preload("res://shaders/room_depth.gdshader")
 const RES:=Vector2i(480,270)
+const PRINT:=preload("res://shaders/chamber_print.gdshader")
 const FOG:=preload("res://shaders/stage_ray.gdshader")
 const BACK_NEAR:=-100.0
 const BACK_FAR:=-215.0
@@ -27,6 +28,8 @@ var materials: Array[ShaderMaterial]=[]
 var sources: Array[Vector2]=[]
 var current_source:=Vector2(INF,INF)
 var shutter_candidates: Array[Rect2]=[]
+# World aperture and depth for weather caught in actual window lights.
+var weather_windows:Array[AABB]=[]
 var last_center:=Vector2(INF,INF)
 var render_count:=0
 var module_count:=0
@@ -63,6 +66,7 @@ func _start() -> void:
 	last_center=Vector2(INF,INF)
 	sources.clear()
 	shutter_candidates.clear()
+	weather_windows.clear()
 	materials.clear()
 	module_count=0
 	side_variation=0
@@ -95,6 +99,13 @@ func _start() -> void:
 	plate.name="RoomSurface"
 	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	plate.texture=studio.get_texture()
+	var optical:=ShaderMaterial.new();optical.shader=PRINT
+	var stock:Array=stage.lighting.STOCK[stage.zone]
+	optical.set_shader_parameter("shadow_tone",Color(stock[0]).lerp(Color(stock[2]),.4))
+	optical.set_shader_parameter("light_tone",Color(stock[1]))
+	optical.set_shader_parameter("bloom_strength",[.29,.23,.33,.34,.21,.24,.22,.18,.19,.31,.26,.30][stage.zone])
+	optical.set_shader_parameter("saturation",[.86,.97,1.09,.85,.93,.90,1.04,.83,.87,1.01,.94,.92][stage.zone])
+	plate.material=optical
 	plate.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	plate.stretch_mode=TextureRect.STRETCH_SCALE
 	plate.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
@@ -186,6 +197,7 @@ func _construct(surface: ShaderMaterial) -> void:
 		var width:=cell.x-inset*2
 		var luminous:=logic in [1,3,6,8,10]
 		if luminous:
+			weather_windows.append(AABB(Vector3(cross+4.,wy+5.,retreat+15.),Vector3(width-8.,wh-11.,1.)))
 			m.volume(Rect2(x,y,inset, h),retreat+9,retreat-18,fill)
 			m.volume(Rect2(x+cell.x-inset,y,inset,h),retreat+7,retreat-18,fill.darkened(.1))
 			m.volume(Rect2(cross,y,width,maxf(2.0,wy-y)),retreat+7,retreat-23,fill)

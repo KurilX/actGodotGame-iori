@@ -5,6 +5,8 @@ uniform vec4 ground_bounce : source_color;
 uniform vec2 bed_range;
 uniform vec2 pool_a;
 uniform vec2 pool_b;
+// Sconce in the nearest modeled recess, evaluated in world units for scenery and sprites.
+uniform vec2 set_key = vec2(-99999.0);
 uniform float exposure = 1.0;
 uniform bool atmosphere = false;
 uniform vec4 glare_light : source_color;
@@ -20,6 +22,9 @@ vec3 chapter_response(vec3 raw, float actor) {
 	float y = dot(raw,vec3(.25,.59,.16));
 	float depth = smoothstep(bed_range.x,bed_range.y,map_pixel.y);
 	float pool = max(lamp_weight(map_pixel,pool_a),lamp_weight(map_pixel,pool_b));
+	vec2 ray=map_pixel-set_key;
+	float practical=lamp_weight(map_pixel,set_key)*smoothstep(-20.0,54.0,ray.x*.40+ray.y);
+	pool=max(pool,practical*.90);
 	float key = clamp(.12+.58*(1.0-depth)+.42*pool,0.0,1.0);
 	// Chromatic shadows, luminous midtones and reflected ground. Preserve hue/emissives;
 	// do not tint the entire screen with a flat multiply or lift black outlines to grey.
@@ -45,6 +50,7 @@ vec3 chapter_response(vec3 raw, float actor) {
 		c=mix(c,c*light_norm,.24*bright*key);
 		c+=glare_light.rgb*headroom*(.030+.035*pool)*(1.0-actor*.63);
 		c+=ground_bounce.rgb*low*.030;
+		c+=key_light.rgb*practical*headroom*.115;
 	}
 	return clamp(c,vec3(0.0),vec3(1.0));
 }

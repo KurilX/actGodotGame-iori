@@ -108,6 +108,7 @@ func visit(zone: int,physical := false) -> void:
 	var side := -1
 	if physical: side = 0 if stage.room==int(Village.by_zone(zone).room) else 1
 	var unlocked: bool = side==1 or bool((game.knot_paths|game.trials|game.wins) & (1<<zone))
+	village.light_grade=game.chapter_light_grade
 	village.enter(zone,game.village_notes,sprite.sprite_frames,side,unlocked)
 
 func close() -> void:
@@ -345,7 +346,7 @@ func _sync_choices() -> void:
 			_row(Rect2(370,117,81,23),"全境地图","world")
 			if not Village.by_zone(region).is_empty():
 				_row(Rect2(29,181,126,23),"访村  ·  "+str(Village.by_zone(region).name),"visit",unlocked and not stage.pending)
-			_row(Rect2(253,191,63,23),"光影 "+["关","柔和","氛围"][game.chapter_light_grade],"light")
+			_row(Rect2(253,191,63,23),"光影 "+["关","柔和","HD-2D"][game.chapter_light_grade],"light")
 			_row(Rect2(320,191,63,23),"震屏  "+("开" if game.shake_on else "关"),"shake")
 			_row(Rect2(387,191,64,23),"配乐  "+("关" if AudioServer.is_bus_mute(AudioServer.get_bus_index("BGM")) else "开"),"sound")
 			_row(Rect2(158,181,92,23),"本室地图","field")

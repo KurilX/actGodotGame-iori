@@ -10,6 +10,8 @@ var t:=0.0
 var offset:=Vector2.ZERO
 var flecks: Array[Vector3]=[]
 var distance_bands: Array[Node2D]=[]
+var distant: Sprite2D
+var distant_home:=Vector2.ZERO
 
 func _ready() -> void:
 	zone=stage.zone
@@ -23,6 +25,14 @@ func _ready() -> void:
 			stage.lighting.sky(prop)
 			distance_bands.append(prop)
 			prop.z_index=-2+i
+		if stage.diorama:
+			distant=Sprite2D.new()
+			distant.name="DistantLandmark"
+			distant.centered=true
+			distant_home=Vector2(138 if stage.room%2 else 321,133 if stage.zone in [3,7,10] else 150)
+			add_child(distant)
+			stage.diorama.image_changed.connect(_paint_landmark)
+			_paint_landmark(stage.diorama.current_plate,stage.diorama.grade)
 	else:
 		var r:=RandomNumberGenerator.new()
 		r.seed=zone*4129+stage.room
@@ -37,10 +47,24 @@ func _process(delta: float) -> void:
 	if foreground:
 		queue_redraw()
 	else:
+		if distant and distant.visible:
+			var parallax: Vector2=Vector2(clampf(offset.x*.075,-60,60),clampf(offset.y*.047,-25,25)) if stage.lighting.grade==2 and stage.eye.allow_shake else Vector2.ZERO
+			distant.position=(distant_home-parallax).round()
 		for i in distance_bands.size():
 			var fx:=.105 if i==0 else .252
 			var fy:=.048 if i==0 else .105
 			distance_bands[i].position=Vector2(clampf(-offset.x*fx,-577,577),clampf(-offset.y*fy,-86,86)).round()
+
+func _paint_landmark(image: Texture2D,mode: int) -> void:
+	distant.visible=mode>0 and image!=null
+	if not distant.visible:
+		distant.texture=null
+		return
+	distant.texture=image
+	var size:=image.get_size()
+	distant.scale=Vector2.ONE*(205.0/maxf(size.x,size.y))
+	distant.position=distant_home
+	distant.self_modulate=Color(stage.mid.lerp(Color.WHITE,.62),.61)
 
 func _draw() -> void:
 	if not foreground:return

@@ -27,6 +27,10 @@ func _draw() -> void:
 			var depth:=3 if slab.size.y<10 else 6
 			draw_rect(Rect2(slab.position.x+2,lip,width-2,depth),Color(umbra,.51))
 			draw_rect(Rect2(slab.position.x+5,lip+depth,width-7,3),Color(umbra,.26))
+	if stage.lighting.enabled:
+		for r: Rect2 in stage.tiles:
+			if not stage.grates.has(r) and r.size.x>=24 and chunk.has_point(r.get_center()):
+				_depth_cap(r,stage.lighting.grade==2)
 	# First fill the merged-looking solid mass. The period is world-aligned, so a
 	# huge bounding rectangle and its narrower neighbour meet with no material seam.
 	for r in stage.rocks:
@@ -102,6 +106,21 @@ func _draw() -> void:
 				draw_rect(Rect2(x,r.position.y+2,3,4),ink.darkened(.38))
 				draw_rect(Rect2(x,r.position.y,3,1),ledge.lerp(Color.WHITE,.19))
 			DropMark.draw_on(self,Vector2(r.get_center().x,r.end.y),ledge)
+
+## The only high-contrast lip is the actual collision Y. Each cap recedes INTO
+## the set, away from the viewer; no extruded false platform on one-way grates.
+func _depth_cap(r: Rect2,full: bool) -> void:
+	var a:=r.position
+	var b:=Vector2(r.end.x,a.y)
+	var back:=Vector2(8,-7) if full else Vector2(4,-4)
+	var tint: Color=stage.mid.lerp(stage.light,.38)
+	draw_colored_polygon([a,b,b+back,a+back],stage.dark.lerp(tint,.65))
+	draw_colored_polygon([b,b+back,b+back+Vector2(0,minf(7,r.size.y)),b+Vector2(0,minf(7,r.size.y))],stage.dark.darkened(.21))
+	if full:
+		var phase:=fposmod(32.0-fposmod(a.x,32.0),32.0)
+		for i in range(ceili(phase),floori(r.size.x)-1,32):
+			draw_line(a+Vector2(i,0),a+Vector2(i,0)+back,Color(stage.dark,.53),1)
+		draw_line(a+back,b+back,Color(tint,.30),1)
 
 func _trim(r: Rect2,z: int) -> void:
 	var v:=r.position

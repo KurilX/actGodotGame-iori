@@ -5,6 +5,11 @@ resource or the combat controller. See README.md for timeline/pose provenance.
 """
 import base64, hashlib, io, json, shutil
 from pathlib import Path
+# Retain this original atlas pipeline for historical reference only. Direct rebuilds use
+# the new full tree; both sets share the new canonical handoff, not the prior idle.
+if __name__ == "__main__":
+    import subprocess, sys
+    sys.exit(subprocess.call(["node", str(Path(__file__).resolve().parents[1] / "ori_volume" / "build.cjs")]))
 from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent

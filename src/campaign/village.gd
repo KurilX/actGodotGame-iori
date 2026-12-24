@@ -27,6 +27,7 @@ func at_stall() -> bool:
 signal recorded(mask: int)
 
 var data: Dictionary
+var actors: Array = []
 var entry_side := -1 # -1 is journal-only; always return to the actual suspended host.
 var passage_open := false
 var area := 0
@@ -93,6 +94,9 @@ func _ready() -> void:
 
 func enter(zone: int,saved: int,sprites: SpriteFrames,side := -1,unlocked := false) -> void:
 	data = by_zone(zone)
+	actors = data.get("npcs",[]).duplicate()
+	# Visitors can be spoken to but never participate in the fixed three-resident quest mask.
+	actors.append_array(data.get("visitors",[]))
 	area = zone
 	notes = saved & 511
 	entry_side = side
@@ -171,8 +175,8 @@ func gate_side() -> int:
 	return -1
 
 func near_actor() -> int:
-	for i in data.npcs.size():
-		if absf(wx-float(data.npcs[i].x))<=float(data.talk_radius): return i
+	for i in actors.size():
+		if absf(wx-float(actors[i].x))<=float(data.talk_radius): return i
 	return -1
 
 func _notification(what: int) -> void:
@@ -234,7 +238,20 @@ func talk() -> void:
 			hide()
 			crossed.emit(area,int(data.east_gate.room) if gate==1 else int(data.room))
 		return
-	var n: Dictionary = data.npcs[speaker]
+	var n: Dictionary = actors[speaker]
+	if speaker>=data.npcs.size():
+		lines=n.get("lines",[])
+		if lines.is_empty():
+			speaker=-1
+			return
+		delivering=false
+		returning=false
+		mode="talk"
+		moving=false
+		held.clear()
+		slide=0
+		lock=.12
+		return
 	var met := bool(notes & (1 << (area*3+speaker)))
 	returning = met
 	delivering = area==1 and speaker==1 and bool(notes & 2) and not bool(notes & GIVEN)
@@ -253,6 +270,11 @@ func advance() -> void:
 	if mode=="talk":
 		if slide+1<lines.size():
 			slide += 1
+		elif speaker>=data.npcs.size():
+			# An optional ambient chat must not stamp a resident note or trigger the cutscene.
+			mode="walk"
+			speaker=-1
+			slide=0
 		else:
 			_note((1<<(area*3+speaker)) | (GIVEN if delivering else 0))
 			var local_mask := 7<<(area*3)
@@ -340,14 +362,15 @@ func button(r: Rect2,title: String,active := true,primary := false) -> void:
 
 func expression() -> int:
 	if mode!="talk" or speaker<0:return 0
+	if speaker>=data.npcs.size():return clampi(slide,0,2)
 	if delivering:return 2 if slide==0 else 1
-	var n:Dictionary=data.npcs[speaker]
+	var n:Dictionary=actors[speaker]
 	if area==0 and speaker==1 and notes&GIVEN:return 1
 	return Cast.mood(n.role,slide,lines.size(),returning)
 
 func _draw_exchange() -> void:
 	if mode!="talk" or speaker<0:return
-	var n:Dictionary=data.npcs[speaker]
+	var n:Dictionary=actors[speaker]
 	var art:=Cast.portrait(n.role,expression())
 	if not art:return
 	# Portrait lives above dialogue/controls, so it cannot cover a long sentence,
@@ -356,8 +379,17 @@ func _draw_exchange() -> void:
 	draw_rect(pane,Color("#141724",.86))
 	draw_line(pane.position,Vector2(pane.end.x,pane.position.y),Copper.EDGE)
 	draw_line(pane.position,Vector2(pane.position.x,pane.end.y),Color(Copper.EDGE,.78))
-	draw_texture_rect(art,Rect2(342,53,124,144),false)
-	label("村中见闻",348,49,8,Copper.GOLD)
+	if n.role==Cast.SURVEYOR:
+		# Keep the approved full-body drawing proportionate instead of stretching
+		# it into the old 124x144 portrait slot. The neutral stage sprite is separate.
+		var full:=Vector2(art.get_width(),art.get_height())
+		var pane_size:=full*minf(120./full.x,142./full.y)
+		var dest:=Rect2(Vector2(pane.get_center().x-pane_size.x*.5,53.),pane_size)
+		draw_texture_rect(art,dest,false)
+		label("巡桥手记",348,49,8,Copper.GOLD)
+	else:
+		draw_texture_rect(art,Rect2(342,53,124,144),false)
+		label("村中见闻",348,49,8,Copper.GOLD)
 
 func _draw() -> void:
 	if not visible or data.is_empty(): return
@@ -387,17 +419,17 @@ func _draw() -> void:
 	else:
 		if light_grade==2:Art.air(self,area,cam,clock)
 		Art.street(self,area,cam,clock,u,finished,ground_y)
-	for i in data.npcs.size():
-		var px := float(data.npcs[i].x)
+	for i in actors.size():
+		var px := float(actors[i].x)
 		if mode=="show":
 			if i==2: px+=roundf(39.0*sin(u*PI))
 			elif i==1: px-=roundf(19.0*sin(u*PI))
-		var role:String=data.npcs[i].role
+		var role:String=actors[i].role
 		var at:=Vector2(px-cam,ground_y(px))
 		if light_grade>0:_street_cast(at,px,Cast.height(role))
 		var face_dir:=1 if wx>=px else -1
 		var lamp_tone:=Color(.93,.96,1.) if area==0 else Color(.96,1.,.965)
-		if not Cast.sprite(self,role,at,clock,face_dir,mode=="show",lamp_tone):
+		if not Cast.sprite(self,role,at,clock,face_dir,mode=="show",lamp_tone) and i<data.npcs.size():
 			Art.person(self,area*3+i,at,clock,sin(u*PI) if mode=="show" else 0.0)
 	var stall := Vector2(ShopPaint.STALL_X-cam,ground_y(ShopPaint.STALL_X))
 	var seller:Dictionary=Cast.MERCHANTS[area]
@@ -421,7 +453,7 @@ func _draw() -> void:
 	var hero := frames.get_frame_texture(clip,frame)
 	var view_x:=wx
 	if mode=="talk" and speaker>=0:
-		var actor_x:float=data.npcs[speaker].x
+		var actor_x:float=actors[speaker].x
 		if absf(view_x-actor_x)<23.:view_x=actor_x+(-23. if view_x<=actor_x else 23.)
 	var foot := Vector2(roundf(view_x-cam),roundf(ground_y(view_x)))
 	if light_grade>0:_street_cast(foot,view_x,44.)
@@ -429,12 +461,12 @@ func _draw() -> void:
 	draw_texture_rect(hero,Rect2(-40,-80,80,80),false)
 	draw_set_transform(Vector2.ZERO)
 	if mode=="walk":
-		for i in data.npcs.size():
-			var px := float(data.npcs[i].x)
-			var y:float = ground_y(px)-Cast.height(data.npcs[i].role)-17.
+		for i in actors.size():
+			var px := float(actors[i].x)
+			var y:float = ground_y(px)-Cast.height(actors[i].role)-17.
 			var highlighted: bool = i==near_actor()
 			Copper.plate(self,Rect2(px-cam-31,y-11,62,14),Copper.COAL,Copper.GOLD if highlighted else Copper.EDGE,3)
-			label(data.npcs[i].name,px-cam-31,y,9,Copper.GOLD if highlighted else Copper.CREAM,62)
+			label(actors[i].name,px-cam-31,y,9,Copper.GOLD if highlighted else Copper.CREAM,62)
 	_draw_exchange()
 	draw_rect(Rect2(0,0,480,32),Copper.COAL)
 	draw_line(Vector2(0,31),Vector2(480,31),Copper.EDGE)
@@ -458,7 +490,7 @@ func _draw() -> void:
 		button(ACT,("逛商店  "+confirm) if at_stall() else ("交谈  "+confirm) if i>=0 else (("穿村  "+confirm) if other and passage_open else "未解开" if other else "归途  "+confirm) if gate else "走近村民 / 摊位",i>=0 or gate or at_stall())
 		label("%d / 3  村中见闻"%Book.count((notes>>(area*3)) & 7),130,254,10,Copper.GOLD)
 	else:
-		var heading: String = data.event if mode=="show" else data.npcs[speaker].name
+		var heading: String = data.event if mode=="show" else actors[speaker].name
 		var body: String = data.shots[slide] if mode=="show" else str(lines[slide])
 		var total: int = data.shots.size() if mode=="show" else lines.size()
 		NotebookMark.diamond(self,Vector2(19,213),3,Copper.GOLD)

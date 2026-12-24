@@ -34,6 +34,9 @@ var lock := 0.0
 var clock := 0.0
 var failure := ""
 var font: Font
+const Forms := preload("res://src/player/needle_routes.gd")
+const FORM_PAGES := 11
+var form_page := 0
 var hint := ""
 var hint_t := 0.0
 var keys := []
@@ -83,6 +86,7 @@ func open(mode: String) -> void:
 		game._combo.set_modal_covered(true)
 		game._panel.set_process_unhandled_input(false)
 	page = mode
+	if mode=="manual": form_page=0
 	pad_armed = -1
 	keys.clear()
 	playing = mode in ["story","duel_intro","victory","memory","ending"]
@@ -235,6 +239,9 @@ func _input(e: InputEvent) -> void:
 		elif page in ["field","world"] or (page=="manual" and not k in [KEY_F1,KEY_TAB]): open("route")
 		else: close()
 		return
+	if page=="manual" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
+		_select("form_previous" if k in [KEY_LEFT,KEY_A] else "form_next")
+		return
 	if page=="route" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
 		region = posmod(region+(-1 if k in [KEY_LEFT,KEY_A] else 1),12)
 		cursor = 1
@@ -263,7 +270,14 @@ func _finish_reel() -> void:
 		cursor = 0
 		lock = 0.18
 		_sync_choices()
-	else: close()
+	else:
+		var victory:bool = page=="victory" and not stage.replay and not stage.cleared
+		close()
+		if victory:
+			var n:=0
+			for row in Forms.all():
+				if row.lane!="relic" and int(row.gate)==Forms.tally(game.wins): n+=1
+			if n>0: say("新学会 %d 个招式 · 操作手册查看针谱"%n,4.0)
 	queue_redraw()
 
 func _select(action: String) -> void:
@@ -279,6 +293,10 @@ func _select(action: String) -> void:
 		_sync_choices()
 		return
 	match action:
+		"form_previous","form_next":
+			form_page=posmod(form_page+(-1 if action=="form_previous" else 1),FORM_PAGES)
+			_sync_choices()
+			queue_redraw()
 		"visit":
 			if page=="route": visit(region)
 		"field": open("field")
@@ -350,7 +368,9 @@ func _sync_choices() -> void:
 			_row(Rect2(303,195,154,23),"章节地图","route")
 			_row(Rect2(303,224,154,24),"继续游戏","resume")
 		"manual":
+			_row(Rect2(39,220,101,24),"上一页","form_previous")
 			_row(Rect2(183,220,114,24),"返回地图","route")
+			_row(Rect2(340,220,101,24),"下一页","form_next")
 		"failed":
 			_row(Rect2(92,166,93,26),"重试","again")
 			_row(Rect2(192,166,95,26),"地图","route")
@@ -640,12 +660,32 @@ func _manual() -> void:
 	Copper.plate(self,Rect2(22,13,436,244),Copper.PANEL)
 	_label(("针 法  /  %s 轻击  %s 重击  %s 闪避"%[Pad.glyph(2),Pad.glyph(3),Pad.glyph(1)] if Pad.pad else "针 法    /    J 轻击     L 重击     K 闪避"),38,39,15,GOLD)
 	_label("已习得 %d / 12"%Book.count(game.wins),341,38,11,MINT)
+	if form_page>0:
+		var lane := "ground" if form_page<=5 else "air"
+		var index:= (form_page-1)%5
+		var listed: Array=Forms.all().filter(func(r): return r.lane==lane)
+		var title:="地面针谱 · 按住下＋轻 / 重起手，之后松下继续接招" if lane=="ground" else "空中针谱 · 在空中按下＋轻 / 重；再次按跳可踏空一次"
+		_label(title,39,59,10,PAPER)
+		_label("序列      招式           用途             学习条件",39,77,10,FADE)
+		for i in 7:
+			var at:=index*7+i
+			if at>=listed.size(): break
+			var r:Dictionary=listed[at]
+			var y:=95+i*17
+			var known:=Forms.tally(game.wins)>=int(r.gate)
+			var col:=MINT if known else FADE
+			_label(str(r.word).replace("L","轻").replace("H","重"),39,y,10,col)
+			_label(str(r.name),155,y,11,col)
+			_label(str(Forms.profile(r).desc),240,y,10,PAPER)
+			_label("已学会" if known else "击败 %d 位首领"%int(r.gate),327,y,10,col)
+		_label("%s %d / 5   ·   攻击期间可预输入下一段"%["地面" if lane=="ground" else "空中",index+1],39,211,10,PAPER)
+		return
 	var rows := [["轻 × 4    重 × 3","按住连打，命中后按跳跃可提前收招"],["轻 重","飞梭  ·  踏步斩，快速贴近"],["轻 轻 重   空中轻","挑月接浮绣  ·  挑起敌人，空中追斩"],["空中重","落针  ·  快速下坠，攻击脚下"],["重 轻   /   重 轻 重","引线拉回小怪，再接断经横扫"],["闪避后攻击","穿梭  ·  完美闪避或弹反后改为返照"],["轻 轻 轻 重","贯穿织  ·  击败守夜人后发射贯穿线"],["重 轻 重","补幕  ·  击败菌冠王后，命中回血，冷却 8 秒"]]
 	for i in rows.size():
 		_label(rows[i][0],39,62+i*20,11,MINT)
 		_label(rows[i][1],163,62+i*20,11)
 
-	_label("V 形标记：可下穿一层    "+drop_controls(),39,235,10,PAPER)
+	_label("二段跳：空中再按跳  ·  V 形格栅：下＋跳  ·  翻页看新招",39,214,10,PAPER)
 
 func _card() -> void:
 	var heading: String = failure

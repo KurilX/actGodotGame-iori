@@ -15,7 +15,7 @@ var frame_budget := 0
 func _initialize() -> void: run.call_deferred()
 func _process(_delta: float) -> bool:
 	frame_budget+=1
-	if frame_budget>4100:
+	if frame_budget>5200:
 		printerr("relic regression timed out")
 		quit(2)
 	return false
@@ -73,6 +73,96 @@ func walk_to(target: Node, at: float, village := false) -> bool:
 	Input.action_release(axis)
 	await frames(4)
 	return absf((target.wx if village else target.position.x)-at)<25
+
+func tap_action(action: String) -> void:
+	Input.action_press(action)
+	await frames(2)
+	Input.action_release(action)
+
+func actual_speed(p: CharacterBody2D) -> float:
+	Input.action_press("move_right")
+	await frames(27)
+	var speed := p.velocity.x
+	Input.action_release("move_right")
+	await frames(22)
+	return speed
+
+func actual_dash(p: CharacterBody2D) -> Vector2:
+	await frames(85)
+	await tap_action("dash")
+	return Vector2(p._dash_cd,p._dash_invuln)
+
+func wear_on_field(y: float) -> void:
+	await key(KEY_Q)
+	await tap(Vector2(300,y))
+	await key(KEY_ESCAPE)
+
+func aerial_branch() -> String:
+	# Start every attempt in the same live room. Use genuine physics inputs
+	# (jump twice, then hold down and tap light -> heavy), not a forced state.
+	game._campaign_room(0,0)
+	var p = game._player
+	await frames(7)
+	Input.action_press("jump")
+	await frames(14)
+	Input.action_release("jump")
+	await frames(2)
+	await tap_action("jump")
+	if p.is_on_floor() or not p._jump_spent: return ""
+	Input.action_press("drop_down")
+	await tap_action("attack")
+	await frames(10)
+	await tap_action("heavy")
+	for _i in 31:
+		await physics_frame
+		if p.current_form.get("word","")=="LH" and p._hitbox.can_strike:
+			Input.action_release("drop_down")
+			return "%s:%s"%[p.current_form.get("id",""),p._anim.animation]
+	Input.action_release("drop_down")
+	return ""
+
+func verify_live_combat_effects() -> void:
+	# Wind and coil were acquired above by actually walking, opening a chest
+	# and dealing with the village merchant. Toggle each via the loadout UI.
+	game._touch._release_all()
+	if game._touch.is_touch_mode(): game._touch.toggle()
+	game.preview = true
+	game._campaign_room(0,0)
+	var p = game._player
+	await frames(10)
+	ck("wind" in game.relics.slots and p.is_on_floor(),"combat fixture begins on the real campaign floor with wind equipped")
+	var buffed:float=await actual_speed(p)
+	await wear_on_field(45)
+	var normal:float=await actual_speed(p)
+	ck(is_equal_approx(normal,144.0) and is_equal_approx(buffed,144.0*1.18),"wear/remove wind changes actual velocity: %.2f -> %.2f"%[buffed,normal])
+	var normal_dash:Vector2=await actual_dash(p)
+	await wear_on_field(69)
+	var fast_dash:Vector2=await actual_dash(p)
+	await wear_on_field(69)
+	var restored:Vector2=await actual_dash(p)
+	ck(not game.relics.slots.has("coil") and absf((normal_dash.x-fast_dash.x)-0.07)<0.009 and absf(normal_dash.x-restored.x)<0.009,"wear/remove coil changes real dash cooldown then restores it")
+	ck(normal_dash.y>0 and fast_dash.y>0 and absf(normal_dash.y-fast_dash.y)<0.009,"coil does not extend actual dash invulnerability")
+
+	# Use a progressed campaign fixture, then collect the authentic configured
+	# chest using the interaction. No direct effect dictionary or item injection.
+	game.wins=7
+	game._campaign_room(3,1)
+	p=game._player
+	var case_box = game.relic_chest
+	ck(case_box.key=="3.1","fixture uses configured chapter 4 echo chest")
+	for enemy in get_nodes_in_group("enemy"): enemy.set_physics_process(false)
+	p.position=case_box.position-Vector2(8,2)
+	await frames(8)
+	await key(KEY_E)
+	ck(case_box.opened and game.relics.owned.has("echo"),"real chest action grants the echo item")
+	var baseline:String=await aerial_branch()
+	await wear_on_field(165)
+	var worn:String=await aerial_branch()
+	await wear_on_field(165)
+	var removed:String=await aerial_branch()
+	ck(baseline=="a_lh:form_a_lh","normal physical LH executes regular air attack")
+	ck(worn=="echo:form_echo","wearing echo leads to its actual hitbox window and dedicated sprite clip")
+	ck(removed=="a_lh:form_a_lh" and not game.relics.slots.has("echo"),"removing echo restores normal route, no permanent unlock")
 
 func verify_anchors() -> void:
 	var book := preload("res://src/campaign/book.gd")
@@ -186,6 +276,7 @@ func run() -> void:
 	ck(game.journal.page=="relics","mobile wheel opens by touch without movement")
 	game.journal.close()
 	await screenshot("04-touch")
+	await verify_live_combat_effects()
 	game.audio.shutdown()
 	game.queue_free()
 	await frames(4)

@@ -92,7 +92,7 @@ func run() -> void:
 	await place(at)
 	game._touch.visible=true
 	touch("down",2,true);touch("jump",3,true);await ticks(6)
-	check(Input.is_action_pressed("ui_down") and Input.is_action_pressed("jump"),"simultaneous touches hit the actual controls")
+	check(Input.is_action_pressed("drop_down") and Input.is_action_pressed("jump"),"simultaneous touches hit the actual controls")
 	touch("jump",3,false);touch("down",2,false);await ticks(72)
 	check(absf(p.position.y-y2)<1 and p.is_on_floor(),"touch lands one layer below")
 	check(game.journal.drop_controls().contains("点跳"),"touch-specific help")

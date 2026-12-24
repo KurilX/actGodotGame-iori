@@ -13,7 +13,6 @@ const SKIP := Rect2(383,237,81,28)
 var reel := Cinematic.new()
 var playing := false
 var pad_armed := -1
-var touch_at := -10000
 const FontKit := preload("res://src/ui/game_font.gd")
 const INK := Copper.VOID
 const PAPER := Copper.CREAM
@@ -38,11 +37,11 @@ var font: Font
 var hint := ""
 var hint_t := 0.0
 var keys := []
-var was_touch := false
 var _atlas_edges: Dictionary = {}
 
 func _controller_reset() -> void:
 	pad_armed = -1
+	village.held.clear()
 	village.armed = ""
 	queue_redraw()
 
@@ -80,9 +79,7 @@ func say(label: String,seconds: float) -> void:
 func open(mode: String) -> void:
 	if not is_instance_valid(stage): return
 	if page=="":
-		was_touch = game._touch.visible
-		game._touch._release_all()
-		game._touch.visible = false
+		game._touch.set_modal_active(true)
 		game._combo.set_modal_covered(true)
 		game._panel.set_process_unhandled_input(false)
 	page = mode
@@ -116,7 +113,7 @@ func close() -> void:
 	pad_armed = -1
 	village.hide()
 	if page!="":
-		game._touch.visible = was_touch
+		game._touch.set_modal_active(false)
 		game._combo.set_modal_covered(false)
 		game._panel.set_process_unhandled_input(true)
 	page = ""
@@ -144,10 +141,9 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		village.handle(e)
 		return
-	var finger: bool = e is InputEventScreenTouch and e.pressed
+	var finger: bool = e is InputEventScreenTouch and e.pressed and not e.canceled
 	var mouse: bool = e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed
-	if finger: touch_at = Time.get_ticks_msec()
-	if mouse and e.device==InputEvent.DEVICE_ID_EMULATION and Time.get_ticks_msec()-touch_at<500:
+	if mouse and e.device==InputEvent.DEVICE_ID_EMULATION:
 		if playing or page!="": get_viewport().set_input_as_handled()
 		return
 	var click: bool = mouse or finger
@@ -404,7 +400,7 @@ func _draw() -> void:
 
 func drop_controls() -> String:
 	if Pad.pad: return "按住向下 + "+Pad.glyph(0)
-	if is_instance_valid(game._touch) and game._touch.visible and Pad.touch: return "按住左侧下键 + 点跳"
+	if is_instance_valid(game._touch) and game._touch.visible: return "按住左侧下键 + 点跳"
 	return "按住 S 或 ↓ + 空格"
 
 func _hud() -> void:
@@ -413,8 +409,8 @@ func _hud() -> void:
 	var b: Node = stage.boss if is_instance_valid(stage.boss) else null
 	var battling: bool = b!=null and not stage.boss_won
 	Copper.life(self,font,p.get_hearts(),p.max_life,clampf(1.0-p._dash_cd/(p.DASH_DURATION+p.DASH_COOLDOWN),0,1))
-	Copper.button(self,font,MAP,("本室 "+Pad.glyph(7) if Pad.pad else "地图 M"),false,true,10)
-	Copper.button(self,font,PAUSE,"暂停 "+(Pad.glyph(6) if Pad.pad else "Esc"),false,true,10)
+	Copper.button(self,font,MAP,("本室 "+Pad.glyph(7) if Pad.pad else "地图" if game._touch.is_touch_mode() else "地图 M"),false,true,10)
+	Copper.button(self,font,PAUSE,"暂停 "+(Pad.glyph(6) if Pad.pad else "" if game._touch.is_touch_mode() else "Esc"),false,true,10)
 	if battling:
 		var action: String = "秘技" if b.move=="绝" else b.LABEL.get(b.move,"攻击")
 		var alert := ""
@@ -449,7 +445,7 @@ func _hud() -> void:
 		var text := "下穿一层   ·   "+drop_controls() if on_grate else hint
 		_label(text,240-w/2,y+13,10,MINT if on_grate else PAPER,w)
 	if visiting:
-		Copper.button(self,font,VISIT,("访村 "+Pad.glyph(5)+" / ↑" if Pad.pad else "访村  E / 上"),true)
+		Copper.button(self,font,VISIT,("访村 "+Pad.glyph(5)+" / ↑" if Pad.pad else "访村" if game._touch.is_touch_mode() else "访村  E / 上"),true)
 
 func _pause_panel() -> void:
 	Copper.plate(self,Rect2(119,29,242,211),Copper.PANEL)
@@ -478,8 +474,8 @@ func _draw_reel() -> void:
 	for i in total:
 		draw_rect(Rect2(327+15*i,210,10,2),GOLD if i<=reel.index else Copper.GRID)
 	var over_skip := not Pad.pad and SKIP.has_point(get_local_mouse_position())
-	Copper.button(self,font,NEXT,("下一幕 " if reel.index+1<total else "继续 ")+(Pad.glyph(0) if Pad.pad else "Enter"),not over_skip and pad_armed!=JOY_BUTTON_B, true,10)
-	Copper.button(self,font,SKIP,"跳过 "+(Pad.glyph(1) if Pad.pad else "Esc"),over_skip or pad_armed==JOY_BUTTON_B,true,10)
+	Copper.button(self,font,NEXT,("下一幕 " if reel.index+1<total else "继续 ")+(Pad.glyph(0) if Pad.pad else "" if game._touch.is_touch_mode() else "Enter"),not over_skip and pad_armed!=JOY_BUTTON_B, true,10)
+	Copper.button(self,font,SKIP,"跳过 "+(Pad.glyph(1) if Pad.pad else "" if game._touch.is_touch_mode() else "Esc"),over_skip or pad_armed==JOY_BUTTON_B,true,10)
 
 func time_hint() -> bool:
 	return stage.zone==0 and stage.room==0 and stage.time<31

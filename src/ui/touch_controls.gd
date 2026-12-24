@@ -1,23 +1,7 @@
 extends Control
-## 触屏虚拟按键：**默认隐藏**，需要显式开启
-##
-## 为什么默认隐藏
-## ──────────────
-## 原来用 DisplayServer.is_touchscreen_available() 自动判断，但实测
-## **桌面浏览器里这个函数也会返回 true**（web 平台的触摸能力上报不可靠），
-## 结果电脑上一直显示一堆按键，看着很冗余。
-## 现在改为默认关闭，三种方式打开：
-##   1. URL 参数：?touch=1（网页版用这个，手机上可收藏带参数的链接）
-##   2. 命令行参数：--touch（本地调试）
-##   3. 运行时快捷键：F2 切换（任何平台都能现场开关）
-##
-## 其余设计要点
-## ──────────────
-## 1. **不改 InputMap 语义**：虚拟按键直接 press/release 已有的 action，
-##    所以 player.gd 的手感代码一行都不用改，桌面/手机跑同一套逻辑。
-## 2. **视口只有 480x270**，按钮必须够大才好点，同时半透明不挡画面。
-## 3. **多点触控**：每个按钮独立追踪 touch index，否则「按住左移 + 点攻击」
-##    会有一方被吞。
+## Native phones and primary coarse web pointers auto-enable touch controls.
+## Desktop stays keyboard-first. ?touch=0/1, --touch and F2 are explicit overrides.
+## Gameplay and menus own visibility separately from player preference.
 
 const ACTION_LEFT := "move_left"
 const ACTION_RIGHT := "move_right"
@@ -35,7 +19,11 @@ const TOUCH_LABEL := {"jump":"跳","attack":"攻","dash":"闪","heavy":"重"}
 const TOGGLE_KEY := KEY_F2
 
 var _buttons: Array[Dictionary] = []
-var _touch_map := {}          # touch_index -> button id
+var _touch_map := {}          # captured finger -> button id (or "" outside)
+var _enabled := false
+var _in_game := false
+var _modal := false
+var _default_stretch: Window.ContentScaleStretch
 
 
 func _ready() -> void:
@@ -51,46 +39,60 @@ func _ready() -> void:
 
 	_build_buttons()
 
-	# 默认隐藏；只有显式开启才显示
-	visible = _want_visible()
-	if visible:
-		print("触屏按键已开启（%s）" % _why_visible())
-		queue_redraw()
+	_default_stretch = get_window().content_scale_stretch
+	_enabled = _want_visible()
+	_apply_mode()
 
 
 # ───────────────────── 显示开关 ─────────────────────
 
 func _want_visible() -> bool:
-	return _has_args_flag() or _has_url_flag()
+	if "--touch" in OS.get_cmdline_user_args(): return true
+	if OS.has_feature("web"):
+		var mode := int(JavaScriptBridge.eval("""(() => {
+			const q = (new URLSearchParams(location.search).get('touch') || '').toLowerCase();
+			if (['1','true','yes'].includes(q)) return 1;
+			if (['0','false','no'].includes(q)) return 0;
+			return navigator.maxTouchPoints > 0 &&
+				matchMedia('(pointer: coarse) and (hover: none)').matches ? 1 : 0;
+		})()""",true))
+		return mode == 1
+	return OS.has_feature("android") or OS.has_feature("ios")
 
 
-func _has_args_flag() -> bool:
-	return "--touch" in OS.get_cmdline_user_args()
+func set_gameplay_active(on: bool) -> void:
+	_in_game = on
+	if not on: _modal = false
+	_sync_visibility()
 
 
-func _has_url_flag() -> bool:
-	# 网页版：从 URL 查询串里读 touch=1 / touch=true
-	if not OS.has_feature("web"):
-		return false
-	var q := str(JavaScriptBridge.eval(
-		"(function(){var m=location.search.match(/[?&]touch=([^&]*)/); return m?m[1]:'';})()",
-		true))
-	return q == "1" or q.to_lower() == "true" or q == "yes"
+func set_modal_active(on: bool) -> void:
+	_modal = on
+	_sync_visibility()
 
 
-func _why_visible() -> String:
-	if _has_args_flag():
-		return "命令行 --touch"
-	return "URL ?touch=1"
+func is_touch_mode() -> bool:
+	return _enabled
+
+
+func _sync_visibility() -> void:
+	visible = _enabled and _in_game and not _modal
+	if not visible: _release_all()
+	queue_redraw()
+
+
+func _apply_mode() -> void:
+	# Phone viewports rarely fit an integral 480x270 multiple. Keep aspect
+	# ratio and fill available space without changing desktop pixel scaling.
+	var mode := Window.CONTENT_SCALE_STRETCH_FRACTIONAL if _enabled else _default_stretch
+	if get_window().content_scale_stretch != mode:
+		get_window().content_scale_stretch = mode
+	_sync_visibility()
 
 
 func toggle() -> void:
-	visible = not visible
-	# 关闭时释放所有按住的 action，避免角色一直往一个方向跑
-	if not visible:
-		_release_all()
-	print("触屏按键：%s" % ("显示" if visible else "隐藏"))
-	queue_redraw()
+	_enabled = not _enabled
+	_apply_mode()
 
 
 func _release_all() -> void:
@@ -112,7 +114,7 @@ func _build_buttons() -> void:
 	# Seven existing actions. Two edge clusters leave combat and telegraphs unobstructed.
 	_add("left", ACTION_LEFT, Vector2(26,231)/Vector2(480,270),18.0)
 	_add("right", ACTION_RIGHT, Vector2(69,231)/Vector2(480,270),18.0)
-	_add("down","ui_down",Vector2(47,191)/Vector2(480,270),17.0)
+	_add("down","drop_down",Vector2(47,191)/Vector2(480,270),17.0)
 	_add("jump", ACTION_JUMP, Vector2(449,231)/Vector2(480,270),18.0)
 	_add("attack", ACTION_ATTACK, Vector2(406,231)/Vector2(480,270),18.0)
 	_add("dash", ACTION_DASH, Vector2(449,188)/Vector2(480,270),18.0)
@@ -154,25 +156,27 @@ func _hit_test(pos: Vector2) -> Dictionary:
 # ───────────────────────── 触摸事件 ─────────────────────────
 
 func _input(event: InputEvent) -> void:
-	if not visible: return
+	if not is_visible_in_tree(): return
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
-		var previous := _touch_map.has(e.index)
 		var hit := _hit_test(make_input_local(e).position) if e.pressed and not e.canceled else {}
-		if not previous and hit.is_empty(): return
-		_track_touch(e.index,hit)
+		if not _touch_map.has(e.index) and hit.is_empty(): return
+		if e.pressed and not e.canceled: _track_touch(e.index,hit)
+		else:
+			_touch_map.erase(e.index)
+			_sync_held()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
-		var previous := _touch_map.has(d.index)
-		var hit := _hit_test(make_input_local(d).position)
-		if not previous and hit.is_empty(): return
-		_track_touch(d.index,hit)
+		if not _touch_map.has(d.index): return
+		_track_touch(d.index,_hit_test(make_input_local(d).position))
 		get_viewport().set_input_as_handled()
 
 func _track_touch(index: int,hit: Dictionary) -> void:
-	if hit.is_empty(): _touch_map.erase(index)
-	else: _touch_map[index]=hit["id"]
+	_touch_map[index] = hit.get("id","")
+	_sync_held()
+
+func _sync_held() -> void:
 	# One lifted finger must not release the other finger on the same button.
 	var held := _touch_map.values()
 	for button in _buttons:
@@ -215,5 +219,6 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([tip,stem+across*r*.25,stem-across*r*.25]),Copper.CREAM)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_WM_SIZE_CHANGED:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_RESIZED,NOTIFICATION_WM_SIZE_CHANGED]:
+		_release_all()
 		queue_redraw()

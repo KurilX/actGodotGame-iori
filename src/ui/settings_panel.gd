@@ -158,32 +158,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 	elif event is InputEventMouseMotion:
-		_hover = _hit(event.position)
+		if event.device==InputEvent.DEVICE_ID_EMULATION: return
+		_hover = _hit(make_input_local(event).position)
 		queue_redraw()
-
-	elif event is InputEventMouseButton and event.pressed \
-			and event.button_index == MOUSE_BUTTON_LEFT:
-		var idx := _hit(event.position)
-		if idx >= 0:
-			_selected = idx
-			if _rows[idx]["kind"] == "slider":
-				# 点滑块直接按位置设值
-				var r := _row_rect(idx, get_viewport_rect().size)
-				var track_x0 := r.position.x + 92.0
-				var track_w := r.size.x - 100.0
-				_volume = clampf((event.position.x - track_x0) / track_w, 0.0, 1.0)
-				volume_changed.emit(_volume)
-				queue_redraw()
-			else:
-				_activate(idx)
-			get_viewport().set_input_as_handled()
-
-	elif event is InputEventScreenTouch and event.pressed:
-		var idx2 := _hit(event.position)
-		if idx2 >= 0:
-			_selected = idx2
-			_activate(idx2)
-			get_viewport().set_input_as_handled()
+	elif (event is InputEventMouseButton and event.pressed and
+			event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION) \
+			or (event is InputEventScreenTouch and event.pressed and not event.canceled):
+		var at: Vector2 = make_input_local(event).position
+		var idx := _hit(at)
+		if idx<0: return
+		_selected = idx
+		if _rows[idx]["kind"]=="slider":
+			var r := _row_rect(idx,get_viewport_rect().size)
+			_volume = clampf((at.x-r.position.x-92.0)/(r.size.x-100.0),0.0,1.0)
+			volume_changed.emit(_volume)
+			queue_redraw()
+		else:
+			_activate(idx)
+		get_viewport().set_input_as_handled()
 
 
 func _activate(idx: int) -> void:

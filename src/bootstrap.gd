@@ -274,9 +274,8 @@ func _return_to_menu() -> void:
 func _set_game_ui_visible(on: bool) -> void:
 	for cl in _game_layers:
 		cl.visible = on
-	# 触屏按键自己有显隐规则（默认隐藏 + ?touch=1/F2），不要强行打开
-	if _touch != null and not on:
-		_touch.visible = false
+	if is_instance_valid(_touch):
+		_touch.set_gameplay_active(on)
 
 
 # ─────────────── 存档 ───────────────
@@ -360,8 +359,7 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	if _room!=null:
 		remove_child(_room)
 		_room.queue_free()
-	else:
-		_touch.visible = _touch._want_visible()
+	_touch._release_all()
 	campaign = true
 	_mode = Mode.GAME
 	_menu.visible = false

@@ -272,8 +272,12 @@ func handle(e: InputEvent) -> void:
 			armed = ""
 			_activate(cmd)
 	elif e is InputEventScreenTouch or e is InputEventMouseButton:
-		if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT: return
+		if e is InputEventMouseButton and (e.device==InputEvent.DEVICE_ID_EMULATION or e.button_index!=MOUSE_BUTTON_LEFT): return
 		var id: int = e.index if e is InputEventScreenTouch else -1
+		if e is InputEventScreenTouch and e.canceled:
+			held.erase(id)
+			if armed.begins_with(str(id)+":"): armed = ""
+			return
 		var pos: Vector2 = make_input_local(e).position
 		var cmd := "exit" if EXIT.has_point(pos) else "next" if ACT.has_point(pos) else "back" if SKIP.has_point(pos) and mode!="walk" else ""
 		if e.pressed:
@@ -283,14 +287,15 @@ func handle(e: InputEvent) -> void:
 			elif not cmd.is_empty(): armed = str(id)+":"+cmd
 		else:
 			held.erase(id)
-			if armed==str(id)+":"+cmd and not cmd.is_empty():
+			if armed.begins_with(str(id)+":"):
+				var accept := armed==str(id)+":"+cmd and not cmd.is_empty()
 				armed = ""
-				_activate(cmd)
+				if accept: _activate(cmd)
 	elif e is InputEventScreenDrag:
 		if held.has(e.index):
 			var pos: Vector2 = make_input_local(e).position
 			held[e.index] = -1 if LEFT.has_point(pos) else 1 if RIGHT.has_point(pos) else 0
-	elif e is InputEventMouseMotion and held.has(-1):
+	elif e is InputEventMouseMotion and e.device!=InputEvent.DEVICE_ID_EMULATION and held.has(-1):
 		var pos: Vector2 = make_input_local(e).position
 		held[-1] = -1 if LEFT.has_point(pos) else 1 if RIGHT.has_point(pos) else 0
 
@@ -379,4 +384,4 @@ func _draw() -> void:
 		Copper.label(self,font,"%02d / %02d"%[slide+1,total],368,217,9,Copper.DIM,92,true)
 		label(body,19,231,11,Copper.CREAM)
 		button(SKIP,("跳过演出" if mode=="show" else "收起")+(" "+Pad.glyph(1) if Pad.pad else ""))
-		button(ACT,("下一幕  " if mode=="show" else "继续  ")+(Pad.glyph(0) if Pad.pad else "Enter"),true,true)
+		button(ACT,("下一幕  " if mode=="show" else "继续  ")+(Pad.glyph(0) if Pad.pad else "" if Pad.touch else "Enter"),true,true)

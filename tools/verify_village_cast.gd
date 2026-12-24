@@ -80,6 +80,8 @@ func run_cast()->void:
 	game.wins=1
 	game.relics.wallet=30
 	for zone in 2:
+		# Separate simulated customers; both stores share the real compass item ID.
+		game.relics.owned.clear()
 		game._campaign_room(zone,0)
 		if game.journal.page!="":game.journal.close()
 		await frames(120)
@@ -118,13 +120,45 @@ func run_cast()->void:
 		await key(KEY_E)
 		ck(game.journal.page=="relic_shop" and game.journal.shop_verdict=="","native merchant UI opens at village stall")
 		await maybe_capture("shop-%d-neutral"%zone)
-		await tap(Vector2(300,45))
+		var shop = game.journal.Shop
+		ck(shop.get_font().get_font_name().contains("Fusion Pixel") and shop.get_font().has_char("织".unicode_at(0)),"native embedded pixel font and CJK coverage")
+		ck(game.journal.shop_chars<game.journal.shop_line.length(),"merchant greeting types progressively")
+		await tap(shop.SPEECH.get_center())
+		ck(game.journal.shop_chars==game.journal.shop_line.length(),"touch reveals full greeting")
+		await tap(shop.ASK.get_center())
+		ck(game.journal.shop_kind.begins_with("询问") and game.journal.shop_verdict=="","ask does not buy")
+		await tap(shop.BUY.get_center())
 		ck(game.journal.shop_verdict=="bought","merchant actual purchase alters expression")
+		ck(game.journal.shop_mood==1 and game.journal.shop_kind.begins_with("成交"),"purchase reveals item-specific merchant dialogue")
+		await tap(shop.SPEECH.get_center())
 		await maybe_capture("shop-%d-bought"%zone)
 		game.relics.wallet=0
-		await tap(Vector2(300,69))
+		await tap(shop.row_rect(1).get_center())
+		await tap(shop.BUY.get_center())
 		ck(game.journal.shop_verdict=="poor" or game.journal.shop_verdict=="locked","merchant declined transaction shows concerned state")
 		await maybe_capture("shop-%d-blocked"%zone)
+		game.relics.wallet=32
+		if zone==1:
+			await tap(shop.row_rect(2).get_center())
+			await tap(shop.BUY.get_center())
+			ck(game.journal.shop_verdict=="locked" and game.relics.wallet==32,"locked echo cannot charge")
+			game.wins=3
+			await tap(shop.row_rect(1).get_center())
+			await key(KEY_RIGHT)
+			await key(KEY_ENTER)
+			ck("mend" in game.relics.owned and game.relics.wallet==22,"keyboard selects explicit purchase")
+			await tap(shop.row_rect(2).get_center())
+			await pad(JOY_BUTTON_DPAD_RIGHT)
+			await pad(JOY_BUTTON_A)
+			ck("echo" in game.relics.owned and game.relics.wallet==6,"controller confirms explicit shop purchase")
+		else:
+			await tap(shop.row_rect(3).get_center())
+			await tap(shop.BUY.get_center())
+		ck(game.journal.shop_kind.begins_with("搭配") and game.journal.shop_mood==1,"a pair triggers its own reaction")
+		await tap(shop.SPEECH.get_center())
+		for line: String in game.journal.shop_lines:
+			ck(not "，。！？；：、".contains(line.left(1)),"Chinese punctuation stays with preceding glyph")
+		await maybe_capture("shop-%d-pair"%zone)
 		await key(KEY_ESCAPE)
 		ck(v.visible and absf(v.wx-Visual.STALL_X)<6.,"same merchant return origin")
 		game.relics.wallet=30

@@ -7,6 +7,14 @@ var village := Village.new()
 const RelicUI := preload("res://src/ui/relic_panel.gd")
 var relic_note := ""
 var shop_verdict := ""
+const Shop := preload("res://src/ui/village_shop.gd")
+var shop_id := ""
+var shop_mood := 0
+var shop_kind := ""
+var shop_line := ""
+var shop_lines: Array[String] = []
+var shop_chars := 0
+var shop_tick := 0.0
 const Book := preload("res://src/campaign/book.gd")
 const Cinematic := preload("res://src/campaign/cutscene.gd")
 const Notebook := preload("res://src/ui/journal_style.gd")
@@ -97,6 +105,7 @@ func open(mode: String) -> void:
 		game._combo.set_modal_covered(true)
 		game._panel.set_process_unhandled_input(false)
 	page = mode
+	if mode=="relic_shop": Shop.prepare(self)
 	if mode=="manual": form_page=0
 	pad_armed = -1
 	keys.clear()
@@ -144,6 +153,7 @@ func _process(delta: float) -> void:
 	lock = maxf(0,lock-delta)
 	fade = maxf(0,fade-delta)
 	if playing and reel.tick(delta): _finish_reel()
+	if page=="relic_shop": Shop.tick(self,delta)
 	if page=="":
 		msg_t = maxf(0,msg_t-delta)
 		hint_t = maxf(0,hint_t-delta)
@@ -240,6 +250,9 @@ func _input(e: InputEvent) -> void:
 	if not click and k==KEY_NONE: return
 	if lock>0: return
 	if click:
+		if page=="relic_shop" and Shop.SPEECH.has_point(local_pos):
+			_select("shop_skip")
+			return
 		if page=="route":
 			for i in 12:
 				if _tab(i).has_point(local_pos):
@@ -274,8 +287,16 @@ func _input(e: InputEvent) -> void:
 	if page=="world" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
 		cursor = posmod(cursor+(-1 if k in [KEY_LEFT,KEY_A] else 1),keys.size())
 		return
+	if page=="relic_shop" and k in [KEY_RIGHT,KEY_D,KEY_LEFT,KEY_A]:
+		var target := "shop_buy" if k in [KEY_RIGHT,KEY_D] else "shop_pick:"+shop_id
+		for i in keys.size():
+			if keys[i][1]==target: cursor=i; break
+		return
 	if k in [KEY_UP,KEY_W]: cursor = posmod(cursor-1,keys.size())
 	if k in [KEY_DOWN,KEY_S]: cursor = posmod(cursor+1,keys.size())
+	if page=="relic_shop" and k in [KEY_DOWN,KEY_S,KEY_UP,KEY_W]:
+		var choice: String = keys[cursor][1]
+		if choice.begins_with("shop_pick:"): _select(choice)
 	if k in [KEY_ENTER,KEY_SPACE,KEY_J]: _select(keys[clampi(cursor,0,keys.size()-1)][1])
 
 func _next_shot() -> void:
@@ -304,15 +325,33 @@ func _finish_reel() -> void:
 	queue_redraw()
 
 func _select(action: String) -> void:
+	if page=="relic_shop":
+		if action.begins_with("shop_pick:"):
+			var id := action.get_slice(":",1)
+			if Shop.Items.STORES.get(village.area,{}).has(id): shop_id=id
+			queue_redraw()
+			return
+		if action=="shop_ask":
+			Shop.ask(self)
+			return
+		if action=="shop_skip":
+			shop_chars = shop_line.length()
+			queue_redraw()
+			return
+		if action=="shop_buy": action = "buy:"+shop_id
 	if action.begins_with("wear:") or action.begins_with("buy:"):
 		var id := action.get_slice(":",1)
 		var verdict: String
+		var paired_before := false
 		if page=="relics" and action.begins_with("wear:"):
 			verdict = game.relics.toggle(id)
 		elif page=="relic_shop" and action.begins_with("buy:"):
+			paired_before = Shop.pair_owned(self)
 			verdict = game.relics.buy(village.area,id,game.wins)
 		else: return
-		if page=="relic_shop":shop_verdict = verdict
+		if page=="relic_shop":
+			shop_verdict = verdict
+			Shop.result(self,id,verdict,paired_before)
 		relic_note = RelicUI.RESULT.get(verdict,"")
 		if verdict in ["equipped","removed","bought"]:
 			game.sync_relics()
@@ -398,7 +437,8 @@ func _sync_choices() -> void:
 	_rows.clear()
 	if playing: return
 	match page:
-		"relics","relic_shop": RelicUI.rows(self)
+		"relics": RelicUI.rows(self)
+		"relic_shop": Shop.choices(self)
 		"route":
 			var unlocked: bool = region==0 or bool(game.wins & (1<<(region-1)))
 			var done: bool = bool(game.wins & (1<<region))
@@ -458,15 +498,17 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(0,0,480,270),Color(INK,0.76))
 		match page:
-			"relics","relic_shop": RelicUI.draw_sheet(self)
+			"relics": RelicUI.draw_sheet(self)
+			"relic_shop": Shop.draw(self)
 			"field": _field()
 			"route": _route()
 			"world": _world_map()
 			"manual": _manual()
 			"pause": _pause_panel()
 			_: _card()
-		for row in _rows: _button(row[0],row[1],row[2],row[3])
-		if Pad.pad:
+		if page!="relic_shop":
+			for row in _rows: _button(row[0],row[1],row[2],row[3])
+		if Pad.pad and page!="relic_shop":
 			var nav := "↑↓ 选择   ←→ 章节" if page=="route" else "↑↓ 选择"
 			_label("%s   %s 确认   %s 返回"%[nav,Pad.glyph(0),Pad.glyph(1)],20,258,9,FADE,440)
 	if fade>0: draw_rect(Rect2(0,0,480,270),Color(INK,fade/0.36))

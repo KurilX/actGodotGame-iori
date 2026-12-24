@@ -73,7 +73,7 @@ static func draw_sheet(j: Control) -> void:
 		var portrait:=Cast.portrait(seller.role,mood)
 		if portrait:
 			Copper.plate(j,Rect2(28,37,124,125),Copper.COAL,Copper.EDGE,4)
-			j.draw_texture_rect(portrait,Rect2(38,38,106,123),false)
+			j.draw_texture_rect(portrait,Cast.fit(portrait,Rect2(34,38,112,123)),false)
 		Copper.label(j,j.font,seller.trade,22,173,9,Copper.DIM,135)
 	else:
 		wheel(j,Vector2(91,97),true)

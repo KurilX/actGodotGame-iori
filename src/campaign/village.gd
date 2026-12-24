@@ -379,17 +379,10 @@ func _draw_exchange() -> void:
 	draw_rect(pane,Color("#141724",.86))
 	draw_line(pane.position,Vector2(pane.end.x,pane.position.y),Copper.EDGE)
 	draw_line(pane.position,Vector2(pane.position.x,pane.end.y),Color(Copper.EDGE,.78))
-	if n.role==Cast.SURVEYOR:
-		# Keep the approved full-body drawing proportionate instead of stretching
-		# it into the old 124x144 portrait slot. The neutral stage sprite is separate.
-		var full:=Vector2(art.get_width(),art.get_height())
-		var pane_size:=full*minf(120./full.x,142./full.y)
-		var dest:=Rect2(Vector2(pane.get_center().x-pane_size.x*.5,53.),pane_size)
-		draw_texture_rect(art,dest,false)
-		label("巡桥手记",348,49,8,Copper.GOLD)
-	else:
-		draw_texture_rect(art,Rect2(342,53,124,144),false)
-		label("村中见闻",348,49,8,Copper.GOLD)
+	# Full-body pixel poses keep their proportions in the dialogue card.
+	var dest:=Cast.fit(art,Rect2(345,52,119,143))
+	draw_texture_rect(art,dest,false)
+	label("巡桥手记" if n.role==Cast.SURVEYOR else "村中见闻",348,49,8,Copper.GOLD)
 
 func _draw() -> void:
 	if not visible or data.is_empty(): return

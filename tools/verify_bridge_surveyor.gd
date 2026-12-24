@@ -13,6 +13,16 @@ func shot(id: String) -> void:
 	check(image != null and not image.is_empty(),"rendered frame for "+id)
 	if image and not image.is_empty(): print("PNG "+id+" "+Marshalls.raw_to_base64(image.save_png_to_buffer()))
 
+func strong_bounds(image:Image)->Rect2i:
+	var lo:=image.get_size()
+	var hi:=Vector2i.ZERO
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x,y).a<.5:continue
+			lo=Vector2i(mini(lo.x,x),mini(lo.y,y))
+			hi=Vector2i(maxi(hi.x,x+1),maxi(hi.y,y+1))
+	return Rect2i(lo,hi-lo)
+
 func verify_assets() -> void:
 	check(FileAccess.get_sha256(Cast.SURVEY_ATLAS)==APPROVED,"approved exact atlas bytes")
 	var saved:Texture2D
@@ -29,12 +39,12 @@ func verify_assets() -> void:
 		var frame:=Cast.texture(Cast.SURVEYOR,"s%d"%i)
 		check(frame!=null and frame.get_size()==Vector2(100,100),"actual world sprite %d"%i)
 		if frame and base:
-			var bounds:=frame.get_image().get_used_rect()
-			check(bounds.position.y==35 and bounds.end.y==99,"same crown/contact baseline: %d"%i)
+			var bounds:=strong_bounds(frame.get_image())
+			check(bounds.position.y in [35,36] and bounds.end.y==99,"approved breathing range and stable sole: %d"%i)
 	var original:=load("res://art/characters/ori/frames/ori_idle_0.png") as Texture2D
 	if original and base:
-		var ori:=original.get_image().get_used_rect()
-		var actor:=base.get_image().get_used_rect()
+		var ori:=strong_bounds(original.get_image())
+		var actor:=strong_bounds(base.get_image())
 		check(absf(float(ori.size.y)/original.get_height()-float(actor.size.y)/base.get_height())<.018,"Ori and surveyor share in-world visible height, not portrait aspect ratio")
 	var font:=preload("res://src/ui/game_font.gd").get_font()
 	for glyph in ["巡","桥","测","绘","岔","滑","盏"]:

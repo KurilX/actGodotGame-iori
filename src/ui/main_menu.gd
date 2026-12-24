@@ -31,7 +31,6 @@ var _import_ok := false
 var _confirm := ""
 var _cancel_focused := false
 var _pad_armed := -1
-var _touch_at := -10000
 
 func _controller_reset() -> void:
 	_pad_armed = -1
@@ -215,10 +214,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_hover = _hit(make_input_local(event).position)
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		# Touch-only browsers send a real touch; suppress its emulated duplicate.
-		if event.device==InputEvent.DEVICE_ID_EMULATION and Time.get_ticks_msec()-_touch_at<500: return
+		if event.device==InputEvent.DEVICE_ID_EMULATION: return
 		_point(make_input_local(event).position)
-	elif event is InputEventScreenTouch and event.pressed:
-		_touch_at = Time.get_ticks_msec()
+	elif event is InputEventScreenTouch and event.pressed and not event.canceled:
 		_point(make_input_local(event).position)
 	else: return
 	queue_redraw()
@@ -245,6 +243,11 @@ func _hit(at: Vector2) -> int:
 		if _btn_rect(i).has_point(at): return i
 		if _save_rect(i).has_point(at): return i+3
 	return -1
+
+func _touch_ui() -> bool:
+	var controls := get_node_or_null("../../TouchLayer/TouchControls")
+	return Pad.touch or (is_instance_valid(controls) and controls.is_touch_mode())
+
 
 func _draw() -> void:
 	var font := GameFont.get_font()
@@ -288,7 +291,7 @@ func _draw() -> void:
 	for i in 3:
 		var idx := i+3
 		Paper.action(self,font,_save_rect(i),SAVE_LABELS[i],idx==_selected or idx==_hover,_available(idx))
-	Paper.label(self,font,("%s 选择  %s 确认"%["摇杆",Pad.glyph(0)] if Pad.pad else "轻点选择" if Pad.touch else "↑ ↓ 选择   Enter 确认"),Vector2(310,254),10,Paper.MUTED)
+	Paper.label(self,font,("%s 选择  %s 确认"%["摇杆",Pad.glyph(0)] if Pad.pad else "轻点选择" if _touch_ui() else "↑ ↓ 选择   Enter 确认"),Vector2(310,254),10,Paper.MUTED)
 	if _import_open or not _confirm.is_empty():
 		draw_rect(Rect2(Vector2.ZERO,size),Color("#25191b",0.58))
 		Paper.card(self,MODAL)
@@ -300,7 +303,7 @@ func _draw() -> void:
 		var ok := "导入" if _import_open else "确认"
 		Paper.action(self,font,OK,ok,not _cancel_focused)
 		Paper.action(self,font,CANCEL,"取消",_cancel_focused)
-		Paper.label(self,font,("%s 确认  %s 返回"%[Pad.glyph(0),Pad.glyph(1)] if Pad.pad else "Enter / Esc"),Vector2(58,192),10,Paper.MUTED)
+		Paper.label(self,font,("%s 确认  %s 返回"%[Pad.glyph(0),Pad.glyph(1)] if Pad.pad else "轻点按钮" if _touch_ui() else "Enter / Esc"),Vector2(58,192),10,Paper.MUTED)
 		if not _import_msg.is_empty():
 			Paper.label(self,font,_import_msg,Vector2(58,168),10,Paper.RED)
 	elif not _import_msg.is_empty():

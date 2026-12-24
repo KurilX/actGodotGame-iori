@@ -39,13 +39,14 @@ func _init() -> void:
 		quit(1)
 		return
 
-	# 按键现在**默认隐藏**（仅 URL ?touch=1 / 命令行 --touch / F2 打开）。
-	# 这里先断言默认确实是关的，再手动打开验证布局与命中逻辑。
-	_check(not touch.visible, "0. 默认不显示按键",
-	       "刚进游戏时 visible=true，电脑上会显得冗余")
-
-	touch.visible = true
-	touch.queue_redraw()
+	# The main menu never shows combat controls. Enter the normal campaign
+	# through the same bootstrap before exercising desktop F2.
+	_check(not touch.visible, "0. 主菜单不显示战斗键", "菜单出现战斗按钮")
+	var game = touch.get_parent().get_parent()
+	game.preview = true
+	game._campaign_room(0,0,0,true)
+	_check(not touch.visible, "桌面默认不显示战斗键", "桌面模式被误判")
+	touch.toggle()
 	await process_frame
 	await process_frame
 	await _shoot("01_按键布局")
@@ -127,6 +128,55 @@ func _init() -> void:
 		_check(not Input.is_action_pressed("attack"),
 		       "6. 松开后 action 被释放", "attack 仍按住")
 
+	var left_at := Vector2(26,231)
+	_press(touch,1,left_at)
+	_press(touch,2,left_at)
+	_press(touch,1,left_at,false)
+	_check(Input.is_action_pressed("move_left"), "双指同键只释放一指", "剩余触点被提前释放")
+	var drag := InputEventScreenDrag.new()
+	drag.index = 2
+	drag.position = Vector2(240,135)
+	touch._input(drag)
+	_check(not Input.is_action_pressed("move_left"), "拖离键位释放动作", "拖离后动作卡住")
+	drag.position = Vector2(69,231)
+	touch._input(drag)
+	_check(Input.is_action_pressed("move_right"), "拖回另一键可切换", "失去多指跟踪")
+	_press(touch,2,drag.position,false,true)
+	_check(not Input.is_action_pressed("move_right"), "touchcancel 释放动作", "取消后移动卡住")
+	drag.index = 3
+	touch._input(drag)
+	_check(not Input.is_action_pressed("move_right"), "未捕获的滑动不触发", "地图手势误触移动")
+	_press(touch,4,Vector2(47,191))
+	_press(touch,5,Vector2(449,231))
+	_check(Input.is_action_pressed("drop_down") and Input.is_action_pressed("jump"), "下穿可以双指组合", "没送达正确动作")
+	game.journal.open("route")
+	_check(not touch.visible and not Input.is_action_pressed("drop_down") and not Input.is_action_pressed("jump"), "地图接管并释放战斗输入", "打开地图后按键仍按住")
+	game.journal.close()
+	_check(touch.visible, "离开地图恢复战斗触屏", "触屏偏好丢失")
+	_press(touch,6,left_at)
+	touch._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not Input.is_action_pressed("move_left"), "失焦释放前台动作", "返回前台后会卡走")
+	game._settings.open()
+	var s = game._settings
+	var row: Rect2 = s._row_rect(0,s.get_viewport_rect().size)
+	var v0: float = s.get_volume()
+	var slider := InputEventScreenTouch.new()
+	slider.pressed = true
+	slider.position = row.position+Vector2(110,12)
+	s._unhandled_input(slider)
+	_check(s.get_volume()<v0, "触屏可调设置音量", "点滑块未变化")
+	var clear: Rect2 = s._row_rect(2,s.get_viewport_rect().size)
+	slider.position = clear.get_center()
+	s._unhandled_input(slider)
+	var duplicate := InputEventMouseButton.new()
+	duplicate.device = InputEvent.DEVICE_ID_EMULATION
+	duplicate.button_index = MOUSE_BUTTON_LEFT
+	duplicate.pressed = true
+	duplicate.position = slider.position
+	s._unhandled_input(duplicate)
+	_check(s._clear_pending, "一次清档触摸不能重复确认", "模拟鼠标重复触发确认")
+	s.close()
+
 	# ── 7/8. toggle 开关 + 关闭时必须释放按键 ──
 	# 场景：按住攻击键的同时把按键层关掉，若不释放 action，
 	# 角色会一直处于攻击状态（这是很隐蔽的卡手感 bug）
@@ -165,6 +215,15 @@ func _init() -> void:
 		for f in _failures:
 			printerr("  - " + f)
 		quit(1)
+
+
+func _press(control: Control,index: int,pos: Vector2,on := true,canceled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = pos
+	event.pressed = on
+	event.canceled = canceled
+	control._input(event)
 
 
 func _shoot(tag: String) -> void:

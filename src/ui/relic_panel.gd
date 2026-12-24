@@ -1,6 +1,7 @@
 extends RefCounted
 const Copper := preload("res://src/ui/copper_ui.gd")
 const Items := preload("res://src/campaign/relic_book.gd")
+const Cast := preload("res://src/campaign/village_cast.gd")
 const Pad := preload("res://src/ui/controller_input.gd")
 const OPEN_BOX := Rect2(341,81,131,23)
 const STALL_X := 245.0
@@ -64,10 +65,19 @@ static func rows(j: Control) -> void:
 static func draw_sheet(j: Control) -> void:
 	var shop: bool = j.page=="relic_shop"
 	Copper.plate(j,Rect2(13,9,454,237),Copper.PANEL)
-	Copper.label(j,j.font,str(j.village.data.get("name",""))+" · 织物流商" if shop else "行囊 / 四槽誓环",24,27,13,Copper.GOLD)
+	var seller:Dictionary=Cast.MERCHANTS[j.village.area] if shop else {}
+	Copper.label(j,j.font,str(j.village.data.get("name",""))+" · "+str(seller.get("name","")) if shop else "行囊 / 四槽誓环",24,27,13,Copper.GOLD)
 	Copper.label(j,j.font,"铜铢 %d"%j.game.relics.wallet,352,26,11,Copper.CREAM,100,true)
-	wheel(j,Vector2(91,97),true)
-	Copper.label(j,j.font,"同时装备上限 · 4",22,166,10,Copper.DIM,135)
+	if shop:
+		var mood:=1 if j.shop_verdict=="bought" else 2 if j.shop_verdict in ["locked","poor","absent"] else 0
+		var portrait:=Cast.portrait(seller.role,mood)
+		if portrait:
+			Copper.plate(j,Rect2(28,37,124,125),Copper.COAL,Copper.EDGE,4)
+			j.draw_texture_rect(portrait,Rect2(38,38,106,123),false)
+		Copper.label(j,j.font,seller.trade,22,173,9,Copper.DIM,135)
+	else:
+		wheel(j,Vector2(91,97),true)
+		Copper.label(j,j.font,"同时装备上限 · 4",22,166,10,Copper.DIM,135)
 	var desc := "选择右侧条目以查看效果。"
 	if not j.keys.is_empty():
 		var cmd: String = j.keys[j.cursor][1]

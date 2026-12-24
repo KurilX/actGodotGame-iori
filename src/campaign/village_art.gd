@@ -204,3 +204,52 @@ static func person(c: Control,who: int,p: Vector2,clock: float,perform: float) -
 		5:
 			box(c,x+1,y-h+6+bob,4,6,PALE)
 			line(c,Vector2(x+9,y),Vector2(x+9,y-19-lift),Color("#c09c77"),2)
+
+static func waystone(c:Control,at:Vector2,area:int)->void:
+	var cool:=Color("#668bad") if area==0 else Color("#567562")
+	var x:=at.x
+	var y:=at.y
+	poly(c,[[x-12,y],[x-8,y-5],[x+9,y-5],[x+13,y-1],[x+6,y+1],[x-10,y+1]],Color("#242037"))
+	box(c,x-4,y-26,8,25,cool.darkened(.43))
+	box(c,x-3,y-24,2,22,cool)
+	box(c,x+3,y-25,2,23,cool.darkened(.64))
+	box(c,x-5,y-8,11,3,cool)
+	poly(c,[[x-27,y-30],[x-21,y-36],[x+24,y-36],[x+28,y-31],[x+25,y-20],[x-26,y-20]],INK)
+	box(c,x-25,y-34,51,1,cool.lightened(.30))
+	box(c,x-25,y-21,49,1,cool)
+	box(c,x-23,y-32,1,9,GOLD.darkened(.37))
+	box(c,x+23,y-32,1,9,GOLD.darkened(.37))
+
+static func diorama_cues(c:Control,area:int,camera:float,clock:float,progress:float,done:bool,surface:Callable)->void:
+	# The glows are anchored to the modeled lights, not attached to the camera.
+	for i in c.street_set.fixtures.size():
+		var lamp:Vector2=c.street_set.fixtures[i]
+		if lamp.x-camera < -28. or lamp.x-camera > 510.:continue
+		var on:bool=lamp_is_on(i,progress,done) if area==0 else i in [0,2,5,7] or done
+		if not on:continue
+		var x:=240.+(lamp.x-camera-240.)*.918
+		var y:=135.+(lamp.y-135.)*.918
+		var shade:=Color("#f4d394") if area==0 else Color("#a8eac2")
+		c.draw_circle(Vector2(x,y),10.,Color(shade,.055))
+		c.draw_circle(Vector2(x,y),6.,Color(shade,.085))
+		for j in 3:
+			var xx:=x-3.+float(j)*2.8
+			box(c,xx,y+4.+float(j%2)*2.,1.,2.,Color(shade,.56))
+	# Story effects are kept on the far bank/understory and light seals along
+	# the bridge. They do not change the route or cover the 2D actor feet.
+	if area==0 and (progress>0. or done):
+		var boat:=ferry_x(progress,done)
+		var x:=240.+(boat-camera-240.)*.69
+		var y:=110.+roundf(sin(clock*1.6))
+		poly(c,[[x-17,y-1],[x+23,y-1],[x+12,y+4],[x-9,y+4]],Color("#533e54"))
+		line(c,Vector2(x-13,y),Vector2(x+18,y),Color("#96807b"))
+		lantern(c,x+6,y-12,done or progress>.25)
+	elif area==1 and (progress>0. or done):
+		var tension:=1. if done else progress
+		for i in range(1,13):
+			if float(i)/12.>tension:break
+			var wx:=261.+i*17.
+			var y:float=surface.call(wx)+3.0
+			var center:=Vector2(wx-camera,y)
+			c.draw_circle(center,4.0,Color("#8fddbb",.14))
+			box(c,center.x-2.,center.y,4.,1.,Color("#b6ebce",.72))

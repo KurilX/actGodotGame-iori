@@ -7,6 +7,8 @@ const NotebookMark := preload("res://src/ui/journal_style.gd")
 const Copper := preload("res://src/ui/copper_ui.gd")
 const Book := preload("res://src/campaign/book.gd")
 const FontKit := preload("res://src/ui/game_font.gd")
+const Cast := preload("res://src/campaign/village_cast.gd")
+const StreetSet := preload("res://src/campaign/village_stage.gd")
 const DB := "res://levels/villages.json"
 const EXIT := Rect2(398,5,75,21)
 const LEFT := Rect2(8,235,51,29)
@@ -37,6 +39,8 @@ var face := 1
 var moving := false
 var mode := "walk"
 var speaker := -1
+var returning := false
+var street_set := StreetSet.new()
 var lines: Array = []
 var slide := 0
 var beat := 0.0
@@ -84,6 +88,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(street_set)
 	hide()
 
 func enter(zone: int,saved: int,sprites: SpriteFrames,side := -1,unlocked := false) -> void:
@@ -99,13 +104,17 @@ func enter(zone: int,saved: int,sprites: SpriteFrames,side := -1,unlocked := fal
 	face = 1
 	moving = false
 	speaker = -1
+	returning = false
 	mode = "walk"
 	held.clear()
 	armed = ""
 	lock = 0.16
 	frames = sprites
 	atlas = Book.backdrop(area)
+	if light_grade>0:street_set.prepare(data)
+	else:street_set.close_set()
 	_mount_street_lamps()
+	_refresh_set(camera_x)
 	var path:="res://art/hd2d/landmarks/zone_%02d.png" % (area+1)
 	landmark=load(path) if light_grade>0 and ResourceLoader.exists(path) else null
 	show()
@@ -132,6 +141,9 @@ func _mount_street_lamps()->void:
 	for i in 8:
 		var x:=52.+i*93.
 		var y:=ground_y(x)
+		if street_set.studio:
+			street_field.add(street_set.fixtures[i],115. if area==0 else 104.,1.)
+			continue
 		if area==0:
 			var cottage:=i%2==1
 			var at:=Vector2(x+27.,y-29.-i%3*7.) if cottage else Vector2(x+10.,y-15.)
@@ -186,7 +198,19 @@ func _process(dt: float) -> void:
 	elif mode=="show":
 		beat += dt
 		if beat>=4.5: advance()
+	if street_set.studio and mode!="show":_refresh_set(camera_x)
 	queue_redraw()
+
+func _refresh_set(cam:float)->void:
+	if not street_set.studio: return
+	var anchor:=Vector2.INF
+	var dist:=INF
+	for i in street_set.fixtures.size():
+		var src:Vector2=street_set.fixtures[i]
+		var d:=absf(src.x-wx)
+		if i<street_field.emitters.size() and street_field.emitters[i].active and d<dist:
+			anchor=src;dist=d
+	street_set.refresh(cam,anchor if light_grade==2 else Vector2.INF)
 
 func _note(bits: int) -> void:
 	var next := notes | bits
@@ -212,6 +236,7 @@ func talk() -> void:
 		return
 	var n: Dictionary = data.npcs[speaker]
 	var met := bool(notes & (1 << (area*3+speaker)))
+	returning = met
 	delivering = area==1 and speaker==1 and bool(notes & 2) and not bool(notes & GIVEN)
 	if delivering:
 		lines = ["瓷扣落进阿青的手心。她认出了扣眼上那半截青线。","「我还以为船再也不会回来。今夜这条桥，要给船留一盏灯。」"]
@@ -313,6 +338,27 @@ func label(text: String,x: float,y: float,size_px: int,col: Color,w := -1) -> vo
 func button(r: Rect2,title: String,active := true,primary := false) -> void:
 	Copper.button(self,font,r,title,active and (primary or r.has_point(get_local_mouse_position())),active)
 
+func expression() -> int:
+	if mode!="talk" or speaker<0:return 0
+	if delivering:return 2 if slide==0 else 1
+	var n:Dictionary=data.npcs[speaker]
+	if area==0 and speaker==1 and notes&GIVEN:return 1
+	return Cast.mood(n.role,slide,lines.size(),returning)
+
+func _draw_exchange() -> void:
+	if mode!="talk" or speaker<0:return
+	var n:Dictionary=data.npcs[speaker]
+	var art:=Cast.portrait(n.role,expression())
+	if not art:return
+	# Portrait lives above dialogue/controls, so it cannot cover a long sentence,
+	# touch back/next buttons, or the player standing at the speaker's feet.
+	var pane:=Rect2(340,37,129,162)
+	draw_rect(pane,Color("#141724",.86))
+	draw_line(pane.position,Vector2(pane.end.x,pane.position.y),Copper.EDGE)
+	draw_line(pane.position,Vector2(pane.position.x,pane.end.y),Color(Copper.EDGE,.78))
+	draw_texture_rect(art,Rect2(342,53,124,144),false)
+	label("村中见闻",348,49,8,Copper.GOLD)
+
 func _draw() -> void:
 	if not visible or data.is_empty(): return
 	var cam := camera_x
@@ -330,46 +376,66 @@ func _draw() -> void:
 		var x:=308.0-roundf(cam*.23)
 		var hull:=Vector2(122,122) if area==0 else Vector2(144,144)
 		draw_texture_rect(landmark,Rect2(Vector2(x,150)-hull*Vector2(.5,1),hull),false,Color(.76,.80,.88,.88))
-	if light_grade==2:Art.air(self,area,cam,clock)
 	var finished:=bool(notes & (1<<(6+area)))
 	if light_grade==2:_update_street_lamps(u,finished)
-	Art.street(self,area,cam,clock,u,finished,ground_y)
+	if street_set.studio:
+		if mode=="show":_refresh_set(cam)
+		street_set.surface_layer(self)
+		if light_grade==2:
+			Art.air(self,area,cam,clock)
+			Art.diorama_cues(self,area,cam,clock,u,finished,ground_y)
+	else:
+		if light_grade==2:Art.air(self,area,cam,clock)
+		Art.street(self,area,cam,clock,u,finished,ground_y)
 	for i in data.npcs.size():
 		var px := float(data.npcs[i].x)
 		if mode=="show":
 			if i==2: px+=roundf(39.0*sin(u*PI))
 			elif i==1: px-=roundf(19.0*sin(u*PI))
-		if light_grade==2:_street_cast(Vector2(px-cam,ground_y(px)),px,22. if area*3+i==2 else 28.)
-		Art.person(self,area*3+i,Vector2(px-cam,ground_y(px)),clock,sin(u*PI) if mode=="show" else 0.0)
+		var role:String=data.npcs[i].role
+		var at:=Vector2(px-cam,ground_y(px))
+		if light_grade>0:_street_cast(at,px,Cast.height(role))
+		var face_dir:=1 if wx>=px else -1
+		var lamp_tone:=Color(.93,.96,1.) if area==0 else Color(.96,1.,.965)
+		if not Cast.sprite(self,role,at,clock,face_dir,mode=="show",lamp_tone):
+			Art.person(self,area*3+i,at,clock,sin(u*PI) if mode=="show" else 0.0)
 	var stall := Vector2(ShopPaint.STALL_X-cam,ground_y(ShopPaint.STALL_X))
-	draw_rect(Rect2(stall-Vector2(14,20),Vector2(28,19)),Copper.COAL)
-	draw_line(stall-Vector2(15,20),stall+Vector2(15,-20),Copper.EDGE,3)
-	for dx in [-10,0,10]:
-		draw_line(stall+Vector2(dx-4,-22),stall+Vector2(dx,-27),Copper.GOLD,3)
-	Copper.plate(self,Rect2(stall-Vector2(25,44),Vector2(50,14)))
-	label("织物流商",stall.x-25,stall.y-33,9,Copper.GOLD,50)
+	var seller:Dictionary=Cast.MERCHANTS[area]
+	if not street_set.studio:
+		draw_rect(Rect2(stall-Vector2(17,18),Vector2(34,17)),Copper.COAL)
+		draw_line(stall-Vector2(18,18),stall+Vector2(18,-18),Copper.EDGE,3)
+	var vendor_at:=stall+Vector2(8,0)
+	if light_grade>0:_street_cast(vendor_at,ShopPaint.STALL_X+4,Cast.height(seller.role))
+	Cast.sprite(self,seller.role,vendor_at,clock,1 if wx>=ShopPaint.STALL_X else -1,false)
+	if mode=="walk":
+		Copper.plate(self,Rect2(stall-Vector2(40,66),Vector2(80,14)),Copper.COAL,Copper.GOLD if at_stall() else Copper.EDGE,3)
+		label(seller.name+" · 流商",stall.x-40,stall.y-55,9,Copper.GOLD if at_stall() else Copper.CREAM,80)
 	for side in [0,1]:
 		var gx := float(data.entry_x if side==0 else data.east_gate.x)
 		var at := Vector2(gx-cam,ground_y(gx))
-		draw_line(at,at-Vector2(0,28),Art.GOLD,2)
-		draw_rect(Rect2(at-Vector2(25,35),Vector2(50,13)),Art.INK)
+		Art.waystone(self,at,area)
 		var dest := str(Book.zone(area).rooms[int(data.room if side==0 else data.east_gate.room)])
 		label(dest,at.x-25,at.y-25,9,Art.GOLD,50)
 	var clip := "run" if mode=="walk" and moving else "idle"
 	var frame := int(gait if clip=="run" else clock*5)%frames.get_frame_count(clip)
 	var hero := frames.get_frame_texture(clip,frame)
-	var foot := Vector2(roundf(wx-cam),roundf(ground_y(wx)))
-	if light_grade==2:_street_cast(foot,wx,39.)
+	var view_x:=wx
+	if mode=="talk" and speaker>=0:
+		var actor_x:float=data.npcs[speaker].x
+		if absf(view_x-actor_x)<23.:view_x=actor_x+(-23. if view_x<=actor_x else 23.)
+	var foot := Vector2(roundf(view_x-cam),roundf(ground_y(view_x)))
+	if light_grade>0:_street_cast(foot,view_x,44.)
 	draw_set_transform(foot,0,Vector2(face,1))
 	draw_texture_rect(hero,Rect2(-40,-80,80,80),false)
 	draw_set_transform(Vector2.ZERO)
 	if mode=="walk":
 		for i in data.npcs.size():
 			var px := float(data.npcs[i].x)
-			var y := ground_y(px)-41
+			var y:float = ground_y(px)-Cast.height(data.npcs[i].role)-17.
 			var highlighted: bool = i==near_actor()
 			Copper.plate(self,Rect2(px-cam-31,y-11,62,14),Copper.COAL,Copper.GOLD if highlighted else Copper.EDGE,3)
 			label(data.npcs[i].name,px-cam-31,y,9,Copper.GOLD if highlighted else Copper.CREAM,62)
+	_draw_exchange()
 	draw_rect(Rect2(0,0,480,32),Copper.COAL)
 	draw_line(Vector2(0,31),Vector2(480,31),Copper.EDGE)
 	label(data.name,12,21,15,Copper.CREAM)
@@ -385,7 +451,7 @@ func _draw() -> void:
 		var text := "左右沿街走，到村民身旁交谈。"
 		if notes & (1<<(6+area)): text = data.after
 		if other: text = "沿村路前往另一处路牌。" if passage_open else "先在此章取得双结或试炼绣片。回程不受影响。"
-		if at_stall(): text = "织物流商 · 可用探索获得的铜铢换取道具。"
+		if at_stall(): text = seller.name+" · 用探索获得的铜铢挑一枚护符。"
 		label(text,17,218,11,Copper.CREAM)
 		button(LEFT,"左"); button(RIGHT,"右")
 		var confirm := Pad.glyph(0) if Pad.pad else "E"
@@ -398,6 +464,6 @@ func _draw() -> void:
 		NotebookMark.diamond(self,Vector2(19,213),3,Copper.GOLD)
 		label(heading,28,217,11,Copper.GOLD)
 		Copper.label(self,font,"%02d / %02d"%[slide+1,total],368,217,9,Copper.DIM,92,true)
-		label(body,19,231,11,Copper.CREAM)
+		draw_multiline_string(font,Vector2(19,229),body,HORIZONTAL_ALIGNMENT_LEFT,441,11,2,Copper.CREAM)
 		button(SKIP,("跳过演出" if mode=="show" else "收起")+(" "+Pad.glyph(1) if Pad.pad else ""))
 		button(ACT,("下一幕  " if mode=="show" else "继续  ")+(Pad.glyph(0) if Pad.pad else "" if Pad.touch else "Enter"),true,true)

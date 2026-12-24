@@ -6,6 +6,7 @@ const VISIT := Rect2(343,57,130,22)
 var village := Village.new()
 const RelicUI := preload("res://src/ui/relic_panel.gd")
 var relic_note := ""
+var shop_verdict := ""
 const Book := preload("res://src/campaign/book.gd")
 const Cinematic := preload("res://src/campaign/cutscene.gd")
 const Notebook := preload("res://src/ui/journal_style.gd")
@@ -64,6 +65,7 @@ func _ready() -> void:
 		village.armed = ""
 		village.hide()
 		relic_note = ""
+		shop_verdict = ""
 		open("relic_shop"))
 	village.crossed.connect(func(z: int,r: int):
 		close()
@@ -310,6 +312,7 @@ func _select(action: String) -> void:
 		elif page=="relic_shop" and action.begins_with("buy:"):
 			verdict = game.relics.buy(village.area,id,game.wins)
 		else: return
+		if page=="relic_shop":shop_verdict = verdict
 		relic_note = RelicUI.RESULT.get(verdict,"")
 		if verdict in ["equipped","removed","bought"]:
 			game.sync_relics()

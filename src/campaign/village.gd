@@ -17,6 +17,11 @@ const GIVEN := 1 << 8
 static var entries: Array = []
 signal crossed(zone_id: int, room_id: int)
 signal departed
+signal shop_requested
+const ShopPaint := preload("res://src/ui/relic_panel.gd")
+
+func at_stall() -> bool:
+	return absf(wx-ShopPaint.STALL_X)<=float(data.talk_radius)
 signal recorded(mask: int)
 
 var data: Dictionary
@@ -191,6 +196,9 @@ func _note(bits: int) -> void:
 
 func talk() -> void:
 	if mode!="walk": return
+	if at_stall():
+		shop_requested.emit()
+		return
 	speaker = near_actor()
 	if speaker<0:
 		var gate := gate_side()
@@ -333,6 +341,13 @@ func _draw() -> void:
 			elif i==1: px-=roundf(19.0*sin(u*PI))
 		if light_grade==2:_street_cast(Vector2(px-cam,ground_y(px)),px,22. if area*3+i==2 else 28.)
 		Art.person(self,area*3+i,Vector2(px-cam,ground_y(px)),clock,sin(u*PI) if mode=="show" else 0.0)
+	var stall := Vector2(ShopPaint.STALL_X-cam,ground_y(ShopPaint.STALL_X))
+	draw_rect(Rect2(stall-Vector2(14,20),Vector2(28,19)),Copper.COAL)
+	draw_line(stall-Vector2(15,20),stall+Vector2(15,-20),Copper.EDGE,3)
+	for dx in [-10,0,10]:
+		draw_line(stall+Vector2(dx-4,-22),stall+Vector2(dx,-27),Copper.GOLD,3)
+	Copper.plate(self,Rect2(stall-Vector2(25,44),Vector2(50,14)))
+	label("织物流商",stall.x-25,stall.y-33,9,Copper.GOLD,50)
 	for side in [0,1]:
 		var gx := float(data.entry_x if side==0 else data.east_gate.x)
 		var at := Vector2(gx-cam,ground_y(gx))
@@ -370,10 +385,11 @@ func _draw() -> void:
 		var text := "左右沿街走，到村民身旁交谈。"
 		if notes & (1<<(6+area)): text = data.after
 		if other: text = "沿村路前往另一处路牌。" if passage_open else "先在此章取得双结或试炼绣片。回程不受影响。"
+		if at_stall(): text = "织物流商 · 可用探索获得的铜铢换取道具。"
 		label(text,17,218,11,Copper.CREAM)
 		button(LEFT,"左"); button(RIGHT,"右")
 		var confirm := Pad.glyph(0) if Pad.pad else "E"
-		button(ACT,("交谈  "+confirm) if i>=0 else (("穿村  "+confirm) if other and passage_open else "未解开" if other else "归途  "+confirm) if gate else "走近村民",i>=0 or gate)
+		button(ACT,("逛商店  "+confirm) if at_stall() else ("交谈  "+confirm) if i>=0 else (("穿村  "+confirm) if other and passage_open else "未解开" if other else "归途  "+confirm) if gate else "走近村民 / 摊位",i>=0 or gate or at_stall())
 		label("%d / 3  村中见闻"%Book.count((notes>>(area*3)) & 7),130,254,10,Copper.GOLD)
 	else:
 		var heading: String = data.event if mode=="show" else data.npcs[speaker].name

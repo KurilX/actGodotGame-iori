@@ -4,6 +4,8 @@ const Pad := preload("res://src/ui/controller_input.gd")
 const Village := preload("res://src/campaign/village.gd")
 const VISIT := Rect2(343,57,130,22)
 var village := Village.new()
+const RelicUI := preload("res://src/ui/relic_panel.gd")
+var relic_note := ""
 const Book := preload("res://src/campaign/book.gd")
 const Cinematic := preload("res://src/campaign/cutscene.gd")
 const Notebook := preload("res://src/ui/journal_style.gd")
@@ -56,6 +58,13 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(village)
 	village.departed.connect(close)
+	village.shop_requested.connect(func():
+		if page!="village" or village.mode!="walk": return
+		village.held.clear()
+		village.armed = ""
+		village.hide()
+		relic_note = ""
+		open("relic_shop"))
 	village.crossed.connect(func(z: int,r: int):
 		close()
 		game._go(z,r,3))
@@ -205,7 +214,14 @@ func _input(e: InputEvent) -> void:
 		elif k in [KEY_ENTER,KEY_RIGHT]: _next_shot()
 		return
 	if page=="":
-		if Village.at_sign(stage) and ((click and VISIT.has_point(local_pos)) or k in [KEY_E,KEY_UP]):
+		var touch: bool = game._touch.is_touch_mode()
+		if not stage.pending and (k==KEY_Q or (click and RelicUI.wheel_hit(touch,local_pos))):
+			relic_note = ""
+			open("relics")
+			get_viewport().set_input_as_handled()
+		elif not stage.pending and (k==KEY_E or (click and RelicUI.OPEN_BOX.has_point(local_pos))) and game.try_relic_chest():
+			get_viewport().set_input_as_handled()
+		elif Village.at_sign(stage) and ((click and VISIT.has_point(local_pos)) or k in [KEY_E,KEY_UP]):
 			visit(stage.zone,true)
 			get_viewport().set_input_as_handled()
 		elif k in [KEY_F1,KEY_TAB]:
@@ -227,12 +243,17 @@ func _input(e: InputEvent) -> void:
 				if _tab(i).has_point(local_pos):
 					_select("region"+str(i))
 					return
-		for item in keys:
+		for i in keys.size():
+			var item: Array = keys[i]
 			if item[0].has_point(local_pos):
+				if page in ["relics","relic_shop"]: cursor = i
 				_select(item[1])
 				return
 		return
 	if k in [KEY_ESCAPE,KEY_M,KEY_TAB,KEY_F1]:
+		if page=="relic_shop":
+			_select("relic_back")
+			return
 		if page in ["route","world","field","pause","manual"] and stage.pending: open("failed")
 		elif page=="failed": _select("again")
 		elif page=="ending": _select("menu")
@@ -281,6 +302,29 @@ func _finish_reel() -> void:
 	queue_redraw()
 
 func _select(action: String) -> void:
+	if action.begins_with("wear:") or action.begins_with("buy:"):
+		var id := action.get_slice(":",1)
+		var verdict: String
+		if page=="relics" and action.begins_with("wear:"):
+			verdict = game.relics.toggle(id)
+		elif page=="relic_shop" and action.begins_with("buy:"):
+			verdict = game.relics.buy(village.area,id,game.wins)
+		else: return
+		relic_note = RelicUI.RESULT.get(verdict,"")
+		if verdict in ["equipped","removed","bought"]:
+			game.sync_relics()
+			game._write_save()
+		_sync_choices()
+		queue_redraw()
+		return
+	if action=="relic_back":
+		if page=="relic_shop":
+			open("village")
+			village.lock = 0.16
+			village.show()
+			game.audio.set_story_playback(true)
+		else: close()
+		return
 	if action=="resume" and stage.pending: action = "again"
 	if action.begins_with("chapter"):
 		open("route")
@@ -300,6 +344,9 @@ func _select(action: String) -> void:
 		"visit":
 			if page=="route": visit(region)
 		"field": open("field")
+		"relics":
+			relic_note = ""
+			open("relics")
 		"manual": open("manual")
 		"route": open("route")
 		"world": open("world")
@@ -348,6 +395,7 @@ func _sync_choices() -> void:
 	_rows.clear()
 	if playing: return
 	match page:
+		"relics","relic_shop": RelicUI.rows(self)
 		"route":
 			var unlocked: bool = region==0 or bool(game.wins & (1<<(region-1)))
 			var done: bool = bool(game.wins & (1<<region))
@@ -381,7 +429,8 @@ func _sync_choices() -> void:
 		"pause":
 			_row(Rect2(137,80,206,24),"继续游戏","resume")
 			_row(Rect2(137,111,206,24),"房间地图","field")
-			_row(Rect2(137,142,206,24),"操作手册","manual")
+			_row(Rect2(137,142,100,24),"操作手册","manual")
+			_row(Rect2(243,142,100,24),"四槽誓环","relics",not stage.pending)
 			_row(Rect2(137,173,206,24),"章节地图 / 设置","route")
 			_row(Rect2(137,204,206,24),"返回主菜单","menu")
 
@@ -406,6 +455,7 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(0,0,480,270),Color(INK,0.76))
 		match page:
+			"relics","relic_shop": RelicUI.draw_sheet(self)
 			"field": _field()
 			"route": _route()
 			"world": _world_map()
@@ -424,6 +474,7 @@ func drop_controls() -> String:
 	return "按住 S 或 ↓ + 空格"
 
 func _hud() -> void:
+	RelicUI.draw_hud(self)
 	var p: Node = stage.player
 	var z: Dictionary = stage.region
 	var b: Node = stage.boss if is_instance_valid(stage.boss) else null

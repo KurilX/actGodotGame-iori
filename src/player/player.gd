@@ -769,6 +769,21 @@ func from_save_dict(d: Dictionary) -> void:
 	_hearts = clampi(int(d.get("hearts", MAX_HEARTS)), 1, max_life)
 	_invuln = 0.0
 	_hurt_timer = 0.0
+	_forget_form()
+	current_form={}
+	_strike={}
+	move_name=""
+	_airhop_clock=0.0
+	_jump_spent=false
+	_combo_buffer=false
+	_heavy_buffer=false
+	_followup=""
+	_jump_buffer=0.0
+	if _chain!=null: _chain.clear()
+	if is_instance_valid(_hitbox):
+		_hitbox.can_strike=false
+		_hitbox.can_parry=false
+		_hitbox.set_active(false)
 	state = State.IDLE
 	velocity = Vector2.ZERO
 	# 位置由调用方设置（它可能还要处理相机跟随）
@@ -1149,6 +1164,13 @@ func take_damage(amount: int, from_x: float) -> void:
 	_dash_queue = 0
 	_followup = ""
 	_chain.clear()
+	_forget_form()
+	current_form={}
+	_strike={}
+	move_name=""
+	_airhop_clock=0.0
+	_hitbox.can_strike=false
+	_hitbox.can_parry=false
 	_hearts -= amount
 	_invuln = INVULN_TIME
 	damaged.emit(amount)

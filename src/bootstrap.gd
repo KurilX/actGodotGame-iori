@@ -54,6 +54,29 @@ var shortcuts := 0
 var gold_paths := 0
 var knot_paths := 0
 var village_notes := 0
+var relics := preload("res://src/campaign/relic_book.gd").new()
+var relic_chest: Node2D
+
+func sync_relics() -> void:
+	if not is_instance_valid(_player): return
+	var active: Dictionary = relics.effects()
+	_player.set_meta("iori_relic_effects",active)
+	_player.max_life = 5 + int(Book.count(trials)/4) + int(active.extra_heart)
+	_player.heal(0) # Clamp on removal; adding a slot never restores lost hearts.
+
+func try_relic_chest() -> bool:
+	if not campaign or switching or not is_instance_valid(relic_chest) or _room.pending: return false
+	if not relic_chest.can_open(_player): return false
+	var grant := relics.open_chest(_room.zone,_room.room)
+	if grant.is_empty(): return false
+	relic_chest.opened = true
+	relic_chest.queue_redraw()
+	_player.heal(int(grant.heal))
+	var label := "针匣 · 铜铢 +%d"%int(grant.coins)
+	if grant.item!="": label += " · "+str(relics.ITEMS[grant.item].name)+"（打开誓环装配）"
+	journal.say(label,3.0)
+	_write_save()
+	return true
 var visited := 0
 var shake_on := true
 var chapter_light_grade := CampaignStage.RoomLight.ATMOSPHERE # Session only; no save change.
@@ -289,6 +312,7 @@ func _write_save() -> void:
 	d["phase"] = 1
 	if campaign:
 		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited,"village_notes":village_notes,"shortcuts":shortcuts,"gold_paths":gold_paths,"knot_paths":knot_paths,"atlas_entry":_room.entry}
+		d["thread"]["relics"] = relics.export_state()
 		d["boss_defeated"] = bool(wins & 1)
 	save.write_snapshot(d)
 
@@ -321,6 +345,7 @@ func _on_start_new() -> void:
 	gold_paths = 0
 	knot_paths = 0
 	village_notes = 0
+	relics.load_state({})
 	skill_tree.from_save_array([])
 	_campaign_room(0,0)
 
@@ -336,6 +361,7 @@ func _on_continue() -> void:
 	gold_paths = int(route.get("gold_paths",wins)) & 4095
 	knot_paths = int(route.get("knot_paths",wins)) & 4095
 	village_notes = int(route.get("village_notes",0)) & 511
+	relics.load_state(route.get("relics",{}))
 	skill_tree.from_save_array(d.get("skills",[]))
 	_campaign_room(clampi(int(route.get("zone",1 if wins else 0)),0,11),clampi(int(route.get("room",0)),0,3),clampi(int(route.get("atlas_entry",0)),0,31))
 
@@ -385,8 +411,15 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	add_child(_room)
 	_room.eye.allow_shake = shake_on
 	_player = _room.player
+	relic_chest = null
+	var chest_id := relics.chest_key(index,map)
+	if chest_id!="":
+		relic_chest = preload("res://src/campaign/relic_chest.gd").new()
+		relic_chest.opened = chest_id in relics.opened
+		_room.add_child(relic_chest)
+		relic_chest.place(_room)
 	_player.patterns = wins
-	_player.max_life = 5+int(Book.count(trials)/4)
+	sync_relics()
 	_player.heal(99)
 	_player.mend_enabled = skill_tree.is_unlocked("mend_veil")
 	skill_tree.bind_chain(_player.get_chain())
@@ -436,7 +469,7 @@ func _ribbon() -> void:
 	trials |= 1<<_room.zone
 	_room.world_trials = trials
 	_player.patterns = wins
-	_player.max_life = 5+int(Book.count(trials)/4)
+	sync_relics()
 	_player.heal(99)
 	_player.play_gain_anim()
 	_write_save()

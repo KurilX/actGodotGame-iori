@@ -197,7 +197,58 @@ const SLASH_FX := [
 
 var _current_anim := ""
 signal technique(label: String)
+const NeedleForms := preload("res://src/player/needle_routes.gd")
+const NeedleFrames := preload("res://src/player/needle_frames.gd")
+var current_form: Dictionary = {}
+var _form_word := ""
+var _form_lane := ""
+var _form_air_link := false
+var _jump_spent := false
+var _airhop_clock := 0.0
+var _form_origin_scale := Vector2.ONE
 var move_name := ""
+
+func _relics() -> Dictionary:
+	var data: Variant = get_meta("iori_relic_effects",{})
+	return data if data is Dictionary else {}
+
+func _relic_scalar(key: String, low: float, high: float) -> float:
+	var value: Variant = _relics().get(key,1.0)
+	if not (value is float or value is int) or not is_finite(float(value)): return 1.0
+	return clampf(float(value),low,high)
+
+func _forget_form() -> void:
+	_form_word = ""
+	_form_lane = ""
+	_form_air_link = false
+
+func _choose_form(previous: String) -> bool:
+	var air := not is_on_floor()
+	var lane := "air" if air else "ground"
+	var k := "H" if is_heavy_attack else "L"
+	var fresh_chain := _chain_time-_last_end>COMBO_INPUT_WINDOW
+	if fresh_chain or lane!=_form_lane: _forget_form()
+	var candidate := _form_word+k
+	# Ground: hold down for the opener only. Air: down opens directly, or
+	# naturally branch from the original neutral aerial light into L/H.
+	if _form_word.is_empty():
+		if not _down_for_drop():
+			if air and _form_air_link and previous=="浮绣" and not fresh_chain: candidate = "L"+k
+			else: return false
+	var row := NeedleForms.find_move(lane,candidate,patterns)
+	if air and candidate=="LH" and _down_for_drop() and _relics().get("air_echo",false)==true:
+		row=NeedleForms.find_move("relic","LH",patterns)
+	if row.is_empty():
+		_forget_form()
+		return false
+	_form_word = candidate
+	_form_lane = lane
+	current_form = row
+	move_name = str(row.name)
+	_strike = NeedleForms.segment(row)
+	technique.emit(move_name)
+	return true
+
 var _strike := {}
 var _riposte := 0.0
 var _dash_cut := 0.0
@@ -294,6 +345,8 @@ func _ready() -> void:
 					 HEAVY_INPUT_WINDOW)
 	_chain_time = 0.0
 
+	_form_origin_scale = _anim.scale
+	_anim.sprite_frames = NeedleFrames.attach(_anim.sprite_frames)
 	_play_anim("idle")
 
 
@@ -342,6 +395,9 @@ func _physics_process(delta: float) -> void:
 	_apply_gravity(delta)
 	move_and_slide()
 	if is_on_floor():
+		_jump_spent = false
+		_airhop_clock = 0
+		if _form_lane=="air": _forget_form()
 		_air_hits = 0
 		if _plunging and learned(5): pulse.emit(position,66.0,3)
 		_plunging = false
@@ -364,7 +420,7 @@ func _handle_horizontal(delta: float) -> void:
 			accel *= TURN_BOOST
 		if habitat==3 and is_on_floor(): accel *= 0.65
 		var terrain_speed := 0.85 if habitat==5 and is_on_floor() else 1.0
-		velocity.x = move_toward(velocity.x,dir*RUN_SPEED*terrain_speed,accel*delta)
+		velocity.x = move_toward(velocity.x,dir*RUN_SPEED*terrain_speed*_relic_scalar("move_scale",0.5,1.7),accel*delta)
 	else:
 		var decel := DECEL_GROUND if is_on_floor() else DECEL_AIR
 		if habitat==3 and is_on_floor(): decel *= 0.29
@@ -379,6 +435,7 @@ func _drop_from_gallery() -> void:
 	_jump_buffer = 0
 	_drop_chord = false
 	_coyote = 0
+	_jump_spent = true # Intentional drop is not a new jump or an implicit bounce.
 	velocity.y = maxf(velocity.y,78)
 	_jump_cut_done = true
 
@@ -393,12 +450,16 @@ func _handle_jump(delta: float) -> void:
 	if _jump_buffer > 0 and _drop_chord and _down_for_drop() and not is_on_floor() and velocity.y > 0:
 		if drop_support.approaching(self,minf(12.0,velocity.y * _jump_buffer)): return
 	var can_jump := is_on_floor() or _coyote > 0.0
-	if _jump_buffer>0 and not can_jump and learned(2) and _air_stitch:
-		_air_stitch = false
-		stitch_step.emit(position+Vector2(0,3))
+	if _jump_buffer>0 and not can_jump and not _jump_spent and not _drop_chord:
+		_jump_spent = true
+		_airhop_clock = 0.23
+		if learned(2) and _air_stitch:
+			_air_stitch = false
+			stitch_step.emit(position+Vector2(0,3))
+		technique.emit("踏空")
 		can_jump = true
 	if _jump_buffer > 0.0 and can_jump:
-		velocity.y = JUMP_VELOCITY
+		velocity.y = JUMP_VELOCITY * (0.90 if _airhop_clock>0 else 1.0)
 		_jump_buffer = 0.0
 		_coyote = 0.0
 		_jump_cut_done = false
@@ -416,6 +477,7 @@ func _handle_jump(delta: float) -> void:
 
 func _apply_gravity(delta: float) -> void:
 	var mul := GRAVITY_RISE_MUL if velocity.y < 0.0 else GRAVITY_FALL_MUL
+	if state==State.ATTACK and _form_lane=="air" and not current_form.is_empty(): mul *= 0.46
 	if habitat==4: mul *= 0.68
 	if habitat==7 and velocity.y>0: mul *= 0.74
 	velocity.y = minf(velocity.y + GRAVITY * mul * delta, MAX_FALL)
@@ -454,7 +516,16 @@ func _update_attack(delta: float) -> void:
 		velocity.x = facing * float(seg.lunge)*5.0
 		var audio := get_tree().root.find_child("AudioMgr",true,false)
 		if audio: audio.play_sfx("swing_heavy" if is_heavy_attack else "swing_light")
-		if move_name == "挑月":
+		if not current_form.is_empty():
+			var profile := NeedleForms.profile(current_form)
+			if _form_lane=="air":
+				# A bounded air chain, never an infinite hover for repeating its opener.
+				if _air_hits<5 or float(profile.vy)>0:
+					velocity.y=float(profile.vy) if profile.vy!=0 else minf(velocity.y,10.0)
+				_air_hits+=1
+			elif float(profile.vy)<0 and NeedleForms.find_move("ground",_form_word+"L",patterns).is_empty() and NeedleForms.find_move("ground",_form_word+"H",patterns).is_empty():
+				velocity.y=float(profile.vy)
+		elif move_name == "挑月":
 			velocity.y = -280
 		elif move_name == "落针":
 			velocity.y = 385
@@ -480,7 +551,10 @@ func _update_attack(delta: float) -> void:
 	var follow := mixed or ((held or _heavy_buffer or _combo_buffer) and not last)
 	var cancel := 0.66 if is_heavy_attack else 0.56
 	if is_heavy_attack and not mixed: cancel = 0.84
-	var jump_cancel := _jump_buffer>0 and is_on_floor() and _hit_this_swing and progress>=0.48
+	if not current_form.is_empty():
+		cancel = float(seg.cancel)
+		follow = _combo_buffer or _heavy_buffer # deliberate branch, not an alias selected by holding
+	var jump_cancel := _jump_buffer>0 and progress>=0.48 and ((is_on_floor() and _hit_this_swing) or (not is_on_floor() and not _jump_spent and not _drop_chord))
 	if progress<1 and not jump_cancel and not (follow and progress>=cancel):
 		return
 	_last_end = _chain_time
@@ -494,6 +568,9 @@ func _update_attack(delta: float) -> void:
 	is_heavy_attack = false
 	if jump_cancel:
 		_handle_jump(delta)
+	elif not current_form.is_empty():
+		if _heavy_buffer: start_heavy_attack()
+		elif _combo_buffer: start_attack()
 	elif was_heavy and not mixed:
 		_try_next_heavy()
 	elif _heavy_buffer:
@@ -530,8 +607,12 @@ func _try_next_heavy() -> bool:
 	return true
 
 func _choose_technique() -> void:
+	var previous := move_name
+	current_form = {}
 	_strike = {}
 	move_name = ""
+	if _riposte<=0 and _dash_cut<=0 and _choose_form(previous): return
+	_forget_form()
 	# 按优先级处理，较长的配方不会被短后缀抢走。
 	if _riposte>0:
 		move_name = "返照"
@@ -555,6 +636,8 @@ func _choose_technique() -> void:
 		move_name = "飞梭"
 	elif not is_on_floor():
 		move_name = "浮绣"
+		_form_lane = "air"
+		_form_air_link = true
 	else:
 		return
 	# 时长、出手、收刀、伤害、前移、判定框。
@@ -631,6 +714,10 @@ func _fire_slash_fx() -> void:
 			color = Color("#FF7A9C")
 		duration = 0.16
 
+	if not current_form.is_empty():
+		var pf:=NeedleForms.profile(current_form)
+		var ext:Vector4=_strike.box
+		fx=Vector4(float(pf.arc[0]),float(pf.arc[1]),maxf(ext.x*0.68,18.0),3.4 if is_heavy_attack else 2.3)
 	# 弧心：角色身前、躯干中部高度。
 	var origin := global_position + Vector2(4.0 * facing, -22.0)
 	slash_requested.emit(origin, fx.x, fx.y, fx.z, color, fx.w, duration, facing, is_heavy_attack)
@@ -682,6 +769,21 @@ func from_save_dict(d: Dictionary) -> void:
 	_hearts = clampi(int(d.get("hearts", MAX_HEARTS)), 1, max_life)
 	_invuln = 0.0
 	_hurt_timer = 0.0
+	_forget_form()
+	current_form={}
+	_strike={}
+	move_name=""
+	_airhop_clock=0.0
+	_jump_spent=false
+	_combo_buffer=false
+	_heavy_buffer=false
+	_followup=""
+	_jump_buffer=0.0
+	if _chain!=null: _chain.clear()
+	if is_instance_valid(_hitbox):
+		_hitbox.can_strike=false
+		_hitbox.can_parry=false
+		_hitbox.set_active(false)
 	state = State.IDLE
 	velocity = Vector2.ZERO
 	# 位置由调用方设置（它可能还要处理相机跟随）
@@ -744,7 +846,12 @@ func _on_hit_landed(target: Node, damage: int, _from_x: float) -> void:
 	if move_name=="补幕" and _weave_cd<=0 and target.is_in_group("enemy"):
 		heal(1)
 		_weave_cd = 5 if learned(8) else 8
-	if target.has_method("displace"): target.displace(move_name,global_position.x)
+	if target.has_method("displace"):
+		var impulse:=move_name
+		if not current_form.is_empty():
+			if current_form.profile in ["hook","pull","reel"]: impulse="引线"
+			if current_form.profile in ["rise","vault","airrise"]: impulse="挑月"
+		target.displace(impulse,global_position.x)
 
 	if target.has_method("take_hit"):
 		target.take_hit(damage, global_position.x)
@@ -760,7 +867,11 @@ func _emit_hit_feedback() -> void:
 	轻攻击给短顿帧、轻震屏；重攻击用段参数里配的 hitstop/shake，
 	数值明显更大 —— 这是「重」最重要的手感来源，比伤害数字有用得多。
 	"""
-	if is_heavy_attack:
+	if not current_form.is_empty():
+		_hitstop=maxf(_hitstop,float(_strike.hitstop))
+		hitstop_requested.emit(float(_strike.hitstop))
+		shake_requested.emit(float(_strike.shake),0.12)
+	elif is_heavy_attack:
 		var seg: Dictionary = HEAVY_COMBO[_heavy_index]
 		var stop: float = float(seg.get("hitstop", 0.08))
 		var shake: float = float(seg.get("shake", 2.5))
@@ -800,7 +911,8 @@ func _start_dash() -> void:
 	_chain.clear()
 	state = State.DASH
 	_dash_timer = DASH_DURATION
-	_dash_cd = DASH_COOLDOWN + DASH_DURATION
+	_dash_cd = DASH_COOLDOWN * _relic_scalar("dash_cooldown_scale",0.45,1.65) + DASH_DURATION
+	_forget_form()
 	_dash_invuln = DASH_INVULN
 	if learned(7) and _air_wind and not is_on_floor():
 		_air_stitch = true
@@ -850,6 +962,7 @@ func is_dash_invulnerable() -> bool:
 func _tick_timers(delta: float) -> void:
 	# 链的单调时钟：用于按时间戳清理超窗元素
 	_chain_time += delta
+	_airhop_clock=maxf(_airhop_clock-delta,0.0)
 	# 获得道具动画：独立推进，优先级高于常规动画
 	if _gain_anim_timer > 0.0:
 		_gain_anim_timer = maxf(_gain_anim_timer - delta, 0.0)
@@ -917,6 +1030,9 @@ func _sync_animation() -> void:
 	# 获得道具动画期间不覆盖它的帧
 	if _gain_anim_timer > 0.0:
 		return
+	if _airhop_clock>0 and state in [State.JUMP,State.FALL]:
+		_sample_pose("form_hop",1.0-_airhop_clock/0.23)
+		return
 	match state:
 		State.RUN:
 			_play_anim("run")
@@ -935,6 +1051,10 @@ func _sync_animation() -> void:
 
 
 func _play_attack_anim() -> void:
+	if not current_form.is_empty():
+		_sample_pose("form_"+str(current_form.id),0)
+		return
+	_anim.scale=_form_origin_scale
 	var anim_name: String
 	if is_heavy_attack:
 		anim_name = "heavy%d" % (_heavy_index + 1)
@@ -948,6 +1068,13 @@ func _play_attack_anim() -> void:
 
 
 func _animate_attack(progress: float) -> void:
+	if not current_form.is_empty():
+		var on:float=float(_strike.hit_on)/float(_strike.dur)
+		var off:float=float(_strike.hit_off)/float(_strike.dur)
+		var cel:=0 if progress<on*0.40 else 1 if progress<on else 2 if progress<(on+off)*0.5 else 3 if progress<off else 4 if progress<0.86 else 5
+		_anim.pause()
+		_anim.frame=cel
+		return
 	if is_heavy_attack:
 		_animate_heavy(progress)
 		return
@@ -1007,6 +1134,7 @@ func _sample_pose(clip: String, progress: float) -> void:
 
 
 func _play_anim(name: String) -> void:
+	_anim.scale=_form_origin_scale * (3.0 if name.begins_with("form_") else 1.0)
 	if _current_anim == name and _anim.animation == name:
 		return
 	_current_anim = name
@@ -1036,6 +1164,13 @@ func take_damage(amount: int, from_x: float) -> void:
 	_dash_queue = 0
 	_followup = ""
 	_chain.clear()
+	_forget_form()
+	current_form={}
+	_strike={}
+	move_name=""
+	_airhop_clock=0.0
+	_hitbox.can_strike=false
+	_hitbox.can_parry=false
 	_hearts -= amount
 	_invuln = INVULN_TIME
 	damaged.emit(amount)

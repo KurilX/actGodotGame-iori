@@ -1,0 +1,1609 @@
+[
+  {
+    "role": "bridge_surveyor",
+    "original_size": [
+      1254,
+      1254
+    ],
+    "source_sha256": "c47409f5e27a6ac3363c6df2185a83cb583369d83e2adca1235ed4f5e3d91f81",
+    "atlas_sha256": "362340a47868a73421ba029b02a9c1a17e039da9a93c15ff43e8c77f4418846e",
+    "atlas_size": [
+      400,
+      100
+    ],
+    "poses": [],
+    "idle": [
+      {
+        "source_bounds": [
+          205,
+          164,
+          419,
+          573
+        ],
+        "dest_bounds": [
+          33,
+          35,
+          66,
+          99
+        ],
+        "boot_center": 49.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "f04b4ab4ca384ca95dbe9a4f0deb920d6b535cacfd5c55ac41c26ae9a90f5b27"
+      },
+      {
+        "source_bounds": [
+          206,
+          162,
+          424,
+          573
+        ],
+        "dest_bounds": [
+          33,
+          35,
+          67,
+          99
+        ],
+        "boot_center": 49.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "c13562a6cc0f8b5fff88686c9888328cd28fe37d2a4206a88c73d8955e816e6a"
+      },
+      {
+        "source_bounds": [
+          205,
+          165,
+          420,
+          573
+        ],
+        "dest_bounds": [
+          33,
+          36,
+          66,
+          99
+        ],
+        "boot_center": 49.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "9a86b6a577bc0b9ec29770ed5edda0f19b084bcf4bcd1e438030ebf7579a9369"
+      },
+      {
+        "source_bounds": [
+          206,
+          165,
+          421,
+          573
+        ],
+        "dest_bounds": [
+          33,
+          36,
+          66,
+          99
+        ],
+        "boot_center": 49.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "b9015c2e5997fe321714664943ebdfea30cb7adbb59d6296a64b5e513846cc22"
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.1547049441786284,
+      "anchor": [
+        316,
+        573
+      ],
+      "sole": 99
+    },
+    "portrait_transform": null,
+    "bytes": 21127
+  },
+  {
+    "role": "bronze",
+    "original_size": [
+      1774,
+      887
+    ],
+    "source_sha256": "82a7d66c4869a274bc66ef05142d431d3dac197e85d73da39197342ba44b97ee",
+    "atlas_sha256": "adba6e838423b7c784937e300d08cebc3cd7c920dd5da1611432c031eb775752",
+    "atlas_size": [
+      720,
+      534
+    ],
+    "poses": [
+      {
+        "source_bounds": [
+          349,
+          16,
+          532,
+          525
+        ],
+        "dest_bounds": [
+          48,
+          20,
+          189,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "a0889632825dd20b02d48da98f5d994370a4f7c15a8f6d8f544af948a20559b4"
+      },
+      {
+        "source_bounds": [
+          302,
+          16,
+          538,
+          525
+        ],
+        "dest_bounds": [
+          12,
+          20,
+          194,
+          413
+        ],
+        "boot_center": 124,
+        "source_registration_offset": 0,
+        "alpha_sha": "a64e8635a0397c47ab53aa2f9b01a5142c2d93c3506d16a98e83fab819e79567"
+      },
+      {
+        "source_bounds": [
+          352,
+          16,
+          523,
+          527
+        ],
+        "dest_bounds": [
+          50,
+          18,
+          182,
+          413
+        ],
+        "boot_center": 119.5,
+        "source_registration_offset": -2,
+        "alpha_sha": "67fd028fa5b8d143093843aae3eec497532dc5912d57d04038b36a902b5a4858"
+      }
+    ],
+    "idle": [
+      {
+        "source_bounds": [
+          358,
+          25,
+          526,
+          310
+        ],
+        "dest_bounds": [
+          31,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "adf67b88156488eeb1be22dea63e26303d8add3c9691c60372c4db7e4dafb8c2"
+      },
+      {
+        "source_bounds": [
+          358,
+          25,
+          526,
+          310
+        ],
+        "dest_bounds": [
+          31,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "d83e8aec847560b0598f7345abccabb91658f30aaa5f934d491d5b045949d86b"
+      },
+      {
+        "source_bounds": [
+          358,
+          25,
+          525,
+          310
+        ],
+        "dest_bounds": [
+          31,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 49.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "1c12b7831929771a648d3a33d5e59e2bd8fc9b82ed666ada70e940d81dffeef1"
+      },
+      {
+        "source_bounds": [
+          358,
+          25,
+          526,
+          310
+        ],
+        "dest_bounds": [
+          31,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "3e0964c0ffcebc8c6fd9460dbb7a30476ecfc3504c936d19fbfb1d3f78b4658f"
+      }
+    ],
+    "source_grids": [
+      {
+        "row": 1,
+        "canvas_edges": [
+          0,
+          443,
+          887,
+          1330,
+          1774
+        ],
+        "row_split": 555,
+        "foot_center": [
+          228,
+          671,
+          1114.5,
+          1558
+        ],
+        "pitch": 443.35
+      },
+      {
+        "row": 0,
+        "canvas_edges": [
+          0,
+          443,
+          887,
+          1330
+        ],
+        "row_split": 555,
+        "foot_center": [
+          258.5,
+          691,
+          1112
+        ],
+        "pitch": 426.75
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.22456140350877193,
+      "anchor": [
+        444,
+        310
+      ],
+      "sole": 99
+    },
+    "portrait_transform": {
+      "scale": 0.7721021611001965,
+      "anchor": [
+        442.5,
+        525
+      ],
+      "sole": 413
+    },
+    "bytes": 266663
+  },
+  {
+    "role": "child",
+    "original_size": [
+      1536,
+      1024
+    ],
+    "source_sha256": "53b9c654bf1182195c9ac362ca974cc780a23dd22577ef6cd71a1e45b255fa85",
+    "atlas_sha256": "2513ef8698e605386f07c542bfcad5b1649b6d24aa17d93187f918fb69f23bd5",
+    "atlas_size": [
+      720,
+      534
+    ],
+    "poses": [
+      {
+        "source_bounds": [
+          248,
+          73,
+          503,
+          549
+        ],
+        "dest_bounds": [
+          18,
+          63,
+          206,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "60b7e9a141bd558054fac7a0ea18109948a7d50708787ee00b1b6eb6c04255af"
+      },
+      {
+        "source_bounds": [
+          245,
+          73,
+          532,
+          549
+        ],
+        "dest_bounds": [
+          16,
+          63,
+          227,
+          413
+        ],
+        "boot_center": 113.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "9e5176afcc606cdc86c592ebfcfbb08348af38b0e77fb11de2e6687b88342aaa"
+      },
+      {
+        "source_bounds": [
+          256,
+          73,
+          499,
+          549
+        ],
+        "dest_bounds": [
+          24,
+          63,
+          203,
+          413
+        ],
+        "boot_center": 120.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "35422febc5c81ba1b50d1eb28e67095b69ebe344b0b2096338e11ddb9e75c3da"
+      }
+    ],
+    "idle": [
+      {
+        "source_bounds": [
+          264,
+          58,
+          479,
+          377
+        ],
+        "dest_bounds": [
+          26,
+          35,
+          69,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "ab732764dacc21fb2fde41d0505c6266cf26788b4009771082a82ba870de0f9e"
+      },
+      {
+        "source_bounds": [
+          267,
+          58,
+          482,
+          377
+        ],
+        "dest_bounds": [
+          27,
+          35,
+          70,
+          99
+        ],
+        "boot_center": 50.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "c418bc91a489b6a1dcfc42c19fced3f6adb96a4ebd3eafcb53aab0b7ce58fbf8"
+      },
+      {
+        "source_bounds": [
+          266,
+          59,
+          478,
+          377
+        ],
+        "dest_bounds": [
+          26,
+          35,
+          69,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "738a4d556ee340e39c05a0b0c3962d7863ccb0b292ec43b232cc0e30da7623cc"
+      },
+      {
+        "source_bounds": [
+          266,
+          59,
+          480,
+          377
+        ],
+        "dest_bounds": [
+          26,
+          35,
+          69,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "4d00d74a44773aa8ae13af70eacf8b52766348719711899dc2471e2f3a52c065"
+      }
+    ],
+    "source_grids": [
+      {
+        "row": 1,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152,
+          1536
+        ],
+        "row_split": 608,
+        "foot_center": [
+          217,
+          591,
+          960,
+          1329.5
+        ],
+        "pitch": 370.65
+      },
+      {
+        "row": 0,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152
+        ],
+        "row_split": 608,
+        "foot_center": [
+          226.5,
+          579,
+          949
+        ],
+        "pitch": 361.25
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.20094191522762953,
+      "anchor": [
+        383.75,
+        377
+      ],
+      "sole": 99
+    },
+    "portrait_transform": {
+      "scale": 0.735191637630662,
+      "anchor": [
+        386.5,
+        549
+      ],
+      "sole": 413
+    },
+    "bytes": 299973
+  },
+  {
+    "role": "ferryman",
+    "original_size": [
+      1536,
+      1024
+    ],
+    "source_sha256": "049cfe5b907dad94e252f56b79c8bc920fcc8758bb12d70b94f14b5e40eb94b0",
+    "atlas_sha256": "8c0ccf8d679893c26a0dff813e7b1faba3497cd7e30de2f3c36c6eff1572e22e",
+    "atlas_size": [
+      720,
+      534
+    ],
+    "poses": [
+      {
+        "source_bounds": [
+          235,
+          37,
+          487,
+          581
+        ],
+        "dest_bounds": [
+          12,
+          20,
+          194,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "d94f80904b6148630068fbd17fa6aa87e5ac5f03bf870783d0b65ac120820aea"
+      },
+      {
+        "source_bounds": [
+          229,
+          37,
+          485,
+          581
+        ],
+        "dest_bounds": [
+          7,
+          20,
+          192,
+          413
+        ],
+        "boot_center": 117.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "f598292f1e3f64f5c48fe4e202430d27abffaf0f07a598e89615f700f1f15f72"
+      },
+      {
+        "source_bounds": [
+          230,
+          37,
+          490,
+          581
+        ],
+        "dest_bounds": [
+          9,
+          20,
+          195,
+          412
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "e275d596928bbd92efa3673fb97b7df14201586fcd11f1151ac289608d886309"
+      }
+    ],
+    "idle": [
+      {
+        "source_bounds": [
+          263,
+          35,
+          481,
+          358
+        ],
+        "dest_bounds": [
+          26,
+          35,
+          69,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "956aac956b895abb3a52ae6070beceab617f17a364f6f088656913a63c334d98"
+      },
+      {
+        "source_bounds": [
+          263,
+          35,
+          481,
+          358
+        ],
+        "dest_bounds": [
+          26,
+          35,
+          69,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "b31b59867b2bc41ea0c63e3f249c635b4fc391598fc84b9d02bc3de227971a32"
+      },
+      {
+        "source_bounds": [
+          263,
+          35,
+          481,
+          358
+        ],
+        "dest_bounds": [
+          26,
+          35,
+          69,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "53ee746da0a1ea20f2bac28b3d3413e320b862cea80ef0ff1ce215a7fe49f57c"
+      },
+      {
+        "source_bounds": [
+          263,
+          35,
+          480,
+          358
+        ],
+        "dest_bounds": [
+          26,
+          35,
+          69,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "ecc95dce88d5c75225db0708b888941038b71edc953d47e9c591805be64d0d2e"
+      }
+    ],
+    "source_grids": [
+      {
+        "row": 1,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152,
+          1536
+        ],
+        "row_split": 616,
+        "foot_center": [
+          205.5,
+          587.5,
+          969.5,
+          1351
+        ],
+        "pitch": 381.85
+      },
+      {
+        "row": 0,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152
+        ],
+        "row_split": 616,
+        "foot_center": [
+          228,
+          597.5,
+          973.5
+        ],
+        "pitch": 372.75
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.19814241486068113,
+      "anchor": [
+        384.25,
+        358
+      ],
+      "sole": 99
+    },
+    "portrait_transform": {
+      "scale": 0.7224264705882353,
+      "anchor": [
+        385,
+        581
+      ],
+      "sole": 413
+    },
+    "bytes": 303240,
+    "ferryman_thinking_repair_sha256": "2518be004962d2ded5703f269d0476f30d7f2c1f7bf15a680cf6a6f935f209a1"
+  },
+  {
+    "role": "grower",
+    "original_size": [
+      1536,
+      1024
+    ],
+    "source_sha256": "6eb422999c47270a08dde83f9295c0f554f0ceda5e61509c5ba15d49e8d160bd",
+    "atlas_sha256": "373306dc4bb54751575e567704a78ae89ba04aafa6803d299b3f0c6f3d1facb4",
+    "atlas_size": [
+      720,
+      534
+    ],
+    "poses": [
+      {
+        "source_bounds": [
+          275,
+          11,
+          500,
+          611
+        ],
+        "dest_bounds": [
+          49,
+          20,
+          196,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "dce3bd85dfe0fdd176cdfac6b5ee9d83082675cfbb94755e070aede72295e4fe"
+      },
+      {
+        "source_bounds": [
+          278,
+          11,
+          501,
+          611
+        ],
+        "dest_bounds": [
+          51,
+          20,
+          197,
+          413
+        ],
+        "boot_center": 121,
+        "source_registration_offset": 0,
+        "alpha_sha": "23d6df090dd8172c0b9e8e52e680aeefc7fe3293ecaf4d2e612039c582cda192"
+      },
+      {
+        "source_bounds": [
+          290,
+          12,
+          481,
+          611
+        ],
+        "dest_bounds": [
+          59,
+          21,
+          184,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "a0a963df4cf050100f23efe6a56a7a418e2419f9fe011f08475e9fb055d8520b"
+      }
+    ],
+    "idle": [
+      {
+        "source_bounds": [
+          305,
+          17,
+          464,
+          349
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          65,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "26c486f5ac79eee8e29a8654add4066b6c93afcb58882bb2ae42c68bcff7b011"
+      },
+      {
+        "source_bounds": [
+          304,
+          17,
+          463,
+          349
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          65,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "0fe634ab9fecb0dac3562c1ca4315dcf474fb49139e797da798057dc34bffd28"
+      },
+      {
+        "source_bounds": [
+          305,
+          18,
+          464,
+          349
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          65,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "23e987725325ddbbc451f9f5c9370b51e076f688d4aca181463f95cfe694ad28"
+      },
+      {
+        "source_bounds": [
+          305,
+          17,
+          464,
+          349
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          65,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "d2f3ac35c8e15c9cca1bf9ea35fcc1cc0b239224243a61616dbd43ad7dbcc3da"
+      }
+    ],
+    "source_grids": [
+      {
+        "row": 1,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152,
+          1536
+        ],
+        "row_split": 638,
+        "foot_center": [
+          192,
+          576,
+          960,
+          1344.5
+        ],
+        "pitch": 384.15
+      },
+      {
+        "row": 0,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152
+        ],
+        "row_split": 638,
+        "foot_center": [
+          211,
+          595,
+          975.5
+        ],
+        "pitch": 382.25
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.1927710843373494,
+      "anchor": [
+        384,
+        349
+      ],
+      "sole": 99
+    },
+    "portrait_transform": {
+      "scale": 0.655,
+      "anchor": [
+        383.5,
+        611
+      ],
+      "sole": 413
+    },
+    "bytes": 283731
+  },
+  {
+    "role": "listener",
+    "original_size": [
+      1536,
+      1024
+    ],
+    "source_sha256": "3ee6eba634931e7384eb3cda3f99cd684959039889ab6e0c325df7dc9083ac08",
+    "atlas_sha256": "9fd005cad5756b76bc2bb0588d74a1e8ed4976f089d9bcfc824a0eee6e3791df",
+    "atlas_size": [
+      720,
+      534
+    ],
+    "poses": [
+      {
+        "source_bounds": [
+          281,
+          16,
+          492,
+          613
+        ],
+        "dest_bounds": [
+          52,
+          20,
+          191,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "0cbc4ac6891245474b93fa1c06015af226de8ca12d27d82a2b18b0a415338b74"
+      },
+      {
+        "source_bounds": [
+          280,
+          16,
+          492,
+          613
+        ],
+        "dest_bounds": [
+          52,
+          20,
+          191,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "e8325b4f81594c66ee75adf1f7ab2ef633aa0f2666505b60eb857157cf63a148"
+      },
+      {
+        "source_bounds": [
+          281,
+          17,
+          492,
+          613
+        ],
+        "dest_bounds": [
+          52,
+          21,
+          191,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "fc7c6774b833e194218de7603afdcc2ee98a09021296cf628572a7e446e5b972"
+      }
+    ],
+    "idle": [
+      {
+        "source_bounds": [
+          308,
+          45,
+          470,
+          362
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          67,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "1036ad4677b684081d84ae48a199acf0eb3087898844f051fe8854b77d617994"
+      },
+      {
+        "source_bounds": [
+          308,
+          45,
+          471,
+          362
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "9c8033d81fa173d44f5f69478093fdb5dfa2c6b7070577afab23ccda8a38d761"
+      },
+      {
+        "source_bounds": [
+          308,
+          45,
+          470,
+          362
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          67,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "1aba70eadecce1e6bfa5d269049cf8aca8ea4abfff04d2f9a01c12f4c718fb0d"
+      },
+      {
+        "source_bounds": [
+          308,
+          45,
+          470,
+          362
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          67,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "28defd41b0860e6b09e60c014aca5b6e7975e4a84437ade509bc0f3c4431fecf"
+      }
+    ],
+    "source_grids": [
+      {
+        "row": 1,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152,
+          1536
+        ],
+        "row_split": 638,
+        "foot_center": [
+          180,
+          564,
+          948,
+          1332
+        ],
+        "pitch": 384
+      },
+      {
+        "row": 0,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152
+        ],
+        "row_split": 638,
+        "foot_center": [
+          193,
+          576.5,
+          961
+        ],
+        "pitch": 384
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.20189274447949526,
+      "anchor": [
+        384,
+        362
+      ],
+      "sole": 99
+    },
+    "portrait_transform": {
+      "scale": 0.6582914572864321,
+      "anchor": [
+        384,
+        613
+      ],
+      "sole": 413
+    },
+    "bytes": 250178
+  },
+  {
+    "role": "potter",
+    "original_size": [
+      1774,
+      887
+    ],
+    "source_sha256": "7aa89fcffa8fe5dab8f7e6cee3803b19e837775faf4070069e512de6767dc7a6",
+    "atlas_sha256": "c54e639e07a6a2239ebe91924361edd22e97e6734070117cfdcdd2f75f5ead85",
+    "atlas_size": [
+      720,
+      534
+    ],
+    "poses": [
+      {
+        "source_bounds": [
+          347,
+          25,
+          528,
+          541
+        ],
+        "dest_bounds": [
+          45,
+          20,
+          183,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "5af940fbe686421004e27ce88e91068b367734bca4008bd13c35bac5857aec0b"
+      },
+      {
+        "source_bounds": [
+          313,
+          25,
+          529,
+          542
+        ],
+        "dest_bounds": [
+          19,
+          19,
+          184,
+          413
+        ],
+        "boot_center": 116.5,
+        "source_registration_offset": -1,
+        "alpha_sha": "e8b50cd48119bbcdcb281f2ea64bbf684cf4805b977475c22f3e2cb73c3a0752"
+      },
+      {
+        "source_bounds": [
+          351,
+          28,
+          537,
+          541
+        ],
+        "dest_bounds": [
+          48,
+          22,
+          190,
+          413
+        ],
+        "boot_center": 120.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "0fbf0ce33fed17185b9e2ea16adeb8c6587cadaf0163882e7e1ebab8169e5881"
+      }
+    ],
+    "idle": [
+      {
+        "source_bounds": [
+          361,
+          22,
+          525,
+          310
+        ],
+        "dest_bounds": [
+          32,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "4b3bfef7f0bc9473ad29b4e58f0d6e0925810d5356ceb450de2623037c729edc"
+      },
+      {
+        "source_bounds": [
+          360,
+          22,
+          525,
+          310
+        ],
+        "dest_bounds": [
+          31,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "4f1524c14b55f51f1b478c3b4a9190690a5cdd0084637ad5aac881cca0e30f22"
+      },
+      {
+        "source_bounds": [
+          360,
+          22,
+          527,
+          310
+        ],
+        "dest_bounds": [
+          31,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "a9ac91186f2e9ed6a6e7275eebd097047df5f6b120a6bec67e6829a784ed55be"
+      },
+      {
+        "source_bounds": [
+          359,
+          21,
+          524,
+          310
+        ],
+        "dest_bounds": [
+          31,
+          35,
+          68,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "ffacae418c9012d448ed48a66ba0c551ebc85837d109794d9f860c201005d7b2"
+      }
+    ],
+    "source_grids": [
+      {
+        "row": 1,
+        "canvas_edges": [
+          0,
+          443,
+          887,
+          1330,
+          1774
+        ],
+        "row_split": 563,
+        "foot_center": [
+          248,
+          674,
+          1100,
+          1527
+        ],
+        "pitch": 426.3
+      },
+      {
+        "row": 0,
+        "canvas_edges": [
+          0,
+          443,
+          887,
+          1330
+        ],
+        "row_split": 563,
+        "foot_center": [
+          271.5,
+          681.5,
+          1101
+        ],
+        "pitch": 414.75
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.2222222222222222,
+      "anchor": [
+        444,
+        310
+      ],
+      "sole": 99
+    },
+    "portrait_transform": {
+      "scale": 0.7616279069767442,
+      "anchor": [
+        445.5,
+        541
+      ],
+      "sole": 413
+    },
+    "bytes": 268594
+  },
+  {
+    "role": "spore",
+    "original_size": [
+      1536,
+      1024
+    ],
+    "source_sha256": "76013b8b95c95432c19730913e759f79719476005bfcc4e2eb1c858adfae6e50",
+    "atlas_sha256": "ab963e5df3fd262a931efe6e22999312f35b1dd1fb13b6fe5155705fb731acb3",
+    "atlas_size": [
+      720,
+      534
+    ],
+    "poses": [
+      {
+        "source_bounds": [
+          286,
+          14,
+          510,
+          610
+        ],
+        "dest_bounds": [
+          54,
+          20,
+          201,
+          413
+        ],
+        "boot_center": 120.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "8cd4db573c954ce7492baad234b3b99bb1ba12a5ad44d3176de7d33708513ed8"
+      },
+      {
+        "source_bounds": [
+          276,
+          14,
+          532,
+          610
+        ],
+        "dest_bounds": [
+          47,
+          20,
+          216,
+          413
+        ],
+        "boot_center": 114.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "5f25e27705a4aaa111ea36119a822d711be62109827a11aedf816aeb8cb8a6c6"
+      },
+      {
+        "source_bounds": [
+          284,
+          15,
+          483,
+          610
+        ],
+        "dest_bounds": [
+          52,
+          21,
+          184,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "7c0557911f592be7508968e92be0e9fef328961126c1b1e3914565b1e99d128d"
+      }
+    ],
+    "idle": [
+      {
+        "source_bounds": [
+          304,
+          25,
+          462,
+          363
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          65,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "a62a435aea327cdca6cfdb466e701d494ab0cc7d3aab0d7f9af62a78887fffad"
+      },
+      {
+        "source_bounds": [
+          303,
+          23,
+          460,
+          363
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          64,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "cd725a6cbf00a3e07518a8ad2562bb63c40b3f2ff2348facb0948ea62b1c4275"
+      },
+      {
+        "source_bounds": [
+          302,
+          25,
+          461,
+          363
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          65,
+          99
+        ],
+        "boot_center": 50,
+        "source_registration_offset": 0,
+        "alpha_sha": "1e758d5d3c668cca5f4b4cab507c2366abf2a9ae1aa97e1e123e0c184ed93ac5"
+      },
+      {
+        "source_bounds": [
+          303,
+          24,
+          461,
+          363
+        ],
+        "dest_bounds": [
+          35,
+          35,
+          65,
+          99
+        ],
+        "boot_center": 50.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "411d6494af0334e89ce97c037a6ddc79aa32ce6147306cec14b1222c55d46083"
+      }
+    ],
+    "source_grids": [
+      {
+        "row": 1,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152,
+          1536
+        ],
+        "row_split": 638,
+        "foot_center": [
+          195,
+          578.5,
+          962.5,
+          1346.5
+        ],
+        "pitch": 383.85
+      },
+      {
+        "row": 0,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152
+        ],
+        "row_split": 638,
+        "foot_center": [
+          221.5,
+          574,
+          944.5
+        ],
+        "pitch": 361.5
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.18906942392909898,
+      "anchor": [
+        383.75,
+        363
+      ],
+      "sole": 99
+    },
+    "portrait_transform": {
+      "scale": 0.6593959731543624,
+      "anchor": [
+        386.5,
+        610
+      ],
+      "sole": 413
+    },
+    "bytes": 285531
+  },
+  {
+    "role": "weaver",
+    "original_size": [
+      1536,
+      1024
+    ],
+    "source_sha256": "f52a1be3604186041d95ff6b3722985a79b5ad338673b17a47cb55fe2ccf4d98",
+    "atlas_sha256": "5a3b67e0e4315021bdd72af0278b33619cf6ba85de6643f30db6d97a3fbbbc7d",
+    "atlas_size": [
+      720,
+      534
+    ],
+    "poses": [
+      {
+        "source_bounds": [
+          274,
+          17,
+          491,
+          618
+        ],
+        "dest_bounds": [
+          49,
+          20,
+          191,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "0c03f0a887f22e3fa67db2a4d80e128eea2b69584d1e315a81837104c1b497b6"
+      },
+      {
+        "source_bounds": [
+          279,
+          17,
+          486,
+          618
+        ],
+        "dest_bounds": [
+          52,
+          20,
+          187,
+          413
+        ],
+        "boot_center": 121.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "e562ad5ac49a5c244aa31cbaac8a0f181d175b619231b5a92ff31542cb13c552"
+      },
+      {
+        "source_bounds": [
+          284,
+          17,
+          482,
+          618
+        ],
+        "dest_bounds": [
+          55,
+          20,
+          185,
+          413
+        ],
+        "boot_center": 120,
+        "source_registration_offset": 0,
+        "alpha_sha": "b5909abb3c8742aabbc84971deabe5cc918ff1ef6f831f9bef559e9caeb3310e"
+      }
+    ],
+    "idle": [
+      {
+        "source_bounds": [
+          297,
+          38,
+          472,
+          371
+        ],
+        "dest_bounds": [
+          33,
+          35,
+          67,
+          99
+        ],
+        "boot_center": 50.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "9720bd5055a595f0807bd95f0f65f834d9527894c1aef1b17665be2c72a5821b"
+      },
+      {
+        "source_bounds": [
+          226,
+          31,
+          467,
+          371
+        ],
+        "dest_bounds": [
+          32,
+          34,
+          66,
+          99
+        ],
+        "boot_center": 49.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "7ece1a3b279b30395ae74b4a380ddbaf71f7c6d16ea87bc3c7ffc83a7d5316be"
+      },
+      {
+        "source_bounds": [
+          290,
+          38,
+          466,
+          371
+        ],
+        "dest_bounds": [
+          32,
+          35,
+          66,
+          99
+        ],
+        "boot_center": 49,
+        "source_registration_offset": 0,
+        "alpha_sha": "21cdcf5facd123bb23b2903d105c8781b3a44e53fa832e3ecc566451091a5dee"
+      },
+      {
+        "source_bounds": [
+          295,
+          34,
+          472,
+          370
+        ],
+        "dest_bounds": [
+          33,
+          35,
+          67,
+          99
+        ],
+        "boot_center": 50.5,
+        "source_registration_offset": 0,
+        "alpha_sha": "6b719e9922652b32293f07e276cf412e6f59e02b2542b56170f17b5850beac91"
+      }
+    ],
+    "source_grids": [
+      {
+        "row": 1,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152,
+          1536
+        ],
+        "row_split": 638,
+        "foot_center": [
+          202,
+          581,
+          959,
+          1346.5
+        ],
+        "pitch": 381.15
+      },
+      {
+        "row": 0,
+        "canvas_edges": [
+          0,
+          384,
+          768,
+          1152
+        ],
+        "row_split": 638,
+        "foot_center": [
+          222,
+          579,
+          932
+        ],
+        "pitch": 355
+      }
+    ],
+    "idle_transform": {
+      "scale": 0.19133034379671152,
+      "anchor": [
+        384.5,
+        371
+      ],
+      "sole": 99
+    },
+    "portrait_transform": {
+      "scale": 0.653910149750416,
+      "anchor": [
+        383,
+        618
+      ],
+      "sole": 413
+    },
+    "bytes": 258858
+  }
+]

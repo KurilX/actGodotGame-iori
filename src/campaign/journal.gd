@@ -4,6 +4,17 @@ const Pad := preload("res://src/ui/controller_input.gd")
 const Village := preload("res://src/campaign/village.gd")
 const VISIT := Rect2(343,57,130,22)
 var village := Village.new()
+const RelicUI := preload("res://src/ui/relic_panel.gd")
+var relic_note := ""
+var shop_verdict := ""
+const Shop := preload("res://src/ui/village_shop.gd")
+var shop_id := ""
+var shop_mood := 0
+var shop_kind := ""
+var shop_line := ""
+var shop_lines: Array[String] = []
+var shop_chars := 0
+var shop_tick := 0.0
 const Book := preload("res://src/campaign/book.gd")
 const Cinematic := preload("res://src/campaign/cutscene.gd")
 const Notebook := preload("res://src/ui/journal_style.gd")
@@ -34,6 +45,9 @@ var lock := 0.0
 var clock := 0.0
 var failure := ""
 var font: Font
+const Forms := preload("res://src/player/needle_routes.gd")
+const FORM_PAGES := 11
+var form_page := 0
 var hint := ""
 var hint_t := 0.0
 var keys := []
@@ -53,6 +67,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(village)
 	village.departed.connect(close)
+	village.shop_requested.connect(func():
+		if page!="village" or village.mode!="walk": return
+		village.held.clear()
+		village.armed = ""
+		village.hide()
+		relic_note = ""
+		shop_verdict = ""
+		open("relic_shop"))
 	village.crossed.connect(func(z: int,r: int):
 		close()
 		game._go(z,r,3))
@@ -83,6 +105,8 @@ func open(mode: String) -> void:
 		game._combo.set_modal_covered(true)
 		game._panel.set_process_unhandled_input(false)
 	page = mode
+	if mode=="relic_shop": Shop.prepare(self)
+	if mode=="manual": form_page=0
 	pad_armed = -1
 	keys.clear()
 	playing = mode in ["story","duel_intro","victory","memory","ending"]
@@ -129,6 +153,7 @@ func _process(delta: float) -> void:
 	lock = maxf(0,lock-delta)
 	fade = maxf(0,fade-delta)
 	if playing and reel.tick(delta): _finish_reel()
+	if page=="relic_shop": Shop.tick(self,delta)
 	if page=="":
 		msg_t = maxf(0,msg_t-delta)
 		hint_t = maxf(0,hint_t-delta)
@@ -201,7 +226,14 @@ func _input(e: InputEvent) -> void:
 		elif k in [KEY_ENTER,KEY_RIGHT]: _next_shot()
 		return
 	if page=="":
-		if Village.at_sign(stage) and ((click and VISIT.has_point(local_pos)) or k in [KEY_E,KEY_UP]):
+		var touch: bool = game._touch.is_touch_mode()
+		if not stage.pending and (k==KEY_Q or (click and RelicUI.wheel_hit(touch,local_pos))):
+			relic_note = ""
+			open("relics")
+			get_viewport().set_input_as_handled()
+		elif not stage.pending and (k==KEY_E or (click and RelicUI.OPEN_BOX.has_point(local_pos))) and game.try_relic_chest():
+			get_viewport().set_input_as_handled()
+		elif Village.at_sign(stage) and ((click and VISIT.has_point(local_pos)) or k in [KEY_E,KEY_UP]):
 			visit(stage.zone,true)
 			get_viewport().set_input_as_handled()
 		elif k in [KEY_F1,KEY_TAB]:
@@ -218,22 +250,33 @@ func _input(e: InputEvent) -> void:
 	if not click and k==KEY_NONE: return
 	if lock>0: return
 	if click:
+		if page=="relic_shop" and Shop.SPEECH.has_point(local_pos):
+			_select("shop_skip")
+			return
 		if page=="route":
 			for i in 12:
 				if _tab(i).has_point(local_pos):
 					_select("region"+str(i))
 					return
-		for item in keys:
+		for i in keys.size():
+			var item: Array = keys[i]
 			if item[0].has_point(local_pos):
+				if page in ["relics","relic_shop"]: cursor = i
 				_select(item[1])
 				return
 		return
 	if k in [KEY_ESCAPE,KEY_M,KEY_TAB,KEY_F1]:
+		if page=="relic_shop":
+			_select("relic_back")
+			return
 		if page in ["route","world","field","pause","manual"] and stage.pending: open("failed")
 		elif page=="failed": _select("again")
 		elif page=="ending": _select("menu")
 		elif page in ["field","world"] or (page=="manual" and not k in [KEY_F1,KEY_TAB]): open("route")
 		else: close()
+		return
+	if page=="manual" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
+		_select("form_previous" if k in [KEY_LEFT,KEY_A] else "form_next")
 		return
 	if page=="route" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
 		region = posmod(region+(-1 if k in [KEY_LEFT,KEY_A] else 1),12)
@@ -244,8 +287,16 @@ func _input(e: InputEvent) -> void:
 	if page=="world" and k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
 		cursor = posmod(cursor+(-1 if k in [KEY_LEFT,KEY_A] else 1),keys.size())
 		return
+	if page=="relic_shop" and k in [KEY_RIGHT,KEY_D,KEY_LEFT,KEY_A]:
+		var target := "shop_buy" if k in [KEY_RIGHT,KEY_D] else "shop_pick:"+shop_id
+		for i in keys.size():
+			if keys[i][1]==target: cursor=i; break
+		return
 	if k in [KEY_UP,KEY_W]: cursor = posmod(cursor-1,keys.size())
 	if k in [KEY_DOWN,KEY_S]: cursor = posmod(cursor+1,keys.size())
+	if page=="relic_shop" and k in [KEY_DOWN,KEY_S,KEY_UP,KEY_W]:
+		var choice: String = keys[cursor][1]
+		if choice.begins_with("shop_pick:"): _select(choice)
 	if k in [KEY_ENTER,KEY_SPACE,KEY_J]: _select(keys[clampi(cursor,0,keys.size()-1)][1])
 
 func _next_shot() -> void:
@@ -263,10 +314,59 @@ func _finish_reel() -> void:
 		cursor = 0
 		lock = 0.18
 		_sync_choices()
-	else: close()
+	else:
+		var victory:bool = page=="victory" and not stage.replay and not stage.cleared
+		close()
+		if victory:
+			var n:=0
+			for row in Forms.all():
+				if row.lane!="relic" and int(row.gate)==Forms.tally(game.wins): n+=1
+			if n>0: say("新学会 %d 个招式 · 操作手册查看针谱"%n,4.0)
 	queue_redraw()
 
 func _select(action: String) -> void:
+	if page=="relic_shop":
+		if action.begins_with("shop_pick:"):
+			var id := action.get_slice(":",1)
+			if Shop.Items.STORES.get(village.area,{}).has(id): shop_id=id
+			queue_redraw()
+			return
+		if action=="shop_ask":
+			Shop.ask(self)
+			return
+		if action=="shop_skip":
+			shop_chars = shop_line.length()
+			queue_redraw()
+			return
+		if action=="shop_buy": action = "buy:"+shop_id
+	if action.begins_with("wear:") or action.begins_with("buy:"):
+		var id := action.get_slice(":",1)
+		var verdict: String
+		var paired_before := false
+		if page=="relics" and action.begins_with("wear:"):
+			verdict = game.relics.toggle(id)
+		elif page=="relic_shop" and action.begins_with("buy:"):
+			paired_before = Shop.pair_owned(self)
+			verdict = game.relics.buy(village.area,id,game.wins)
+		else: return
+		if page=="relic_shop":
+			shop_verdict = verdict
+			Shop.result(self,id,verdict,paired_before)
+		relic_note = RelicUI.RESULT.get(verdict,"")
+		if verdict in ["equipped","removed","bought"]:
+			game.sync_relics()
+			game._write_save()
+		_sync_choices()
+		queue_redraw()
+		return
+	if action=="relic_back":
+		if page=="relic_shop":
+			open("village")
+			village.lock = 0.16
+			village.show()
+			game.audio.set_story_playback(true)
+		else: close()
+		return
 	if action=="resume" and stage.pending: action = "again"
 	if action.begins_with("chapter"):
 		open("route")
@@ -279,9 +379,16 @@ func _select(action: String) -> void:
 		_sync_choices()
 		return
 	match action:
+		"form_previous","form_next":
+			form_page=posmod(form_page+(-1 if action=="form_previous" else 1),FORM_PAGES)
+			_sync_choices()
+			queue_redraw()
 		"visit":
 			if page=="route": visit(region)
 		"field": open("field")
+		"relics":
+			relic_note = ""
+			open("relics")
 		"manual": open("manual")
 		"route": open("route")
 		"world": open("world")
@@ -330,6 +437,8 @@ func _sync_choices() -> void:
 	_rows.clear()
 	if playing: return
 	match page:
+		"relics": RelicUI.rows(self)
+		"relic_shop": Shop.choices(self)
 		"route":
 			var unlocked: bool = region==0 or bool(game.wins & (1<<(region-1)))
 			var done: bool = bool(game.wins & (1<<region))
@@ -350,7 +459,9 @@ func _sync_choices() -> void:
 			_row(Rect2(303,195,154,23),"章节地图","route")
 			_row(Rect2(303,224,154,24),"继续游戏","resume")
 		"manual":
+			_row(Rect2(39,220,101,24),"上一页","form_previous")
 			_row(Rect2(183,220,114,24),"返回地图","route")
+			_row(Rect2(340,220,101,24),"下一页","form_next")
 		"failed":
 			_row(Rect2(92,166,93,26),"重试","again")
 			_row(Rect2(192,166,95,26),"地图","route")
@@ -361,7 +472,8 @@ func _sync_choices() -> void:
 		"pause":
 			_row(Rect2(137,80,206,24),"继续游戏","resume")
 			_row(Rect2(137,111,206,24),"房间地图","field")
-			_row(Rect2(137,142,206,24),"操作手册","manual")
+			_row(Rect2(137,142,100,24),"操作手册","manual")
+			_row(Rect2(243,142,100,24),"四槽誓环","relics",not stage.pending)
 			_row(Rect2(137,173,206,24),"章节地图 / 设置","route")
 			_row(Rect2(137,204,206,24),"返回主菜单","menu")
 
@@ -386,14 +498,17 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(0,0,480,270),Color(INK,0.76))
 		match page:
+			"relics": RelicUI.draw_sheet(self)
+			"relic_shop": Shop.draw(self)
 			"field": _field()
 			"route": _route()
 			"world": _world_map()
 			"manual": _manual()
 			"pause": _pause_panel()
 			_: _card()
-		for row in _rows: _button(row[0],row[1],row[2],row[3])
-		if Pad.pad:
+		if page!="relic_shop":
+			for row in _rows: _button(row[0],row[1],row[2],row[3])
+		if Pad.pad and page!="relic_shop":
 			var nav := "↑↓ 选择   ←→ 章节" if page=="route" else "↑↓ 选择"
 			_label("%s   %s 确认   %s 返回"%[nav,Pad.glyph(0),Pad.glyph(1)],20,258,9,FADE,440)
 	if fade>0: draw_rect(Rect2(0,0,480,270),Color(INK,fade/0.36))
@@ -404,6 +519,7 @@ func drop_controls() -> String:
 	return "按住 S 或 ↓ + 空格"
 
 func _hud() -> void:
+	RelicUI.draw_hud(self)
 	var p: Node = stage.player
 	var z: Dictionary = stage.region
 	var b: Node = stage.boss if is_instance_valid(stage.boss) else null
@@ -640,12 +756,32 @@ func _manual() -> void:
 	Copper.plate(self,Rect2(22,13,436,244),Copper.PANEL)
 	_label(("针 法  /  %s 轻击  %s 重击  %s 闪避"%[Pad.glyph(2),Pad.glyph(3),Pad.glyph(1)] if Pad.pad else "针 法    /    J 轻击     L 重击     K 闪避"),38,39,15,GOLD)
 	_label("已习得 %d / 12"%Book.count(game.wins),341,38,11,MINT)
+	if form_page>0:
+		var lane := "ground" if form_page<=5 else "air"
+		var index:= (form_page-1)%5
+		var listed: Array=Forms.all().filter(func(r): return r.lane==lane)
+		var title:="地面针谱 · 按住下＋轻 / 重起手，之后松下继续接招" if lane=="ground" else "空中针谱 · 在空中按下＋轻 / 重；再次按跳可踏空一次"
+		_label(title,39,59,10,PAPER)
+		_label("序列      招式           用途             学习条件",39,77,10,FADE)
+		for i in 7:
+			var at:=index*7+i
+			if at>=listed.size(): break
+			var r:Dictionary=listed[at]
+			var y:=95+i*17
+			var known:=Forms.tally(game.wins)>=int(r.gate)
+			var col:=MINT if known else FADE
+			_label(str(r.word).replace("L","轻").replace("H","重"),39,y,10,col)
+			_label(str(r.name),155,y,11,col)
+			_label(str(Forms.profile(r).desc),240,y,10,PAPER)
+			_label("已学会" if known else "击败 %d 位首领"%int(r.gate),327,y,10,col)
+		_label("%s %d / 5   ·   攻击期间可预输入下一段"%["地面" if lane=="ground" else "空中",index+1],39,211,10,PAPER)
+		return
 	var rows := [["轻 × 4    重 × 3","按住连打，命中后按跳跃可提前收招"],["轻 重","飞梭  ·  踏步斩，快速贴近"],["轻 轻 重   空中轻","挑月接浮绣  ·  挑起敌人，空中追斩"],["空中重","落针  ·  快速下坠，攻击脚下"],["重 轻   /   重 轻 重","引线拉回小怪，再接断经横扫"],["闪避后攻击","穿梭  ·  完美闪避或弹反后改为返照"],["轻 轻 轻 重","贯穿织  ·  击败守夜人后发射贯穿线"],["重 轻 重","补幕  ·  击败菌冠王后，命中回血，冷却 8 秒"]]
 	for i in rows.size():
 		_label(rows[i][0],39,62+i*20,11,MINT)
 		_label(rows[i][1],163,62+i*20,11)
 
-	_label("V 形标记：可下穿一层    "+drop_controls(),39,235,10,PAPER)
+	_label("二段跳：空中再按跳  ·  V 形格栅：下＋跳  ·  翻页看新招",39,214,10,PAPER)
 
 func _card() -> void:
 	var heading: String = failure

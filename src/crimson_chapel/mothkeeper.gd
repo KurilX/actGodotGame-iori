@@ -164,13 +164,13 @@ func play_intro() -> void:
 func play_transform() -> void:
 	pose("eclipse",lookup_frame(TRANSFORM_TIMES,clock))
 	if clock >= 3.78:
-		halo(smoothstep(3.78,4.5,clock))
+		halo(smoothstep(3.78,4.8,clock))
 		if not cue_played: sound("thread/foe_chime"); cue_played=true
 	if clock>=7.0: rest()
 
 func halo(strength: float) -> void:
 	var pulse := 0.82 + 0.12*sin(elapsed*2.4)
-	ink.stamp("back",position+Vector2(-facing*4,-43),fmod(elapsed*10,48.0)/48.0,.79,0,pulse*strength,true)
+	ink.stamp("back",position+Vector2(-facing*9,-50),minf(.999,strength),1.0,0,pulse*(.25+.65*strength),true)
 
 func lookup_frame(times: Array, when: float) -> int:
 	var idx := 0

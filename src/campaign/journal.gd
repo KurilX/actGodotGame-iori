@@ -92,6 +92,7 @@ func attach(room: Node,start: bool) -> void:
 	stage.message.connect(say)
 	hint = ["收集两枚丝结  ·  金色高台停留进入试炼","击败金印守卫   ·   高处双灯可代破一印","左门可随时离开  ·  失败可重试","蓝弹可挥刀弹反  ·  红弹需闪避"][stage.room]
 	hint_t = 4.2
+	if game.at_moon_gate() or (stage.zone==0 and stage.room==0):hint += "　·　西门旁可入血月回廊"
 	if start: open("story")
 
 func say(label: String,seconds: float) -> void:
@@ -233,6 +234,8 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif not stage.pending and (k==KEY_E or (click and RelicUI.OPEN_BOX.has_point(local_pos))) and game.try_relic_chest():
 			get_viewport().set_input_as_handled()
+		elif game.at_moon_gate() and ((click and VISIT.has_point(local_pos)) or k in [KEY_E,KEY_UP]):
+			if game.enter_moon():get_viewport().set_input_as_handled()
 		elif Village.at_sign(stage) and ((click and VISIT.has_point(local_pos)) or k in [KEY_E,KEY_UP]):
 			visit(stage.zone,true)
 			get_viewport().set_input_as_handled()
@@ -495,6 +498,7 @@ func _draw() -> void:
 		return
 	if page=="":
 		_hud()
+		if game.at_moon_gate():Copper.button(self,font,VISIT,"进入血月回廊 E / RB",true,true,10)
 	else:
 		draw_rect(Rect2(0,0,480,270),Color(INK,0.76))
 		match page:

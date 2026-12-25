@@ -55,6 +55,7 @@ var active := false
 var attack_id := 0
 var impacts := 0
 var cycle := 0
+var last_cast := {}
 var move_id: String = ""
 var body: Sprite2D
 var shape: CollisionShape2D
@@ -155,8 +156,9 @@ func advance(dt: float) -> void:
 			if active:
 				facing=1 if dx>=0 else -1
 				if cooldown<=0 and absf(dx)<=float(_info[3]) and not _ray(position+shape.position,_hurt_rect().get_center()):
-					var list:Array=_info[4]
-					_begin(str(list[cycle%list.size()]))
+					var choice:=_choose_move()
+					last_cast[choice]=cycle
+					_begin(choice)
 					cycle+=1
 		Beat.TELL:
 			if move_id=="stone_drop":
@@ -182,6 +184,39 @@ func advance(dt: float) -> void:
 			if t>=duration:
 				mode=Beat.ROAM;t=0.;cooldown=.27
 	_pose();queue_redraw()
+
+# Score from information the AI is allowed to know now, never from future input.
+# No roll/per-frame RNG: repeat penalty and a gradual age bonus prevent camping
+# a favourite move forever while always keeping attack choices learnable.
+func _choose_move() -> String:
+	var list:Array=_info[4]
+	var p:=_local_player()
+	var gap:=absf(p.x-position.x)
+	var high:bool=p.y<home.y-29
+	var pressed:=gap<46.0
+	var injured:=hp*2<max_hp
+	var pref:={}
+	match kind:
+		"sexton":
+			pref={"handbell":2.5 if pressed else .3,"toll":2.4 if gap>74 and not high else .5,"afterbell":1.9 if injured or high else .7}
+		"moth":
+			pref={"glass_dive":2.6 if gap>65 and not high else .6,"fan":2.6 if high else .8,"skipper":2.7 if pressed else .7}
+		"censer":
+			pref={"censer_pair":2.7 if gap>92 and not high else .7,"smoke_arch":2.4 if high else .9,"cinder_orbit":2.7 if pressed else .4,"vesper_retreat":3.1 if pressed and injured else .8}
+		"gargoyle":
+			pref={"stone_drop":2.7 if gap<53 and not high else .7,"wingcharge":2.9 if gap>100 else .6,"stone_chips":3.0 if high else .7,"vault":2.4 if gap>=53 and gap<=100 else .8}
+		"lodestar":
+			pref={"lattice":2.9 if gap>112 else .5,"opening_v":2.8 if high else .6,"shutter":2.5 if gap>48 and gap<=110 else .8,"orbits":3.1 if pressed else .7,"inner_ring":3.4 if injured and gap<=65 else .6}
+		"lamplighter":
+			pref={"lamp_retreat":3.1 if pressed else .4,"lantern_lob":2.9 if gap>108 and not high else .7,"skipfire":2.8 if gap>60 and not high else .7,"false_wick":3.6 if injured else .7,"lamp_sweep":3.3 if high and gap<=74 else .8}
+	var high_score:=-INF
+	var selected:String=str(list[0])
+	for e:String in list:
+		var wait:=cycle-int(last_cast.get(e,-1))
+		var score:=float(pref.get(e,0.0))+float(mini(8,wait))*.67
+		if last_cast.has(e) and wait<=1:score-=3.
+		if score>high_score:high_score=score;selected=e
+	return selected
 
 func _begin(id: String) -> void:
 	assert(TIMES.has(id))

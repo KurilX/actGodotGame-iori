@@ -35,7 +35,13 @@ func run()->void:
 		f.setup(k,dummy,Vector2(132,205),Rect2(0,0,480,224));f.set_physics_process(false)
 		check(f.is_in_group("hurtable") and f.is_in_group("enemy") and f.collision_layer==4,"player can hit "+k)
 		check(f.body.texture!=null and f.body.texture.get_width()==228,"art "+k)
-		var textures:={}
+		var near_guess:={"sexton":"handbell","moth":"skipper","censer":"cinder_orbit","gargoyle":"stone_drop","lodestar":"orbits","lamplighter":"lamp_retreat"}
+		var far_guess:={"sexton":"toll","moth":"glass_dive","censer":"censer_pair","gargoyle":"wingcharge","lodestar":"lattice","lamplighter":"lantern_lob"}
+		dummy.position=Vector2(144,205)
+		check(f._choose_move()==near_guess[k],"reacts to pressure "+k)
+		dummy.position=Vector2(263,205)
+		check(f._choose_move()==far_guess[k],"reacts to spacing "+k)
+		dummy.position=Vector2(202,205)
 		for name:String in Foe.INFO[k][4]:
 			f.position=f._perch();dummy.position=Vector2(202,205);f._begin(name)
 			check(f.mode==Foe.Beat.TELL and f.move_id==name,"start "+name)

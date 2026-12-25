@@ -47,6 +47,11 @@ const CampaignStage := preload("res://src/campaign/stage.gd")
 const Journal := preload("res://src/campaign/journal.gd")
 const Book := preload("res://src/campaign/book.gd")
 var journal: Control
+const Bloodmap:=preload("res://src/bloodmoon/region_book.gd")
+const Bloodregion:=preload("res://src/bloodmoon/region.gd")
+var moon_state:=Bloodmap.initial()
+var moon:Node2D
+var moon_gate:Node2D
 var campaign := false
 var wins := 0
 var trials := 0
@@ -225,6 +230,9 @@ var _zone_check_t := 0.0
 # ─────────────── 状态切换 ───────────────
 
 func _enter_menu() -> void:
+	if is_instance_valid(moon):
+		remove_child(moon);moon.queue_free();moon=null
+		if is_instance_valid(_room) and _room.get_parent()==null:add_child(_room)
 	if journal.page!="": journal.close()
 	if _bt._active: _bt._stop()
 	if _panel.visible: _panel.toggle()
@@ -313,6 +321,7 @@ func _write_save() -> void:
 	if campaign:
 		d["thread"] = {"zone":_room.zone,"room":_room.room,"wins":wins,"trials":trials,"visited":visited,"village_notes":village_notes,"shortcuts":shortcuts,"gold_paths":gold_paths,"knot_paths":knot_paths,"atlas_entry":_room.entry}
 		d["thread"]["relics"] = relics.export_state()
+		d["thread"]["bloodmoon"] = moon_state.duplicate()
 		d["boss_defeated"] = bool(wins & 1)
 	save.write_snapshot(d)
 
@@ -336,6 +345,7 @@ var _boss_defeated := false
 # ─────────────── 事件 ───────────────
 
 func _on_start_new() -> void:
+	moon_state=Bloodmap.initial()
 	save.clear()
 	_boss_defeated = false
 	wins = 0
@@ -361,9 +371,13 @@ func _on_continue() -> void:
 	gold_paths = int(route.get("gold_paths",wins)) & 4095
 	knot_paths = int(route.get("knot_paths",wins)) & 4095
 	village_notes = int(route.get("village_notes",0)) & 511
+	moon_state=Bloodmap.initial(route.get("bloodmoon",{}))
+	var moon_resume:bool=moon_state.active
 	relics.load_state(route.get("relics",{}))
 	skill_tree.from_save_array(d.get("skills",[]))
 	_campaign_room(clampi(int(route.get("zone",1 if wins else 0)),0,11),clampi(int(route.get("room",0)),0,3),clampi(int(route.get("atlas_entry",0)),0,31))
+	if moon_resume and is_instance_valid(moon_gate):
+		_open_moon(moon_state.checkpoint,Vector2(310 if moon_state.checkpoint==4 else 518 if moon_state.checkpoint==14 else 74,225),true)
 
 func _go(index: int,map: int,side := 0,replay := false) -> void:
 	if switching or not campaign: return
@@ -409,6 +423,13 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	_room.audio = audio
 	_room.light_grade = chapter_light_grade
 	add_child(_room)
+	moon_gate=null
+	if index==0 and map==0:
+		moon_gate=preload("res://src/bloodmoon/gate.gd").new()
+		var west:Vector2=_room.anchor("west")
+		var gx:=west.x+184. # Keep both interaction belts distinct from the original village sign.
+		moon_gate.position=Vector2(gx,_room.ground(gx,west.y));moon_gate.z_index=-1
+		_room.add_child(moon_gate)
 	_room.eye.allow_shake = shake_on
 	_player = _room.player
 	relic_chest = null
@@ -424,6 +445,7 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	_player.mend_enabled = skill_tree.is_unlocked("mend_veil")
 	skill_tree.bind_chain(_player.get_chain())
 	_pierce_fx = PierceWeaveFx.new()
+	_pierce_fx.name="PierceWeaveFx"
 	_room.add_child(_pierce_fx)
 	_connect_player(_room)
 	_room.travel.connect(_go)
@@ -447,6 +469,87 @@ func _campaign_room(index: int,map: int,side := 0,replay := false,introduce := f
 	journal.attach(_room,first and map==0 and not preview)
 	if introduce: journal.open("duel_intro")
 	_write_save()
+
+# Suspend the exact campaign room while visiting the side chapter. Its
+# timers, encounter state, weather and input are not left running off-screen.
+func _exit_tree()->void:
+	# Tree shutdown from a side room must also release the detached campaign.
+	if is_instance_valid(_room) and _room.get_parent()==null:
+		_room.free();_room=null
+
+func at_moon_gate()->bool:
+	return campaign and not switching and not is_instance_valid(moon) and is_instance_valid(moon_gate) and is_instance_valid(_player) and not _room.pending and _player.is_on_floor() and absf(_player.position.x-moon_gate.position.x)<31. and absf(_player.position.y-moon_gate.position.y)<20.
+
+func enter_moon()->bool:
+	if not at_moon_gate():return false
+	switching=true
+	_open_moon.call_deferred(0,Vector2(74,225),false)
+	return true
+
+func _open_moon(area:int,at:Vector2,refill:bool=false)->void:
+	var hp:int=_player.get_hearts() if is_instance_valid(_player) else 5
+	var old=moon
+	if is_instance_valid(old):
+		remove_child(old);old.queue_free()
+	elif is_instance_valid(_room) and _room.get_parent()==self:
+		remove_child(_room)
+	if journal.page!="":journal.close()
+	journal.hide()
+	if _bt._active:_bt._stop()
+	_touch._release_all()
+	_bossbar.hide_boss()
+	_combo.reset_combo()
+	moon_state.active=true
+	moon=Bloodregion.new()
+	moon.state=moon_state;moon.area=area;moon.spawn=at;moon.audio=audio
+	moon.travel.connect(_moon_route)
+	moon.save_quit.connect(_return_to_menu,CONNECT_DEFERRED)
+	add_child(moon)
+	_player=moon.player;_player.patterns=wins;sync_relics()
+	_player.from_save_dict({"hearts":_player.max_life if refill else hp})
+	_player.mend_enabled=skill_tree.is_unlocked("mend_veil")
+	skill_tree.bind_chain(_player.get_chain())
+	_pierce_fx=PierceWeaveFx.new();moon.add_child(_pierce_fx)
+	moon.eye.allow_shake=shake_on
+	_connect_player(moon);moon.persist.connect(_write_save)
+	moon.boss_victory.connect(_reward_mothkeeper)
+	switching=false
+	if refill:moon.note("守夜灯已重燃 · 体力恢复",2.)
+	elif area==0:moon.note("门前按 E / RB 互动；按 M 查看巡礼图",3.)
+	elif area==2:moon.note("沿钟槌升降台向上，敲响高台的倒钟",3.)
+	elif area==3:moon.note("红色水纹亮起就跳上石台；右上方有闸轮",3.)
+	elif area==4:moon.note("守夜灯已点亮 · 返回门廊的捷径已打开",3.)
+	elif area==14:moon.note("圣器前庭已记录 · 两印齐备可入礼拜堂",3.)
+	_write_save()
+
+func _moon_route(dest:int,at:Vector2)->void:
+	if switching or not is_instance_valid(moon):return
+	switching=true
+	if dest==-1:_leave_moon.call_deferred()
+	elif dest==-2:
+		var cp:int=moon_state.checkpoint
+		_open_moon.call_deferred(cp,Vector2(310 if cp==4 else 518 if cp==14 else 74,225),true)
+	else:_open_moon.call_deferred(dest,at,false)
+
+func _reward_mothkeeper()->void:
+	# region._won() is idempotent; commit currency and won flag in the same snapshot.
+	var coins:=mini(12,relics.CURRENCY_MAX-relics.wallet)
+	relics.wallet+=coins
+	moon.note("礼拜堂两道门已开启 · 获得 %d 枚铜铢"%coins,5.)
+
+func _leave_moon()->void:
+	var hp:int=moon.player.get_hearts()
+	_touch._release_all()
+	remove_child(moon);moon.queue_free();moon=null
+	moon_state.active=false
+	add_child(_room);_player=_room.player;_player.from_save_dict({"hearts":hp})
+	_player.global_position=moon_gate.global_position-Vector2(24,2)
+	_room.eye.make_current();_room.eye.reset_smoothing()
+	_pierce_fx=_room.get_node_or_null("PierceWeaveFx")
+	skill_tree.bind_chain(_player.get_chain());sync_relics()
+	_player.suppress_modal_inputs()
+	journal.show();journal.say("离开血月回廊 · 支线进度已记录",2.)
+	switching=false;_write_save()
 
 func _crown() -> void:
 	var index: int = _room.zone
@@ -634,7 +737,8 @@ func _spawn_parry_spark(pos: Vector2) -> void:
 	"""
 	var node := ParrySpark.new()
 	node.z_index = 46
-	_room.add_child(node)
+	var host:Node = moon if is_instance_valid(moon) else _room
+	host.add_child(node)
 	node.global_position = pos
 
 func _on_segment_done(_heavy: bool) -> void:

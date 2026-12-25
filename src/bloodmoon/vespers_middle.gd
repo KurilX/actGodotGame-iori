@@ -56,6 +56,9 @@ var travel_range:=100.
 var gap_angle:=0.
 var hop_count:=0
 var strike_connected:=false
+var last_used:Dictionary={}
+var last_action:=""
+var guard_memory:=0.
 var visited_moves:Dictionary={}
 static var _frames:Texture2D
 var grounded_sprite:=true
@@ -98,8 +101,42 @@ func _target_near()->bool:
 	return absf(delta.x)<=float(RANGE[kind]) and absf(delta.y)<92
 
 func _start_next()->void:
-	var choices:Array=MOVES[kind]
-	skill=str(choices[counter%choices.size()]);counter+=1
+	_begin_skill(_choose_action())
+
+func _choose_action()->String:
+	# Distance, height, wounds and a real previous shield contact bias the next
+	# move. A bounded anti-repeat penalty and growing recency bonus preserve
+	# variety without randomising telegraphs once an action has started.
+	var dx:=absf(_pcenter().x-_center().x)
+	var elevated:=_pcenter().y<_center().y-13.
+	var weak:=hp*2<max_hp
+	var best:=""
+	var top:=-INF
+	for m:String in MOVES[kind]:
+		var score:=0.
+		match m:
+			"crossquill":score=1.7 if dx>86. or elevated else .6
+			"wax_seal":score=1.35 if dx>48. and not elevated else .3
+			"palimpsest":score=2.35 if dx<52. else (1.5 if weak else .2)
+			"low_rush":score=1.8 if dx>78. and not elevated else .6
+			"double_bound":score=2.4 if elevated else 1.15
+			"false_retreat":score=2.15 if dx<54. or weak else .3
+			"shield_check":score=1.75 if dx<54. else .35
+			"stone_step":score=1.55 if not elevated and dx>=48. and dx<92. else .6
+			"open_rose":score=2.05 if dx>=92. or elevated else .3
+			"vigil":score=2.55 if guard_memory>0. else (1.6 if weak else .3)
+			"broken_ring":score=1.85 if dx<64. else .4
+			"staff_rest":score=1.6 if dx>=64. and not elevated else .45
+			"antiphon":score=2.2 if weak else (1.35 if dx>=78. else .45)
+			"three_notes":score=2.15 if elevated or dx>=142. else .65
+		var previous:=int(last_used.get(m,-1))
+		score+=.34*float(counter-previous)
+		if last_action==m:score-=2.9
+		if score>top:top=score;best=m
+	return best
+
+func _begin_skill(id:String)->void:
+	skill=id;last_used[skill]=counter;counter+=1;last_action=skill
 	stage=Beat.WARN;phase_age=0.;hop_count=0;strike_connected=false;vigil_charged=false
 	var dx:=_pcenter().x-_center().x
 	if absf(dx)>1.:face=1 if dx>0. else -1
@@ -113,7 +150,7 @@ func _start_next()->void:
 
 func _physics_process(dt:float)->void:
 	if dead or not configured or not is_instance_valid(player):return
-	age+=dt;flash=maxf(0,flash-dt);blocked_flash=maxf(0,blocked_flash-dt)
+	age+=dt;guard_memory=maxf(0.,guard_memory-dt);flash=maxf(0,flash-dt);blocked_flash=maxf(0,blocked_flash-dt)
 	if stage==Beat.REST:
 		rest=maxf(0.,rest-dt)
 		if _target_near() and rest<=0.:_start_next()
@@ -176,7 +213,7 @@ func take_hit(damage:int,from_x:float)->void:
 	# shooting the open rose and all recoveries are fully vulnerable.
 	var guarding:=kind=="reliquary" and frontal and stage!=Beat.RECOVER and not (skill=="open_rose" and stage==Beat.ACTIVE)
 	if guarding:
-		blocked_flash=.13
+		blocked_flash=.13;guard_memory=3.5
 		if skill=="vigil":vigil_charged=true
 		queue_redraw();return
 	hp=maxi(0,hp-damage);flash=.13
@@ -189,6 +226,7 @@ func take_hit(damage:int,from_x:float)->void:
 func _pose()->void:
 	if not sprite:return
 	var pose:=2 if stage==Beat.ACTIVE else 1 if stage==Beat.WARN else 0
+	if skill=="vigil" and stage==Beat.ACTIVE and not vigil_charged:pose=1
 	sprite.region_rect=Rect2(CELL*Vector2(pose,int(META[kind][0])),CELL)
 	sprite.flip_h=face<0
 	var bob:=roundf(sin(age*8.0)*.75) if stage==Beat.REST else 0.

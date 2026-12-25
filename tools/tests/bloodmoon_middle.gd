@@ -15,10 +15,10 @@ func assert_that(v:bool,s:String)->void:
 		printerr("FAIL ",s)
 func _initialize()->void:call_deferred("run")
 func sample(f:Node,skill:String)->void:
-	f.counter=Foe.MOVES[f.kind].find(skill)
+
 	f.global_position=f.home
 	target.global_position=f.home+Vector2(57,0)
-	f._start_next()
+	f._begin_skill(skill)
 func pt(mark:Array)->Vector2:
 	var p:Vector2=mark[1]
 	if mark[0]=="line":return p.lerp(mark[2],.65)
@@ -35,9 +35,21 @@ func run()->void:
 		f.setup(id,target,Vector2(220,228),arena);f.set_physics_process(false)
 		assert_that(f.is_in_group("enemy") and f.is_in_group("hurtable") and f.collision_layer==4,id+" participates in the player attack path")
 		assert_that(f.sprite.texture!=null and f.sprite.texture.get_size()==Vector2(240,256),id+" loads 12-cel 80x64 atlas in engine")
+		# Preferred first move is actually contextual, not a disguised rotation.
+		f.counter=0;f.last_used.clear();f.last_action="";f.guard_memory=0.
+		target.global_position=f.global_position+Vector2(23,0)
+		var near_pick:=f._choose_action()
+		target.global_position=f.global_position+Vector2(118,-44)
+		var raised_pick:=f._choose_action()
+		var expect_near:Dictionary={"scribe":"palimpsest","hound":"false_retreat","reliquary":"shield_check","chorister":"broken_ring"}
+		var expect_raised:Dictionary={"scribe":"crossquill","hound":"double_bound","reliquary":"open_rose","chorister":"three_notes"}
+		assert_that(near_pick==expect_near[id],id+" responds to close pressure")
+		assert_that(raised_pick==expect_raised[id],id+" switches tactics for a raised/laterally distant player")
+
 		var auto_path:={}
 		target.global_position=Vector2(260,228)
-		for ix in Foe.MOVES[id].size():
+		for ix in 22:
+			target.global_position=Vector2(230+(ix%4)*35,228-(47 if ix%3==0 else 0))
 			f.stage=Foe.Beat.REST;f.rest=0.;f._physics_process(1./60.)
 			auto_path[f.skill]=1
 		assert_that(auto_path.size()==Foe.MOVES[id].size(),id+" all options selected by AI")
